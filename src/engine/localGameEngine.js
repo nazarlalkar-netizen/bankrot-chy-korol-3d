@@ -92,11 +92,16 @@ export class LocalDemoEngine {
           this.channel?.postMessage({ type: 'sfx:play', sfxId });
         }
       },
-      onLetterMeme: (payload) => {
+      onLetterMeme: (letter) => {
+        const ch = typeof letter === 'string' ? letter : letter?.letter;
+        const payload = { letter: ch, ts: Date.now() };
         this.onLetterMeme(payload);
         if (this.role === 'admin') {
           this.channel?.postMessage({ type: 'letter:meme-play', payload });
         }
+      },
+      onMemeAuto: (slot) => {
+        this.playMeme(slot);
       },
       onBotSpeak: (payload) => {
         this.onBotSpeak(payload);
@@ -258,6 +263,14 @@ export class LocalDemoEngine {
 
   setLikeTarget(target) {
     this.core?.setLikeTarget(target);
+  }
+
+  setAiMode(mode) {
+    this.core?.setAiMode(mode);
+  }
+
+  setAiConfig(patch) {
+    this.core?.setAiConfig(patch);
   }
 
   updateAudioSettings(patch) {

@@ -4,10 +4,12 @@ import {
   ROAST_STAMPS,
   BOT_PROVOKE_LINES,
   getPlayerTitle,
+  getPlayerTitleBadge,
   normalizeWordGuess,
   normalizeSingleLetter,
   getDiceBearAvatar,
 } from '../data/gameConstants.js';
+import { scoreCommentForRoast } from '../ai/aiDirector.js';
 
 const SEEN_WORDS_STORAGE_KEY = 'bankrot_korol_seen_words_v3';
 const MAX_QUEUE_LENGTH = 12;
@@ -47,11 +49,15 @@ function persistSeenWordIds(set) {
 }
 
 export class GameEngineCore {
-  constructor(wordsList, { onChange, onSfx, onLetterMeme, onBotSpeak, onRoast, onLikeExplosion } = {}) {
+  constructor(
+    wordsList,
+    { onChange, onSfx, onLetterMeme, onMemeAuto, onBotSpeak, onRoast, onLikeExplosion } = {}
+  ) {
     this.allWords = wordsList;
     this.onChange = onChange || (() => {});
     this.onSfx = onSfx || (() => {});
     this.onLetterMeme = onLetterMeme || (() => {});
+    this.onMemeAuto = onMemeAuto || (() => {});
     this.onBotSpeak = onBotSpeak || (() => {});
     this.onRoast = onRoast || (() => {});
     this.onLikeExplosion = onLikeExplosion || (() => {});
@@ -86,6 +92,15 @@ export class GameEngineCore {
     this.lastChatAt = Date.now();
     this.lastBotProvokeAt = 0;
 
+    // AI Director states
+    this.roundElapsedSec = 0;
+    this.roundStagnationSec = 0;
+    this.wrongStreak = 0;
+    this.lastAutoMemeAt = 0;
+    this.lastAutopilotSpeakAt = 0;
+    this.roundIntroSpoken = false;
+    this.roundJokeSpoken = false;
+
     this.hypeUntil = 0;
     this.hypeCooldownUntil = 0;
 
@@ -118,6 +133,12 @@ export class GameEngineCore {
       musicPreset: 'auto', // 'auto' | 'show' | 'drive' | 'tension'
       botEnabled: true,
       botVoicePreset: 'announcer',
+      aiMode: 'copilot', // 'off' | 'copilot' | 'autopilot'
+      aiConfig: {
+        hint1AfterSec: 35,
+        hint2AfterSec: 65,
+        autoBlitzEvery5: true,
+      },
       botEvents: {
         win: true,
         gift: true,
@@ -203,6 +224,7 @@ export class GameEngineCore {
       .map((p) => ({
         ...p,
         title: getPlayerTitle(p.score),
+        titleBadge: getPlayerTitleBadge(p.score),
       }));
   }
 
@@ -259,7 +281,7 @@ export class GameEngineCore {
 
   _getEffectiveMusicPreset(now = Date.now()) {
     const pref = this.settings.musicPreset || 'auto';
-    if (pref !== 'auto') return pref;
+    if (pref !== 'auto' && this.settings.aiMode === 'off') return pref;
     const unrevealed = this.revealedMask.filter((v) => !v).length;
     if (this.roundStatus === 'playing' && unrevealed > 0 && unrevealed <= 2) {
       return 'tension';
@@ -267,11 +289,33 @@ export class GameEngineCore {
     if (this.blitzActive || this._isHypeActive(now)) {
       return 'drive';
     }
-    return 'show';
+    return pref !== 'auto' ? pref : 'show';
+  }
+
+  _triggerAiMeme(slot) {
+    if (this.settings.aiMode === 'off') return;
+    const now = Date.now();
+    if (now - this.lastAutoMemeAt < 14000) return;
+    this.lastAutoMemeAt = now;
+    this.onMemeAuto(slot);
+  }
+
+  _speakAutopilotThrottled(text, cooldownMs = 7000) {
+    if (!text || this.settings.aiMode !== 'autopilot') return;
+    const now = Date.now();
+    if (now - this.lastAutopilotSpeakAt < cooldownMs) return;
+    this.lastAutopilotSpeakAt = now;
+    this.onBotSpeak({
+      text,
+      reason: 'autopilot',
+      preset: this.settings.botVoicePreset || 'announcer',
+      ts: now,
+    });
   }
 
   _triggerBotEvent(reason, text) {
-    if (!this.settings.botEnabled || !text) return;
+    if (!text) return;
+    if (this.settings.aiMode !== 'autopilot' && !this.settings.botEnabled) return;
     if (reason && this.settings.botEvents && this.settings.botEvents[reason] === false) {
       return;
     }
@@ -309,9 +353,17 @@ export class GameEngineCore {
     this.roundStatus = 'playing';
 
     // Adaptive Blitz round every 5th round or forced by host
-    const isBlitz = Boolean(forceBlitz) || (this.roundNumber > 1 && this.roundNumber % 5 === 0);
+    const allowAutoBlitz = this.settings.aiConfig?.autoBlitzEvery5 !== false;
+    const isBlitz =
+      Boolean(forceBlitz) || (allowAutoBlitz && this.roundNumber > 1 && this.roundNumber % 5 === 0);
     this.blitzActive = isBlitz;
     this.blitzSecondsLeft = isBlitz ? 45 : 0;
+
+    this.roundElapsedSec = 0;
+    this.roundStagnationSec = 0;
+    this.wrongStreak = 0;
+    this.roundIntroSpoken = false;
+    this.roundJokeSpoken = false;
 
     if (isBlitz) {
       this.onSfx('airhorn');
@@ -403,6 +455,34 @@ export class GameEngineCore {
     this.emitChange(true);
   }
 
+  setAiMode(mode) {
+    const clean = ['off', 'copilot', 'autopilot'].includes(mode) ? mode : 'copilot';
+    this.settings.aiMode = clean;
+    if (clean === 'autopilot') {
+      this.settings.botEnabled = true;
+      this.roundIntroSpoken = false;
+    }
+    this._addFeed({
+      type: 'system',
+      nickname: 'ШІ-Режисер',
+      text:
+        clean === 'autopilot'
+          ? '🤖 Увімкнено АВТОПІЛОТ: ШІ повністю веде шоу!'
+          : clean === 'copilot'
+            ? '🧠 Увімкнено ШІ-АСИСТЕНТ: радар, музика і мем-реакції активні!'
+            : '✋ ШІ-Режисер вимкнено (ручний режим).',
+    });
+    this.emitChange(true);
+  }
+
+  setAiConfig(patch = {}) {
+    this.settings.aiConfig = {
+      ...this.settings.aiConfig,
+      ...(patch && typeof patch === 'object' ? patch : {}),
+    };
+    this.emitChange(true);
+  }
+
   updateAudioSettings(patch = {}) {
     if (typeof patch.letterMemesEnabled === 'boolean') {
       this.settings.letterMemesEnabled = patch.letterMemesEnabled;
@@ -425,7 +505,7 @@ export class GameEngineCore {
     this.emitChange(true);
   }
 
-  roastComment({ nickname, avatar, text, stampId }) {
+  roastComment({ nickname, avatar, text, stampId, aiGenerated = false }) {
     const stamp = ROAST_STAMPS.find((s) => s.id === stampId) || ROAST_STAMPS[0];
     const now = Date.now();
     this.activeRoast = {
@@ -433,12 +513,18 @@ export class GameEngineCore {
       nickname: String(nickname || 'Глядач').slice(0, 24),
       avatar: avatar || getDiceBearAvatar(nickname || 'roast'),
       text: String(text || '').slice(0, 140),
-      stamp,
+      stampId: stamp.id,
+      label: stamp.label,
+      shortLabel: stamp.shortLabel,
+      emoji: stamp.emoji,
+      accent: stamp.accent,
+      memeSlot: stamp.memeSlot,
+      aiGenerated: Boolean(aiGenerated),
       ts: now,
+      durationMs: 4200,
       endsAt: now + 4200,
     };
     this.onRoast(this.activeRoast);
-    this.onSfx(`meme_${stamp.memeSlot}`);
     this.emitChange(true);
   }
 
@@ -485,6 +571,7 @@ export class GameEngineCore {
       openedLetters.push(ch);
     }
     if (openedLetters.length) {
+      this.roundStagnationSec = 0;
       if (this.settings.letterMemesEnabled) {
         this.onLetterMeme(openedLetters[0]);
       } else {
@@ -570,6 +657,7 @@ export class GameEngineCore {
     this._recomputeTrafficMetrics(now);
 
     const player = this._ensurePlayer(user);
+    const radar = scoreCommentForRoast(text, this.currentWord?.word || '');
 
     this._addFeed({
       type: 'chat',
@@ -577,6 +665,9 @@ export class GameEngineCore {
       nickname: player.nickname,
       avatar: player.avatar,
       text,
+      aiPick: radar.isHot,
+      aiScore: radar.score,
+      aiBadge: radar.badge,
     });
 
     if (this.roundStatus !== 'playing') {
@@ -1007,8 +1098,13 @@ export class GameEngineCore {
       const gain = sector.value * totalMult;
       spinner.score += gain;
       resultBanner = `${spinner.nickname}: +${gain} балів${spinMult > 1 ? ` (МЕГА ×${spinMult}!)` : ''}`;
-      if (sector.type === 'jackpot') this.onSfx('fanfare');
-      else this.onSfx('letter');
+      if (sector.type === 'jackpot') {
+        ev.payload.outcomeVisual = 'jackpot';
+        this.onSfx('fanfare');
+        this._triggerAiMeme(10);
+      } else {
+        this.onSfx('letter');
+      }
     } else if (sector.type === 'double') {
       const gained = (spinner.score > 0 ? spinner.score : 400) * Math.max(1, spinMult);
       spinner.score += gained;
@@ -1028,7 +1124,9 @@ export class GameEngineCore {
         const burned = Math.round(spinner.score * 0.5);
         spinner.score = Math.max(0, spinner.score - burned);
         resultBanner = `💀 БАНКРОТ! ${spinner.nickname} втратив ${burned} балів!`;
+        ev.payload.outcomeVisual = 'bankrupt';
         this.onSfx('bankrupt');
+        this._triggerAiMeme(1);
         this._triggerBotEvent('bankrupt', `Ой-ой! ${spinner.nickname} ловить Банкрот і спалює половину балів!`);
       } else {
         const leaderTop = this._getSortedLeaderboard().find((pl) => pl.score > 0);
@@ -1041,7 +1139,9 @@ export class GameEngineCore {
         } else {
           resultBanner = `💀 БАНКРОТ! Але у всіх по нулях!`;
         }
+        ev.payload.outcomeVisual = 'bankrupt';
         this.onSfx('bankrupt');
+        this._triggerAiMeme(1);
       }
     } else if (sector.type === 'gop_stop') {
       const sorted = this._getSortedLeaderboard();
@@ -1052,6 +1152,7 @@ export class GameEngineCore {
         victim.score = Math.max(0, victim.score - stolen);
         spinner.score += stolen;
         resultBanner = `🦝 ГОП-СТОП! ${spinner.nickname} забрав ${stolen} у ${victim.nickname}!`;
+        this._triggerAiMeme(8);
       } else {
         const gain = 350 * totalMult;
         spinner.score += gain;
@@ -1153,18 +1254,45 @@ export class GameEngineCore {
       dirty = true;
     }
 
-    // Quiet silence breaker (> 25s no chat) when Bot enabled
-    if (
-      this.roundStatus === 'playing' &&
-      !this.letterWave.paused &&
-      this.settings.botEnabled &&
-      this.trafficMode === 'quiet' &&
-      now - this.lastChatAt >= 25000 &&
-      now - this.lastBotProvokeAt >= 25000
-    ) {
-      this.lastBotProvokeAt = now;
-      const line = BOT_PROVOKE_LINES[Math.floor(Math.random() * BOT_PROVOKE_LINES.length)];
-      this._triggerBotEvent('quiet', line);
+    // AI Autopilot full-host loop + quiet silence breaker
+    if (this.roundStatus === 'playing' && !this.letterWave.paused) {
+      this.roundElapsedSec += 1;
+      this.roundStagnationSec += 1;
+
+      if (this.settings.aiMode === 'autopilot') {
+        const h1Sec = Math.max(15, Number(this.settings.aiConfig?.hint1AfterSec || 35));
+        const h2Sec = Math.max(h1Sec + 15, Number(this.settings.aiConfig?.hint2AfterSec || 65));
+
+        if (!this.roundIntroSpoken && this.roundElapsedSec >= 2 && this.currentWord) {
+          this.roundIntroSpoken = true;
+          this._speakAutopilotThrottled(
+            `Раунд ${this.roundNumber}. Категорія: ${this.currentWord.category}. ${this.currentWord.clue}`,
+            2000
+          );
+        } else if (!this.roundJokeSpoken && this.roundElapsedSec >= 22 && this.currentWord?.hostJoke) {
+          this.roundJokeSpoken = true;
+          this._speakAutopilotThrottled(this.currentWord.hostJoke, 8000);
+        } else if (!this.hint1Visible && this.roundStagnationSec >= h1Sec && this.currentWord?.hint1) {
+          this.revealHint(1);
+          this._speakAutopilotThrottled(`Підказка один від ШІ: ${this.currentWord.hint1}`, 6000);
+        } else if (!this.hint2Visible && this.roundStagnationSec >= h2Sec && this.currentWord?.hint2) {
+          this.revealHint(2);
+          this._speakAutopilotThrottled(`Рятувальна підказка два: ${this.currentWord.hint2}`, 6000);
+        } else if (now - this.lastChatAt >= 20000 && now - this.lastBotProvokeAt >= 20000) {
+          this.lastBotProvokeAt = now;
+          const line = BOT_PROVOKE_LINES[Math.floor(Math.random() * BOT_PROVOKE_LINES.length)];
+          this._speakAutopilotThrottled(line, 10000);
+        }
+      } else if (
+        this.settings.botEnabled &&
+        this.trafficMode === 'quiet' &&
+        now - this.lastChatAt >= 25000 &&
+        now - this.lastBotProvokeAt >= 25000
+      ) {
+        this.lastBotProvokeAt = now;
+        const line = BOT_PROVOKE_LINES[Math.floor(Math.random() * BOT_PROVOKE_LINES.length)];
+        this._triggerBotEvent('quiet', line);
+      }
     }
 
     // Letter wave adaptive countdown
@@ -1197,6 +1325,8 @@ export class GameEngineCore {
       const voter = this._ensurePlayer(info.firstVoter);
       const mult = this._getScoreMultiplier();
       if (opened > 0) {
+        this.roundStagnationSec = 0;
+        this.wrongStreak = 0;
         const pts = opened * 150 * mult;
         voter.score += pts;
         this.letterWave.lastResult = {
@@ -1219,8 +1349,12 @@ export class GameEngineCore {
           avatar: voter.avatar,
           text: `Хвиля відкрила «${letter}» ×${opened} (+${pts})!`,
         });
-        this._checkAllLettersRevealed(voter);
+        const won = this._checkAllLettersRevealed(voter);
+        if (!won && this.settings.aiMode === 'autopilot') {
+          this._speakAutopilotThrottled(`Є літера ${letter}! ${voter.nickname} забирає ${pts} балів!`, 8500);
+        }
       } else {
+        this.wrongStreak += 1;
         this.letterWave.lastResult = {
           letter,
           found: false,
@@ -1231,6 +1365,10 @@ export class GameEngineCore {
           ts: Date.now(),
         };
         this.onSfx('wrong');
+        if (this.wrongStreak >= 3) {
+          this.wrongStreak = 0;
+          this._triggerAiMeme(9); // Epic fail trombone on 3 misses in a row
+        }
       }
     }
 
@@ -1300,11 +1438,13 @@ export class GameEngineCore {
       queueLength: this.eventQueue.length,
       currentSpinner: this.currentSpinner,
       kingOfStream: this.kingOfStream,
-      recentEvents: this.recentEvents,
+      recentEvents: this.recentEvents.slice(),
       settings: {
         ...this.settings,
         effectiveMusicPreset: this._getEffectiveMusicPreset(now),
       },
+      aiMode: this.settings.aiMode,
+      aiConfig: { ...this.settings.aiConfig },
       simStatus: { ...this.simStatus },
       tiktokStatus: { ...this.tiktokStatus },
     };

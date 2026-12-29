@@ -10,8 +10,14 @@ import { GameEngineCore } from './gameEngine.js';
 import {
   SIM_BOTS,
   FUNNY_WRONG_GUESSES,
+  MEME_SLOTS,
   getDiceBearAvatar,
 } from './gameConstants.js';
+import {
+  generateMemeWord,
+  generateAiRoast,
+  verifyGeminiApiKey,
+} from './aiDirector.js';
 
 const PORT = Number(process.env.PORT || 3001);
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || '*';
@@ -66,6 +72,7 @@ app.get('/health', (_req, res) => {
     round: engine.roundNumber,
     cpm: engine.cpm,
     trafficMode: engine.trafficMode,
+    aiMode: engine.settings.aiMode,
   });
 });
 
@@ -129,6 +136,12 @@ const engine = new GameEngineCore(WORDS, {
   },
   onLetterMeme: (letter) => {
     io.to('viewers').emit('letter:meme-play', { letter, ts: Date.now() });
+  },
+  onMemeAuto: (slot) => {
+    const meme = MEME_SLOTS.find((m) => m.slot === Number(slot));
+    if (meme) {
+      io.to('viewers').emit('meme:trigger', { slot: meme.slot, meme, ts: Date.now() });
+    }
   },
   onBotSpeak: (payload) => {
     io.to('viewers').emit('bot:speak', payload);
@@ -448,8 +461,60 @@ io.on('connection', (socket) => {
   socket.on('admin:custom-word', (payload) => engine.setCustomWord(payload));
   socket.on('admin:set-like-target', ({ target }) => engine.setLikeTarget(target));
   socket.on('admin:set-audio-settings', (patch) => engine.updateAudioSettings(patch));
+  socket.on('admin:set-ai-mode', ({ mode }) => engine.setAiMode(mode));
+  socket.on('admin:set-ai-config', (patch) => engine.setAiConfig(patch));
   socket.on('admin:roast-comment', (payload) => engine.roastComment(payload));
   socket.on('admin:bot-speak', ({ text }) => engine.speakCustomBotText(text, true));
+
+  socket.on('admin:ai-verify-key', async ({ apiKey }, ack) => {
+    const key = String(apiKey || process.env.GEMINI_API_KEY || '').trim();
+    const res = await verifyGeminiApiKey(key);
+    ack?.(res);
+  });
+
+  socket.on('admin:ai-generate-word', async ({ topic, donorName, apiKey, launchImmediately = true } = {}, ack) => {
+    try {
+      const key = String(apiKey || process.env.GEMINI_API_KEY || '').trim();
+      const generated = await generateMemeWord({
+        apiKey: key,
+        topic,
+        donorName,
+        allWords: WORDS,
+        seenIds: Array.from(engine.seenWordIds || []),
+      });
+      if (launchImmediately && generated?.word) {
+        engine.setCustomWord(generated);
+      }
+      ack?.({ ok: true, result: generated });
+    } catch (err) {
+      ack?.({ ok: false, error: err?.message || 'AI error' });
+    }
+  });
+
+  socket.on('admin:ai-roast', async ({ nickname, avatar, text, apiKey, speak = true } = {}, ack) => {
+    try {
+      const key = String(apiKey || process.env.GEMINI_API_KEY || '').trim();
+      const roast = await generateAiRoast({
+        apiKey: key,
+        nickname,
+        comment: text,
+        currentWord: engine.currentWord?.word || '',
+      });
+      engine.roastComment({
+        nickname,
+        avatar,
+        text: roast.roastText,
+        stampId: roast.stampId,
+        aiGenerated: true,
+      });
+      if (speak) {
+        engine.speakCustomBotText(roast.roastText, true);
+      }
+      ack?.({ ok: true, roast });
+    } catch (err) {
+      ack?.({ ok: false, error: err?.message || 'AI roast error' });
+    }
+  });
 
   socket.on('admin:play-sfx', ({ sfxId }) => io.to('viewers').emit('sfx:play', { sfxId }));
   socket.on('admin:play-meme', ({ slot, meme }) => {

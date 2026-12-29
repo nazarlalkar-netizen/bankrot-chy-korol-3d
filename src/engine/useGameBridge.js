@@ -21,9 +21,16 @@ import {
   MAX_MUSIC_FILE_BYTES,
 } from '../audio/memeStore.js';
 import { MEME_SLOTS } from '../data/gameConstants.js';
+import { WORDS } from '../data/words.js';
+import {
+  generateMemeWord,
+  generateAiRoast,
+  verifyGeminiApiKey,
+} from '../ai/aiDirector.js';
 
 const SETTINGS_KEY = 'bankrot_korol_3d_conn_v1';
 const AUDIO_PREFS_KEY = 'bankrot_korol_3d_audio_prefs_v3';
+const GEMINI_KEY_STORAGE = 'bankrot_korol_3d_gemini_key_v1';
 
 function loadConnSettings() {
   const envUrl = import.meta.env?.VITE_BACKEND_URL || '';
@@ -66,10 +73,19 @@ function loadAudioPrefs() {
   return defaults;
 }
 
+function loadStoredGeminiKey() {
+  try {
+    return localStorage.getItem(GEMINI_KEY_STORAGE) || '';
+  } catch {
+    return '';
+  }
+}
+
 export function useGameBridge(role = 'viewer', options = {}) {
   const silentMirror = Boolean(options?.silentMirror);
 
   const [conn, setConn] = useState(() => loadConnSettings());
+  const [geminiKey, setGeminiKey] = useState(() => loadStoredGeminiKey());
   const [audioPrefs, setAudioPrefs] = useState(() => loadAudioPrefs());
   const [gameState, setGameState] = useState(null);
   const [socketStatus, setSocketStatus] = useState('offline');
@@ -95,6 +111,19 @@ export function useGameBridge(role = 'viewer', options = {}) {
   const customMemesRef = useRef({});
   const letterMemesRef = useRef({});
   const customMusicRef = useRef(null);
+  const geminiKeyRef = useRef(geminiKey);
+
+  const saveGeminiKey = useCallback((nextKey) => {
+    const clean = String(nextKey || '').trim();
+    geminiKeyRef.current = clean;
+    setGeminiKey(clean);
+    try {
+      if (clean) localStorage.setItem(GEMINI_KEY_STORAGE, clean);
+      else localStorage.removeItem(GEMINI_KEY_STORAGE);
+    } catch {
+      // ignore
+    }
+  }, []);
 
   // Hydrate custom 12 memes, 33 letter memes, and custom BG music from IndexedDB
   useEffect(() => {
@@ -201,10 +230,16 @@ export function useGameBridge(role = 'viewer', options = {}) {
   useEffect(() => {
     if (silentMirror) return;
     const botPreset = gameState?.settings?.botVoicePreset || 'announcer';
-    const botEnabled = gameState?.settings?.botEnabled !== false;
+    const botEnabled =
+      gameState?.settings?.aiMode === 'autopilot' || gameState?.settings?.botEnabled !== false;
     ttsBot.setPreset(botPreset);
     ttsBot.setEnabled(botEnabled);
-  }, [gameState?.settings?.botVoicePreset, gameState?.settings?.botEnabled, silentMirror]);
+  }, [
+    gameState?.settings?.botVoicePreset,
+    gameState?.settings?.botEnabled,
+    gameState?.settings?.aiMode,
+    silentMirror,
+  ]);
 
   // Smooth periodic host voice level feeding into music Auto-Ducking
   useEffect(() => {
@@ -275,8 +310,9 @@ export function useGameBridge(role = 'viewer', options = {}) {
     };
 
     const handleLetterMemePlay = (payload) => {
-      if (!silentMirror && role === 'viewer' && payload?.letter) {
-        soundEngine.playLetterMeme(payload.letter);
+      const ch = typeof payload === 'string' ? payload : payload?.letter;
+      if (!silentMirror && role === 'viewer' && ch) {
+        soundEngine.playLetterMeme(ch);
       }
     };
 
@@ -811,11 +847,89 @@ export function useGameBridge(role = 'viewer', options = {}) {
         socketRef.current.emit('tiktok:disconnect');
       }
     },
+    setAiMode: (mode) => {
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('admin:set-ai-mode', { mode });
+      } else {
+        demoRef.current?.setAiMode(mode);
+      }
+    },
+    setAiConfig: (patch) => {
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('admin:set-ai-config', patch);
+      } else {
+        demoRef.current?.setAiConfig(patch);
+      }
+    },
+    verifyGeminiKey: async (keyOverride = null) => {
+      const key = String(keyOverride ?? geminiKeyRef.current ?? '').trim();
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        return new Promise((resolve) => {
+          socketRef.current.emit('admin:ai-verify-key', { apiKey: key }, (res) => {
+            resolve(res || { ok: false, error: 'Немає відповіді сервера' });
+          });
+        });
+      }
+      return verifyGeminiApiKey(key);
+    },
+    aiGenerateWord: async ({ topic = '', donorName = '', launchImmediately = true } = {}) => {
+      const apiKey = geminiKeyRef.current || '';
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        return new Promise((resolve) => {
+          socketRef.current.emit(
+            'admin:ai-generate-word',
+            { topic, donorName, apiKey, launchImmediately },
+            (res) => resolve(res || { ok: false, error: 'Сервер не відповів' })
+          );
+        });
+      }
+      const generated = await generateMemeWord({
+        apiKey,
+        topic,
+        donorName,
+        allWords: WORDS,
+      });
+      if (launchImmediately && generated?.word) {
+        demoRef.current?.setCustomWord(generated);
+      }
+      return { ok: true, result: generated };
+    },
+    aiRoastComment: async ({ nickname, avatar, text, speak = true } = {}) => {
+      const apiKey = geminiKeyRef.current || '';
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        return new Promise((resolve) => {
+          socketRef.current.emit(
+            'admin:ai-roast',
+            { nickname, avatar, text, apiKey, speak },
+            (res) => resolve(res || { ok: false, error: 'Сервер не відповів' })
+          );
+        });
+      }
+      const roast = await generateAiRoast({
+        apiKey,
+        nickname,
+        comment: text,
+        currentWord: gameState?.round?.wordSecret || '',
+      });
+      demoRef.current?.roastComment({
+        nickname,
+        avatar,
+        text: roast.roastText,
+        stampId: roast.stampId,
+        aiGenerated: true,
+      });
+      if (speak) {
+        demoRef.current?.speakBotText(roast.roastText);
+      }
+      return { ok: true, roast };
+    },
   };
 
   return {
     conn,
     updateConnection,
+    geminiKey,
+    saveGeminiKey,
     gameState,
     socketStatus,
     socketError,

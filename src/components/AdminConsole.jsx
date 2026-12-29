@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Mic,
   MicOff,
   Music,
-  Bot,
   Monitor,
+  Settings,
   Maximize2,
   SkipForward,
   Unlock,
@@ -13,7 +13,7 @@ import {
   Pause,
   Play,
   Check,
-  Lightbulb,
+  Sparkles,
   Upload,
   Trash2,
   Volume2,
@@ -28,12 +28,15 @@ import {
   Zap,
   Send,
   Headphones,
+  KeyRound,
+  Bot,
 } from 'lucide-react';
 import { useGameBridge } from '../engine/useGameBridge.js';
 import {
   MEME_SLOTS,
   LETTER_MEMES_33,
   ROAST_STAMPS,
+  AI_MODES,
   MUSIC_PRESETS,
   BOT_VOICE_PRESETS,
   BOT_QUICK_PHRASES,
@@ -41,6 +44,7 @@ import {
   resolveAvatarUrl,
 } from '../data/gameConstants.js';
 import { CATEGORIES } from '../data/words.js';
+import { getCoPilotSuggestions } from '../ai/aiDirector.js';
 
 const QUICK_MEME_SLOTS = [1, 2, 3, 5].map(
   (s) => MEME_SLOTS.find((m) => m.slot === s) || MEME_SLOTS[0]
@@ -50,6 +54,8 @@ export default function AdminConsole() {
   const {
     conn,
     updateConnection,
+    geminiKey,
+    saveGeminiKey,
     gameState,
     socketStatus,
     socketError,
@@ -76,9 +82,9 @@ export default function AdminConsole() {
     actions,
   } = useGameBridge('admin');
 
-  const [activeTab, setActiveTab] = useState('live'); // 'live' | 'memes' | 'settings'
-  const [memesSubTab, setMemesSubTab] = useState('soundboard'); // 'soundboard' | 'alphabet' | 'audio'
-  const [showLiveMonitor, setShowLiveMonitor] = useState(true);
+  const [viewMode, setViewMode] = useState('live'); // 'live' | 'settings'
+  const [memeSheetTab, setMemeSheetTab] = useState('soundboard'); // 'soundboard' | 'alphabet'
+  const [chatFilter, setChatFilter] = useState('all'); // 'all' | 'gift' | 'ai'
   const [showMirrorModal, setShowMirrorModal] = useState(false);
 
   const [micMode, setMicMode] = useState('toggle'); // 'toggle' | 'ptt'
@@ -86,11 +92,23 @@ export default function AdminConsole() {
   const [phraseIdx, setPhraseIdx] = useState(0);
   const [botInput, setBotInput] = useState('');
   const [expandedChatId, setExpandedChatId] = useState(null);
-  const [selectedStampId, setSelectedStampId] = useState('base');
+  const [selectedStampId, setSelectedStampId] = useState('clown');
+  const [roastBusyId, setRoastBusyId] = useState(null);
 
   const [uploadStatus, setUploadStatus] = useState(null);
 
-  // Settings tab inputs
+  // AI Word Generator Dialog
+  const [aiTopic, setAiTopic] = useState('');
+  const [aiDonor, setAiDonor] = useState('');
+  const [aiGenerating, setAiGenerating] = useState(false);
+  const [aiPreview, setAiPreview] = useState(null);
+  const [aiGenError, setAiGenError] = useState('');
+
+  // Gemini Key settings
+  const [geminiInput, setGeminiInput] = useState(geminiKey || '');
+  const [keyVerifyStatus, setKeyVerifyStatus] = useState(null); // { ok, msg }
+
+  // Connection & Custom word inputs
   const [modeInput, setModeInput] = useState(conn.mode);
   const [backendInput, setBackendInput] = useState(conn.backendUrl || '');
   const [tiktokInput, setTiktokInput] = useState(gameState?.tiktokStatus?.username || '');
@@ -106,7 +124,8 @@ export default function AdminConsole() {
   });
   const [customWordMsg, setCustomWordMsg] = useState(null);
 
-  const sheetDialogRef = useRef(null);
+  const memeSheetRef = useRef(null);
+  const aiDialogRef = useRef(null);
   const mirrorDialogRef = useRef(null);
 
   useEffect(() => {
@@ -114,7 +133,11 @@ export default function AdminConsole() {
     setBackendInput(conn.backendUrl || '');
   }, [conn.mode, conn.backendUrl]);
 
-  // Smooth VU meter animation inside Mic pill
+  useEffect(() => {
+    setGeminiInput(geminiKey || '');
+  }, [geminiKey]);
+
+  // Smooth VU meter bar animation inside Mic pill
   useEffect(() => {
     let raf = 0;
     let lastUpdate = 0;
@@ -131,12 +154,24 @@ export default function AdminConsole() {
   }, [hostVoiceLevelRef]);
 
   const openMemeSheet = () => {
-    const dlg = sheetDialogRef.current;
+    const dlg = memeSheetRef.current;
     if (dlg && !dlg.open) dlg.showModal();
   };
 
   const closeMemeSheet = () => {
-    const dlg = sheetDialogRef.current;
+    const dlg = memeSheetRef.current;
+    if (dlg?.open) dlg.close();
+  };
+
+  const openAiWordDialog = () => {
+    setAiGenError('');
+    setAiPreview(null);
+    const dlg = aiDialogRef.current;
+    if (dlg && !dlg.open) dlg.showModal();
+  };
+
+  const closeAiWordDialog = () => {
+    const dlg = aiDialogRef.current;
     if (dlg?.open) dlg.close();
   };
 
@@ -167,23 +202,16 @@ export default function AdminConsole() {
   };
 
   const handleMicPressStart = async () => {
-    if (micMode === 'ptt') {
-      await toggleHostMic(true);
-    }
+    if (micMode === 'ptt') await toggleHostMic(true);
   };
 
   const handleMicPressEnd = () => {
-    if (micMode === 'ptt' && micState.ready && micState.transmitting) {
-      toggleHostMic(false);
-    }
+    if (micMode === 'ptt' && micState.ready && micState.transmitting) toggleHostMic(false);
   };
 
   const handleMicClick = () => {
-    if (micMode === 'toggle') {
-      toggleHostMic();
-    } else if (!micState.ready) {
-      toggleHostMic(true);
-    }
+    if (micMode === 'toggle') toggleHostMic();
+    else if (!micState.ready) toggleHostMic(true);
   };
 
   const handleMemeUpload = async (slot, file) => {
@@ -227,6 +255,64 @@ export default function AdminConsole() {
     setBotInput('');
   };
 
+  const handleAiGenerateSubmit = async (e, launchImmediately = false) => {
+    e?.preventDefault?.();
+    setAiGenerating(true);
+    setAiGenError('');
+    try {
+      const res = await actions.aiGenerateWord({
+        topic: aiTopic,
+        donorName: aiDonor,
+        launchImmediately,
+      });
+      if (res?.ok && res.result) {
+        if (launchImmediately) {
+          closeAiWordDialog();
+        } else {
+          setAiPreview(res.result);
+        }
+      } else {
+        setAiGenError(res?.error || 'Не вдалося згенерувати слово');
+      }
+    } catch (err) {
+      setAiGenError(err?.message || 'Помилка генерації');
+    } finally {
+      setAiGenerating(false);
+    }
+  };
+
+  const handleLaunchAiPreview = () => {
+    if (!aiPreview) return;
+    actions.setCustomWord(aiPreview);
+    closeAiWordDialog();
+  };
+
+  const handleVerifyGeminiKey = async () => {
+    saveGeminiKey(geminiInput);
+    setKeyVerifyStatus({ ok: null, msg: 'Перевіряємо ключ (gemini-helium)…' });
+    const res = await actions.verifyGeminiKey(geminiInput);
+    if (res?.ok) {
+      setKeyVerifyStatus({ ok: true, msg: `✅ Ключ активний (${res.model || 'gemini-helium'})` });
+    } else {
+      setKeyVerifyStatus({ ok: false, msg: `❌ ${res?.error || 'Невірний ключ'}` });
+    }
+  };
+
+  const handleAiRoast = async (ev) => {
+    setRoastBusyId(ev.id);
+    try {
+      await actions.aiRoastComment({
+        nickname: ev.nickname,
+        avatar: ev.avatar,
+        text: ev.text,
+        speak: true,
+      });
+      setExpandedChatId(null);
+    } finally {
+      setRoastBusyId(null);
+    }
+  };
+
   const handleCustomWordSubmit = (e) => {
     e.preventDefault();
     const ok = actions.setCustomWord(customForm);
@@ -267,16 +353,14 @@ export default function AdminConsole() {
   const likeMeter = gameState?.likeMeter;
   const traffic = gameState?.traffic;
   const settings = gameState?.settings;
-  const leaderboard = gameState?.leaderboard || [];
+  const aiMode = gameState?.aiMode || settings?.aiMode || 'copilot';
+  const aiConfig = gameState?.aiConfig || settings?.aiConfig || {};
   const recentEvents = gameState?.recentEvents || [];
-  const queueLength = gameState?.queueLength || 0;
   const activeEvent = gameState?.activeEvent;
-  const maskedChars = round?.revealedLetters || [];
-  const maskedWord = maskedChars.map((ch) => ch || '_').join(' ');
+  const maskedWord = (round?.revealedLetters || []).map((ch) => ch || '_').join(' ');
 
-  const musicEnabled = settings?.musicEnabled !== false;
-  const botEnabled = settings?.botEnabled !== false;
-  const letterMemesEnabled = settings?.letterMemesEnabled !== false;
+  const musicEnabled = Boolean(settings?.musicEnabled ?? true);
+  const letterMemesEnabled = Boolean(settings?.letterMemesEnabled ?? true);
 
   const isLiveSocket = conn.mode === 'live';
   const isConnected = isLiveSocket ? socketStatus === 'connected' : true;
@@ -285,20 +369,40 @@ export default function AdminConsole() {
     Math.round(((likeMeter?.current || 0) / Math.max(1, likeMeter?.target || 150)) * 100)
   );
 
-  const trafficPill =
-    traffic?.mode === 'crowd'
-      ? { cls: 'border-amber-400/70 bg-amber-950/80 text-amber-200', label: `🔥 НАТОВП · ${traffic.cpm}/хв` }
-      : traffic?.mode === 'quiet'
-        ? { cls: 'border-slate-500/50 bg-slate-900/85 text-slate-300', label: `💤 Тихо · ${traffic?.cpm || 0}/хв` }
-        : { cls: 'border-emerald-400/50 bg-emerald-950/75 text-emerald-200', label: `🟢 Норм · ${traffic?.cpm || 0}/хв` };
+  const cycleAiMode = () => {
+    const order = ['off', 'copilot', 'autopilot'];
+    const next = order[(order.indexOf(aiMode) + 1) % order.length];
+    actions.setAiMode(next);
+  };
+
+  const activeAiMeta = AI_MODES.find((m) => m.id === aiMode) || AI_MODES[1];
+  const coPilotSuggestions = useMemo(() => {
+    if (aiMode === 'off') return [];
+    return getCoPilotSuggestions(gameState);
+  }, [aiMode, gameState]);
+
+  const filteredEvents = useMemo(() => {
+    const list = recentEvents.slice(0, 50);
+    if (chatFilter === 'gift') return list.filter((e) => e.type === 'gift');
+    if (chatFilter === 'ai') return list.filter((e) => e.aiPick);
+    return list;
+  }, [recentEvents, chatFilter]);
+
+  const wheelStatusLabel =
+    activeEvent?.type === 'SPIN'
+      ? `🎡 Спін: ${activeEvent.payload?.spinner?.nickname?.slice(0, 10) || '…'}`
+      : activeEvent?.type
+        ? `⚡ ${activeEvent.type}`
+        : '✅ Готово';
 
   return (
-    <div className="admin-root mx-auto flex h-[100dvh] w-full max-w-lg flex-col overflow-hidden bg-[#05070f] text-slate-100 select-none">
+    <div className="admin-root mx-auto flex h-[100dvh] w-full max-w-lg flex-col overflow-hidden bg-[#050711] text-slate-100 select-none">
       {/* =======================================================
-          1. COMPACT 1-ROW DIRECTOR TOP BAR (50px)
+          1. ВЕРХНЯ ПАНЕЛЬ (48px, ВСЕ ПІД РУКОЮ)
          ======================================================= */}
-      <header className="flex h-[50px] shrink-0 items-center justify-between gap-1 border-b border-amber-400/25 bg-[#080d1e] px-2">
+      <header className="flex h-[48px] shrink-0 items-center justify-between gap-1 border-b border-amber-400/25 bg-[#080d1e] px-2">
         <div className="flex min-w-0 items-center gap-1">
+          {/* Mic pill + ON/PTT */}
           <button
             type="button"
             onClick={handleMicClick}
@@ -325,89 +429,81 @@ export default function AdminConsole() {
             ) : (
               <MicOff className="relative z-10 h-3.5 w-3.5 shrink-0 text-amber-300" aria-hidden="true" />
             )}
-            <span className="font-tech relative z-10">МІК</span>
+            <span className="font-score relative z-10">МІК</span>
           </button>
 
           <button
             type="button"
             onClick={() => setMicMode((m) => (m === 'toggle' ? 'ptt' : 'toggle'))}
-            aria-label="Режим мікрофона"
+            aria-label="Режим мікрофона ON або PTT"
             className="h-9 rounded-full border border-white/15 bg-[#0e152c] px-1.5 text-[9.5px] font-extrabold text-slate-300"
           >
             {micMode === 'ptt' ? 'PTT' : 'ON'}
           </button>
 
+          {/* 1-tap AI Director 3-Mode Cycler (OFF / 🧠 / 🤖) */}
+          <button
+            type="button"
+            onClick={cycleAiMode}
+            title={`ШІ-Режисер: ${activeAiMeta.label}`}
+            className={`font-score flex h-9 items-center gap-1 rounded-full border px-2 text-[9.5px] transition active:scale-95 ${
+              aiMode === 'autopilot'
+                ? 'border-emerald-300 bg-emerald-500/25 text-emerald-200 shadow-[0_0_12px_rgba(0,245,160,0.3)]'
+                : aiMode === 'copilot'
+                  ? 'border-purple-400/75 bg-purple-500/25 text-purple-100'
+                  : 'border-white/15 bg-[#0e152c] text-slate-400'
+            }`}
+          >
+            <span>{activeAiMeta.icon}</span>
+            <span>{activeAiMeta.short}</span>
+          </button>
+        </div>
+
+        {/* Right: Music, Mirror, Settings + status dot */}
+        <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
             onClick={() => actions.updateAudioSettings({ musicEnabled: !musicEnabled })}
-            aria-label="Перемкнути фонову музику"
+            aria-label="Музика ON/OFF"
             className={`grid h-9 w-9 place-items-center rounded-full border transition ${
               musicEnabled
-                ? 'border-amber-400/60 bg-amber-500/20 text-amber-200'
+                ? 'border-amber-400/65 bg-amber-500/20 text-amber-200'
                 : 'border-white/15 bg-[#0e152c] text-slate-500'
             }`}
-            title="Музика ON/OFF"
           >
             <Music className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
 
           <button
             type="button"
-            onClick={() => actions.updateAudioSettings({ botEnabled: !botEnabled })}
-            aria-label="Перемкнути AI-бота"
-            className={`grid h-9 w-9 place-items-center rounded-full border transition ${
-              botEnabled
-                ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200'
-                : 'border-white/15 bg-[#0e152c] text-slate-500'
-            }`}
-            title="AI Бот ON/OFF"
+            onClick={openMirrorDialog}
+            aria-label="Відкрити 3D-Дзеркало"
+            className="flex h-9 items-center gap-1 rounded-full border border-amber-400/45 bg-[#121933] px-2 text-[9.5px] font-extrabold text-amber-200 hover:bg-[#192347]"
           >
-            <Bot className="h-3.5 w-3.5" aria-hidden="true" />
+            <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="hidden xs:inline">Дзеркало</span>
           </button>
 
-          {activeTab === 'live' && (
-            <button
-              type="button"
-              onClick={() => setShowLiveMonitor((v) => !v)}
-              aria-label="Показати або сховати живий монітор"
-              className={`grid h-9 w-9 place-items-center rounded-full border transition ${
-                showLiveMonitor
-                  ? 'border-purple-400/70 bg-purple-500/20 text-purple-200'
-                  : 'border-white/15 bg-[#0e152c] text-slate-400'
-              }`}
-              title="Живий монітор"
-            >
-              <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          )}
-        </div>
+          <button
+            type="button"
+            onClick={() => setViewMode((v) => (v === 'live' ? 'settings' : 'live'))}
+            aria-label={viewMode === 'settings' ? 'Назад в ефір' : 'Налаштування'}
+            className={`grid h-9 w-9 place-items-center rounded-full border transition ${
+              viewMode === 'settings'
+                ? 'border-amber-300 bg-amber-400 text-slate-950'
+                : 'border-white/15 bg-[#10172f] text-slate-200 hover:border-amber-400/50'
+            }`}
+          >
+            {viewMode === 'settings' ? (
+              <X className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Settings className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
 
-        {/* Right: Tabs + Socket dot */}
-        <nav aria-label="Розділи пульта" className="flex shrink-0 items-center gap-1">
-          {[
-            { id: 'live', label: 'ЕФІР' },
-            { id: 'memes', label: 'МЕМИ' },
-            { id: 'settings', label: 'СЕТІНГ' },
-          ].map((t) => {
-            const active = activeTab === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setActiveTab(t.id)}
-                className={`font-tech h-9 rounded-lg px-2 text-[10px] tracking-wider transition ${
-                  active
-                    ? 'bg-amber-400 text-slate-950 shadow-sm'
-                    : 'bg-[#10172f] text-slate-300 hover:bg-[#172144]'
-                }`}
-              >
-                {t.label}
-              </button>
-            );
-          })}
           <span
             title={isLiveSocket ? `Сервер: ${socketStatus}` : 'Demo-режим'}
-            className={`ml-0.5 h-2.5 w-2.5 shrink-0 rounded-full ${
+            className={`h-2.5 w-2.5 shrink-0 rounded-full ${
               !isLiveSocket
                 ? 'bg-purple-400'
                 : isConnected
@@ -415,134 +511,75 @@ export default function AdminConsole() {
                   : 'bg-rose-500'
             }`}
           />
-        </nav>
+        </div>
       </header>
 
       {/* =======================================================
-          TAB 1: «ЕФІР» (COCKPIT БЕЗ ЗОВНІШНЬОГО СКРОЛУ)
+          VIEW 1: COCKPIT ЕФІРУ (БЕЗ ЗОВНІШНЬОГО СКРОЛУ)
          ======================================================= */}
-      {activeTab === 'live' && (
+      {viewMode === 'live' && (
         <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          {/* A. Collapsible Live Stream Monitor */}
-          {showLiveMonitor && (
-            <section
-              aria-label="Живий монітор трансляції"
-              className="shrink-0 border-b border-amber-400/20 bg-[#070b18] px-2.5 py-1.5"
-            >
-              <div className="mb-1 flex items-center justify-between gap-1.5">
-                <div className="flex min-w-0 items-center gap-1">
-                  <span className={`rounded-full border px-1.5 py-0.5 text-[9px] font-extrabold ${trafficPill.cls}`}>
-                    {trafficPill.label}
-                  </span>
-                  {round?.blitzActive && (
-                    <span className="font-tech rounded-full border border-rose-400/70 bg-rose-950 px-1.5 py-0.5 text-[9px] text-rose-200">
-                      ⚡ БЛІЦ {round.blitzSecondsLeft}с
-                    </span>
-                  )}
-                  {!round?.blitzActive && traffic?.hypeActive && (
-                    <span className="font-tech rounded-full bg-amber-500/20 px-1.5 py-0.5 text-[9px] text-amber-300">
-                      🔥 x2 {traffic.hypeSecondsLeft}с
-                    </span>
-                  )}
-                </div>
+          {/* 2. Компактний 1-рядковий Статус-Бар Ефіру */}
+          <section
+            aria-label="Живий статус ефіру"
+            className="flex shrink-0 items-center justify-between gap-1.5 border-b border-amber-400/15 bg-[#070b18] px-2.5 py-1 text-[10px]"
+          >
+            <span className="font-score min-w-0 flex-1 truncate tracking-[0.14em] text-emerald-300">
+              {maskedWord || '—'}
+            </span>
+            <div className="flex shrink-0 items-center gap-1.5 font-extrabold">
+              <span className="truncate max-w-[96px] text-slate-200">{wheelStatusLabel}</span>
+              <span className="text-rose-300">❤️{likePct}%</span>
+              <span className={traffic?.hypeActive ? 'text-amber-300' : 'text-slate-300'}>
+                🔥{traffic?.cpm ?? 0}
+              </span>
+              <button
+                type="button"
+                onClick={openMirrorDialog}
+                aria-label="Розкрити 3D-Дзеркало"
+                className="grid h-7 w-7 place-items-center rounded-lg border border-amber-400/40 bg-[#121933] text-amber-200"
+              >
+                <Maximize2 className="h-3 w-3" aria-hidden="true" />
+              </button>
+            </div>
+          </section>
 
-                <button
-                  type="button"
-                  onClick={openMirrorDialog}
-                  className="flex h-7 items-center gap-1 rounded-lg border border-amber-400/45 bg-[#121933] px-2 text-[9.5px] font-extrabold text-amber-200 hover:bg-[#192347]"
-                >
-                  <Maximize2 className="h-3 w-3" aria-hidden="true" />
-                  <span>3D-дзеркало</span>
-                </button>
-              </div>
-
-              {/* Mini synced viewer state */}
-              <div className="grid grid-cols-12 items-center gap-1.5 rounded-xl border border-white/10 bg-[#0b1126] px-2 py-1 text-[10px]">
-                <div className="col-span-7 min-w-0">
-                  <div className="flex items-center gap-1 overflow-hidden">
-                    <span className="font-tech truncate tracking-[0.14em] text-[10.5px] text-emerald-300">
-                      {maskedWord}
-                    </span>
-                  </div>
-                  <div className="mt-0.5 flex items-center gap-1.5 text-[9px] text-slate-300">
-                    <span>
-                      🎡 {gameState?.currentSpinner?.nickname?.slice(0, 10) || '—'}
-                      {activeEvent?.payload?.sector?.shortLabel
-                        ? ` (${activeEvent.payload.sector.shortLabel})`
-                        : ''}
-                    </span>
-                    <span className="text-rose-300">♥ {likePct}%</span>
-                    <span>⏳ {letterWave?.secondsLeft ?? 15}с</span>
-                  </div>
-                </div>
-
-                <div className="col-span-5 flex flex-col gap-0.5 border-l border-white/10 pl-2 text-[9px]">
-                  {[0, 1, 2].map((i) => {
-                    const p = leaderboard[i];
-                    return (
-                      <div key={i} className="flex items-center justify-between gap-1 truncate">
-                        <span className="truncate font-bold text-slate-200">
-                          {i === 0 ? '👑' : `#${i + 1}`} {p?.nickname || '—'}
-                        </span>
-                        <span className="font-tech tabular-nums shrink-0 text-amber-300">
-                          {p?.score ?? 0}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </section>
-          )}
-
-          {/* B. Compact Word Sufler Card + hostJoke */}
+          {/* 3. Компактна Картка Суфлера */}
           <section
             aria-label="Суфлер ведучого"
-            className="shrink-0 border-b border-amber-400/20 bg-gradient-to-b from-[#0b1126] to-[#070b18] px-2.5 py-2"
+            className="shrink-0 border-b border-amber-400/20 bg-gradient-to-b from-[#0b1126] to-[#070b18] px-2.5 py-1.5"
           >
             <div className="flex items-center justify-between gap-1.5">
               <div className="flex min-w-0 items-center gap-1.5">
-                <span className="rounded bg-amber-400/15 px-1.5 py-0.5 text-[9px] font-black text-amber-300">
-                  {round?.category || 'ШОУ'} #{round?.roundNumber || 1}
+                <span className="truncate rounded bg-amber-400/15 px-1.5 py-0.5 text-[9px] font-black text-amber-300">
+                  {round?.category || 'ШОУ'} · #{round?.roundNumber || 1}
                 </span>
-                <span className="font-tech text-[10px] tracking-widest text-slate-300">
-                  [{round?.wordLength || 0}]
+                <span className="shrink-0 text-[9.5px] font-bold text-slate-400">
+                  [{round?.wordLength || 0} літ.]
                 </span>
               </div>
 
-              <div className="flex items-center gap-1">
-                <span className="font-tech tabular-nums rounded bg-[#141c38] px-1.5 py-0.5 text-[9.5px] text-amber-200">
-                  Ч:{queueLength}
-                </span>
-                <button
-                  type="button"
-                  onClick={actions.togglePause}
-                  aria-label={letterWave?.paused ? 'Відновити таймер' : 'Пауза таймера'}
-                  className={`flex h-7 items-center gap-1 rounded-lg border px-2 text-[9.5px] font-black ${
-                    letterWave?.paused
-                      ? 'border-rose-400/70 bg-rose-950/80 text-rose-200'
-                      : 'border-white/15 bg-[#121933] text-slate-200'
-                  }`}
-                >
-                  {letterWave?.paused ? (
-                    <Play className="h-3 w-3 text-emerald-300" aria-hidden="true" />
-                  ) : (
-                    <Pause className="h-3 w-3 text-amber-300" aria-hidden="true" />
-                  )}
-                  <span>{letterWave?.secondsLeft ?? 15}с</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={actions.togglePause}
+                aria-label={letterWave?.paused ? 'Відновити таймер' : 'Пауза таймера'}
+                className={`flex h-6 shrink-0 items-center gap-1 rounded-lg border px-2 text-[9.5px] font-black ${
+                  letterWave?.paused
+                    ? 'border-rose-400/70 bg-rose-950/80 text-rose-200'
+                    : 'border-white/15 bg-[#121933] text-slate-200'
+                }`}
+              >
+                {letterWave?.paused ? (
+                  <Play className="h-3 w-3 text-emerald-300" aria-hidden="true" />
+                ) : (
+                  <Pause className="h-3 w-3 text-amber-300" aria-hidden="true" />
+                )}
+                <span>{letterWave?.secondsLeft ?? 15}с</span>
+              </button>
             </div>
 
-            <div className="mt-0.5 flex items-baseline justify-between gap-2">
-              <div className="font-tech truncate text-lg tracking-wider text-amber-300">
-                {round?.wordSecret || '—'}
-              </div>
-              {round?.donorName && (
-                <span className="shrink-0 text-[9.5px] font-extrabold text-purple-300">
-                  від @{round.donorName}
-                </span>
-              )}
+            <div className="font-score mt-0.5 break-all text-[clamp(0.84rem,3.6vw,1.02rem)] leading-tight tracking-wider text-amber-300">
+              {round?.wordSecret || '—'}
             </div>
 
             <p className="mt-0.5 line-clamp-2 text-[11px] font-bold leading-snug text-slate-100">
@@ -550,103 +587,163 @@ export default function AdminConsole() {
             </p>
 
             {round?.hostJoke && (
-              <p className="mt-0.5 truncate text-[10px] font-bold italic text-amber-200/90">
-                💬 {round.hostJoke}
-              </p>
+              <button
+                type="button"
+                onClick={() => actions.speakBotText(round.hostJoke)}
+                title="Натисни, щоб AI-бот озвучив жарт в ефір"
+                className="mt-0.5 flex w-full items-center gap-1 text-left text-[10px] font-bold italic text-amber-200/90 hover:text-amber-100"
+              >
+                <span className="truncate">💬 {round.hostJoke}</span>
+                <span className="shrink-0 rounded bg-amber-400/15 px-1 text-[8px] not-italic text-amber-300">
+                  🔊
+                </span>
+              </button>
             )}
 
-            {/* Hints + Blitz button in one horizontal strip */}
+            {/* 4 compact chips in 1 row: П1 ↗ | П2 ↗ | ⚡ Бліц | ✨ ШІ-Слово */}
             <div className="mt-1.5 grid grid-cols-12 gap-1">
               <button
                 type="button"
                 onClick={() => actions.revealHint(1)}
-                className={`col-span-5 flex h-8 items-center justify-between gap-1 rounded-xl border px-2 text-left text-[10px] font-bold transition active:scale-[0.98] ${
+                className={`col-span-3 flex h-8 items-center justify-between gap-0.5 rounded-xl border px-1.5 text-[9.5px] font-extrabold transition active:scale-95 ${
                   round?.hint1Visible
                     ? 'border-emerald-400/60 bg-emerald-950/60 text-emerald-200'
                     : 'border-amber-400/30 bg-[#111936] text-slate-200'
                 }`}
               >
-                <span className="truncate">П1: {round?.hint1 || '—'}</span>
+                <span className="truncate">П1</span>
                 {round?.hint1Visible ? (
-                  <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
+                  <Check className="h-3 w-3 shrink-0 text-emerald-400" aria-hidden="true" />
                 ) : (
-                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-amber-300" aria-hidden="true" />
+                  <ArrowUpRight className="h-3 w-3 shrink-0 text-amber-300" aria-hidden="true" />
                 )}
               </button>
 
               <button
                 type="button"
                 onClick={() => actions.revealHint(2)}
-                className={`col-span-5 flex h-8 items-center justify-between gap-1 rounded-xl border px-2 text-left text-[10px] font-bold transition active:scale-[0.98] ${
+                className={`col-span-3 flex h-8 items-center justify-between gap-0.5 rounded-xl border px-1.5 text-[9.5px] font-extrabold transition active:scale-95 ${
                   round?.hint2Visible
                     ? 'border-emerald-400/60 bg-emerald-950/60 text-emerald-200'
                     : 'border-amber-400/30 bg-[#111936] text-slate-200'
                 }`}
               >
-                <span className="truncate">П2: {round?.hint2 || '—'}</span>
+                <span className="truncate">П2</span>
                 {round?.hint2Visible ? (
-                  <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
+                  <Check className="h-3 w-3 shrink-0 text-emerald-400" aria-hidden="true" />
                 ) : (
-                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-amber-300" aria-hidden="true" />
+                  <ArrowUpRight className="h-3 w-3 shrink-0 text-amber-300" aria-hidden="true" />
                 )}
               </button>
 
               <button
                 type="button"
                 onClick={actions.triggerBlitz}
-                title="Запустити Бліц-раунд (45с, x2 балів)"
-                className={`col-span-2 flex h-8 items-center justify-center gap-0.5 rounded-xl border px-1 text-[10px] font-black transition active:scale-95 ${
+                className={`col-span-3 flex h-8 items-center justify-center gap-0.5 rounded-xl border px-1 text-[9.5px] font-black transition active:scale-95 ${
                   round?.blitzActive
                     ? 'border-rose-400 bg-rose-600 text-white'
-                    : 'border-rose-500/45 bg-rose-950/55 text-rose-200 hover:bg-rose-900/70'
+                    : 'border-rose-500/45 bg-rose-950/55 text-rose-200'
                 }`}
               >
                 <Zap className="h-3 w-3 shrink-0" aria-hidden="true" />
                 <span>Бліц</span>
               </button>
+
+              <button
+                type="button"
+                onClick={openAiWordDialog}
+                className="col-span-3 flex h-8 items-center justify-center gap-0.5 rounded-xl border border-purple-400/55 bg-purple-950/70 px-1 text-[9.5px] font-black text-purple-200 transition hover:bg-purple-900/75 active:scale-95"
+              >
+                <Sparkles className="h-3 w-3 shrink-0 text-amber-300" aria-hidden="true" />
+                <span>ШІ-Слово</span>
+              </button>
             </div>
           </section>
 
-          {/* C. Interactive Live Chat & Donations + Bot Say */}
-          <section aria-label="Живий чат і донати" className="flex min-h-0 flex-1 flex-col bg-[#05070f]">
+          {/* 4. Розумна стрічка чату + ШІ Копілот репліки + Фільтри */}
+          <section aria-label="Розумна стрічка чату" className="flex min-h-0 flex-1 flex-col bg-[#050711]">
             <div className="shrink-0 space-y-1 border-b border-white/10 bg-[#080c1b] px-2.5 py-1.5">
-              <button
-                type="button"
-                onClick={() => setPhraseIdx((i) => (i + 1) % HOST_CHEATSHEET_PHRASES.length)}
-                className="flex h-7 w-full items-center gap-1.5 rounded-lg border border-amber-400/25 bg-[#101730] px-2 text-left text-[10.5px] font-bold text-amber-100 hover:border-amber-400/60"
-              >
-                <Lightbulb className="h-3.5 w-3.5 shrink-0 text-amber-400" aria-hidden="true" />
-                <span className="truncate">{HOST_CHEATSHEET_PHRASES[phraseIdx]}</span>
-              </button>
-
-              <form onSubmit={handleBotSpeakSubmit} className="flex items-center gap-1">
-                <input
-                  id="bot-custom-say"
-                  name="botCustomSay"
-                  type="text"
-                  value={botInput}
-                  onChange={(e) => setBotInput(e.target.value)}
-                  placeholder="🤖 Бот скаже вголос…"
-                  aria-label="Текст для озвучення AI-ботом"
-                  className="h-8 min-w-0 flex-1 rounded-lg border border-white/15 bg-[#05070f] px-2.5 text-[11px] font-semibold text-white placeholder:text-slate-500"
-                />
+              {/* Contextual Co-Pilot Suggestions OR cheatsheet phrase */}
+              {coPilotSuggestions.length > 0 ? (
+                <div className="grid grid-cols-2 gap-1">
+                  {coPilotSuggestions.map((sg) => (
+                    <button
+                      key={sg.id}
+                      type="button"
+                      onClick={() => actions.speakBotText(sg.sayText)}
+                      className="flex h-7 items-center gap-1 rounded-lg border border-purple-400/35 bg-purple-950/45 px-2 text-left text-[9.5px] font-bold text-purple-100 hover:border-purple-400/70"
+                      title="Натисни, щоб озвучити AI-ботом або прочитай сам"
+                    >
+                      <span className="truncate">{sg.label}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
                 <button
-                  type="submit"
-                  className="flex h-8 shrink-0 items-center gap-1 rounded-lg border border-emerald-400/50 bg-emerald-500/20 px-2.5 text-[10px] font-black text-emerald-200 hover:bg-emerald-500/30"
+                  type="button"
+                  onClick={() => setPhraseIdx((i) => (i + 1) % HOST_CHEATSHEET_PHRASES.length)}
+                  className="flex h-7 w-full items-center gap-1.5 rounded-lg border border-amber-400/25 bg-[#101730] px-2 text-left text-[10px] font-bold text-amber-100"
                 >
-                  <Send className="h-3 w-3" aria-hidden="true" />
-                  <span>Сказати</span>
+                  <span className="truncate">💡 {HOST_CHEATSHEET_PHRASES[phraseIdx]}</span>
                 </button>
-              </form>
+              )}
+
+              {/* Chat Filters (Всі | 🎁 Донати | ✨ ШІ-Топ) + Quick Bot Input */}
+              <div className="flex items-center gap-1">
+                <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-white/10 bg-[#050711] p-0.5">
+                  {[
+                    { id: 'all', label: 'Всі' },
+                    { id: 'gift', label: '🎁' },
+                    { id: 'ai', label: '✨ШІ' },
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setChatFilter(f.id)}
+                      className={`h-6 rounded-md px-1.5 text-[9.5px] font-black transition ${
+                        chatFilter === f.id
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'text-slate-300 hover:bg-white/5'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+
+                <form onSubmit={handleBotSpeakSubmit} className="flex min-w-0 flex-1 items-center gap-1">
+                  <input
+                    id="bot-custom-say"
+                    name="botCustomSay"
+                    type="text"
+                    value={botInput}
+                    onChange={(e) => setBotInput(e.target.value)}
+                    placeholder="🤖 Бот скаже…"
+                    aria-label="Текст для озвучення AI-ботом"
+                    className="h-7 min-w-0 flex-1 rounded-lg border border-white/15 bg-[#050711] px-2 text-[10.5px] font-semibold text-white placeholder:text-slate-500"
+                  />
+                  <button
+                    type="submit"
+                    aria-label="Озвучити ботом"
+                    className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-emerald-400/50 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30"
+                  >
+                    <Send className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                </form>
+              </div>
             </div>
 
             <div className="subtle-scroll min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain px-2.5 py-1.5">
-              {recentEvents.length === 0 ? (
-                <div className="py-6 text-center text-xs font-semibold text-slate-500">
-                  Очікуємо коментарі та подарунки з TikTok…
+              {filteredEvents.length === 0 ? (
+                <div className="py-5 text-center text-xs font-semibold text-slate-500">
+                  {chatFilter === 'ai'
+                    ? 'ШІ-Радар чекає смішні коментарі…'
+                    : chatFilter === 'gift'
+                      ? 'Поки немає донатів у стрічці…'
+                      : 'Очікуємо коментарі та подарунки з TikTok…'}
                 </div>
               ) : (
-                recentEvents.slice(0, 50).map((ev) => {
+                filteredEvents.map((ev) => {
                   const isGift = ev.type === 'gift';
                   const isSystem = ev.type === 'system';
                   const isChat = ev.type === 'chat';
@@ -660,9 +757,11 @@ export default function AdminConsole() {
                           ? 'border-amber-400/55 bg-gradient-to-r from-amber-950/80 to-[#141a33]'
                           : isSystem
                             ? 'border-emerald-400/35 bg-emerald-950/40'
-                            : isExpanded
-                              ? 'border-purple-400/60 bg-[#121936]'
-                              : 'border-white/5 bg-[#0c1124]'
+                            : ev.aiPick
+                              ? 'border-purple-400/65 bg-gradient-to-r from-purple-950/55 to-[#0c1124]'
+                              : isExpanded
+                                ? 'border-amber-400/60 bg-[#121936]'
+                                : 'border-white/5 bg-[#0c1124]'
                       }`}
                     >
                       <div
@@ -693,6 +792,11 @@ export default function AdminConsole() {
                             >
                               {ev.nickname}
                             </span>
+                            {ev.aiPick && (
+                              <span className="shrink-0 rounded-full bg-purple-500/30 px-1.5 py-0 text-[8px] font-black text-purple-200">
+                                {ev.aiBadge || '✨ ШІ-ПІДБІР'}
+                              </span>
+                            )}
                           </div>
                           <div className="truncate text-[11px] font-semibold text-slate-300">
                             {ev.text}
@@ -700,26 +804,23 @@ export default function AdminConsole() {
                         </div>
                       </div>
 
-                      {/* Tap chat item -> Roast to Screen buttons */}
                       {isExpanded && (
                         <div className="mt-1.5 flex flex-wrap items-center gap-1 border-t border-white/10 pt-1.5">
-                          <div className="flex items-center gap-1">
-                            {ROAST_STAMPS.map((st) => (
-                              <button
-                                key={st.id}
-                                type="button"
-                                onClick={() => setSelectedStampId(st.id)}
-                                className={`h-7 rounded-lg border px-1.5 text-[11px] ${
-                                  selectedStampId === st.id
-                                    ? 'border-amber-400 bg-amber-400/20'
-                                    : 'border-white/15 bg-[#090d1e]'
-                                }`}
-                                title={st.label}
-                              >
-                                {st.emoji}
-                              </button>
-                            ))}
-                          </div>
+                          {ROAST_STAMPS.map((st) => (
+                            <button
+                              key={st.id}
+                              type="button"
+                              onClick={() => setSelectedStampId(st.id)}
+                              className={`h-7 rounded-lg border px-1.5 text-[11px] ${
+                                selectedStampId === st.id
+                                  ? 'border-amber-400 bg-amber-400/20'
+                                  : 'border-white/15 bg-[#090d1e]'
+                              }`}
+                              title={st.label}
+                            >
+                              {st.emoji}
+                            </button>
+                          ))}
                           <button
                             type="button"
                             onClick={() => {
@@ -731,7 +832,7 @@ export default function AdminConsole() {
                               });
                               setExpandedChatId(null);
                             }}
-                            className="ml-auto h-7 rounded-lg border border-amber-400/55 bg-amber-500/20 px-2 text-[10px] font-black text-amber-200"
+                            className="h-7 rounded-lg border border-amber-400/55 bg-amber-500/20 px-2 text-[9.5px] font-black text-amber-200"
                           >
                             📺 На екран
                           </button>
@@ -742,13 +843,21 @@ export default function AdminConsole() {
                                 nickname: ev.nickname,
                                 avatar: ev.avatar,
                                 text: ev.text,
-                                stampId: 'cringe',
+                                stampId: 'clown',
                               });
                               setExpandedChatId(null);
                             }}
-                            className="h-7 rounded-lg border border-rose-400/60 bg-rose-500/25 px-2 text-[10px] font-black text-rose-200"
+                            className="h-7 rounded-lg border border-rose-400/60 bg-rose-500/25 px-2 text-[9.5px] font-black text-rose-200"
                           >
-                            🤡 Як Крінж
+                            🤡 Крінж
+                          </button>
+                          <button
+                            type="button"
+                            disabled={roastBusyId === ev.id}
+                            onClick={() => handleAiRoast(ev)}
+                            className="ml-auto h-7 rounded-lg border border-purple-400/70 bg-purple-600/35 px-2 text-[9.5px] font-black text-purple-100 disabled:opacity-50"
+                          >
+                            {roastBusyId === ev.id ? '⏳…' : '🤖 Прожарити ШІ'}
                           </button>
                         </div>
                       )}
@@ -759,7 +868,7 @@ export default function AdminConsole() {
             </div>
           </section>
 
-          {/* D. Sticky Thumb Dock */}
+          {/* 5. Sticky Bottom Thumb Dock */}
           <footer className="shrink-0 space-y-1.5 border-t border-amber-400/25 bg-[#080d1e] px-2.5 py-2">
             <div className="grid grid-cols-5 gap-1">
               {QUICK_MEME_SLOTS.map((m) => (
@@ -768,7 +877,7 @@ export default function AdminConsole() {
                   type="button"
                   onClick={() => actions.playMeme(m.slot)}
                   aria-label={m.title}
-                  className="flex h-9 items-center justify-center gap-0.5 rounded-xl border border-amber-400/30 bg-[#101733] px-1 text-base transition hover:border-amber-400/70 active:scale-95"
+                  className="flex h-9 items-center justify-center rounded-xl border border-amber-400/30 bg-[#101733] text-base transition hover:border-amber-400/70 active:scale-95"
                 >
                   <span>{m.emoji}</span>
                 </button>
@@ -776,10 +885,10 @@ export default function AdminConsole() {
               <button
                 type="button"
                 onClick={openMemeSheet}
-                className="flex h-9 items-center justify-center gap-1 rounded-xl border border-purple-400/45 bg-purple-950/60 px-1.5 text-[10px] font-black text-purple-200 hover:bg-purple-900/70 active:scale-95"
+                className="flex h-9 items-center justify-center gap-1 rounded-xl border border-purple-400/50 bg-purple-950/65 px-1 text-[9.5px] font-black text-purple-100 active:scale-95"
               >
                 <Volume2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>12</span>
+                <span>Меми/33</span>
               </button>
             </div>
 
@@ -825,38 +934,631 @@ export default function AdminConsole() {
       )}
 
       {/* =======================================================
-          TAB 2: «МЕМИ» (12 САУНДБОРД | 33 АЛФАВІТ | МУЗИКА І БОТ)
+          VIEW 2: ⚙️ НАЛАШТУВАННЯ (GEMINI AI, ШІ-АВТОПІЛОТ, АУДІО-МІКШЕР, RENDER, СИМУЛЯТОР)
          ======================================================= */}
-      {activeTab === 'memes' && (
+      {viewMode === 'settings' && (
         <section
-          aria-label="Меми, Алфавіт 33, Музика і AI Бот"
-          className="subtle-scroll min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain p-3 pb-6"
+          aria-label="Налаштування шоу і ШІ"
+          className="subtle-scroll min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 pb-6"
         >
-          {/* 3 Sub-tabs */}
-          <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-white/10 bg-[#080d1e] p-1">
-            {[
-              { id: 'soundboard', label: 'Саундборд (12)' },
-              { id: 'alphabet', label: 'Алфавіт (33)' },
-              { id: 'audio', label: 'Музика і Бот' },
-            ].map((sub) => (
+          {/* Gemini API Key Card */}
+          <div className="space-y-2 rounded-2xl border border-purple-400/45 bg-[#0a1024] p-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-score flex items-center gap-1.5 text-xs text-purple-300">
+                <KeyRound className="h-4 w-4" aria-hidden="true" />
+                <span>GEMINI API KEY (ДЛЯ ШІ-СЛІВ І ПРОЖАРКИ)</span>
+              </h2>
+            </div>
+            <p className="text-[10.5px] font-semibold text-slate-400">
+              Модель: <span className="text-purple-200">gemini-helium</span>. Без ключа працює
+              розумний локальний генератор із бази 312 слів.
+            </p>
+            <div className="flex gap-1.5">
+              <input
+                id="gemini-key-input"
+                type="password"
+                value={geminiInput}
+                onChange={(e) => setGeminiInput(e.target.value)}
+                placeholder="AIza..."
+                aria-label="Gemini API Key"
+                className="min-w-0 flex-1 rounded-xl border border-white/15 bg-[#050711] px-3 py-2 text-xs font-semibold text-white"
+              />
               <button
-                key={sub.id}
                 type="button"
-                onClick={() => setMemesSubTab(sub.id)}
-                className={`font-tech h-9 rounded-lg px-1.5 text-[10px] transition ${
-                  memesSubTab === sub.id
-                    ? 'bg-amber-400 text-slate-950'
-                    : 'text-slate-300 hover:bg-white/5'
+                onClick={handleVerifyGeminiKey}
+                className="shrink-0 rounded-xl bg-purple-500 px-3 py-2 text-xs font-black text-white hover:bg-purple-400"
+              >
+                Перевірити ключ
+              </button>
+            </div>
+            {keyVerifyStatus && (
+              <p
+                className={`text-[11px] font-bold ${
+                  keyVerifyStatus.ok === true
+                    ? 'text-emerald-300'
+                    : keyVerifyStatus.ok === false
+                      ? 'text-rose-400'
+                      : 'text-amber-300'
                 }`}
               >
-                {sub.label}
+                {keyVerifyStatus.msg}
+              </p>
+            )}
+          </div>
+
+          {/* AI Director & Autopilot Configuration */}
+          <div className="space-y-2.5 rounded-2xl border border-emerald-400/35 bg-[#0a1024] p-3">
+            <div className="font-score flex items-center gap-1.5 text-xs text-emerald-300">
+              <Bot className="h-4 w-4" aria-hidden="true" />
+              <span>ШІ-РЕЖИСЕР ТА АВТОПІЛОТ</span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5">
+              {AI_MODES.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => actions.setAiMode(m.id)}
+                  className={`rounded-xl border px-2 py-2 text-[10px] font-black transition ${
+                    aiMode === m.id
+                      ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                      : 'border-white/15 bg-[#050711] text-slate-300'
+                  }`}
+                >
+                  {m.icon} {m.short}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-[11px]">
+              <div>
+                <label htmlFor="ai-h1-sec" className="mb-1 block font-bold text-slate-300">
+                  П1 в Автопілоті через
+                </label>
+                <select
+                  id="ai-h1-sec"
+                  value={aiConfig.hint1AfterSec || 35}
+                  onChange={(e) => actions.setAiConfig({ hint1AfterSec: Number(e.target.value) })}
+                  className="w-full rounded-xl border border-white/15 bg-[#050711] px-2.5 py-2 text-xs font-bold text-white"
+                >
+                  <option value="25">25 сек</option>
+                  <option value="35">35 сек</option>
+                  <option value="45">45 сек</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="ai-h2-sec" className="mb-1 block font-bold text-slate-300">
+                  П2 в Автопілоті через
+                </label>
+                <select
+                  id="ai-h2-sec"
+                  value={aiConfig.hint2AfterSec || 65}
+                  onChange={(e) => actions.setAiConfig({ hint2AfterSec: Number(e.target.value) })}
+                  className="w-full rounded-xl border border-white/15 bg-[#050711] px-2.5 py-2 text-xs font-bold text-white"
+                >
+                  <option value="50">50 сек</option>
+                  <option value="65">65 сек</option>
+                  <option value="80">80 сек</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-[#050711]/75 px-2.5 py-2 font-bold text-slate-200">
+                <span>Бліц кожен 5-й</span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  switch=""
+                  checked={aiConfig.autoBlitzEvery5 !== false}
+                  onChange={(e) => actions.setAiConfig({ autoBlitzEvery5: e.target.checked })}
+                  className="h-4 w-7"
+                />
+              </label>
+
+              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-[#050711]/75 px-2.5 py-2 font-bold text-slate-200">
+                <span>Мем-літери (33)</span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  switch=""
+                  checked={letterMemesEnabled}
+                  onChange={(e) =>
+                    actions.updateAudioSettings({ letterMemesEnabled: e.target.checked })
+                  }
+                  className="h-4 w-7"
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5">
+              {BOT_VOICE_PRESETS.map((vp) => (
+                <button
+                  key={vp.id}
+                  type="button"
+                  onClick={() => actions.updateAudioSettings({ botVoicePreset: vp.id })}
+                  className={`rounded-xl border px-1.5 py-2 text-[9.5px] font-black transition ${
+                    (settings?.botVoicePreset || 'announcer') === vp.id
+                      ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                      : 'border-white/15 bg-[#050711] text-slate-300'
+                  }`}
+                >
+                  {vp.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              {BOT_QUICK_PHRASES.map((phrase, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => actions.speakBotText(phrase.text)}
+                  className="rounded-xl border border-emerald-400/35 bg-[#0e1928] px-2.5 py-1.5 text-left text-[10px] font-bold text-emerald-200"
+                >
+                  🗣 {phrase.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 4-Channel Audio Mixer + Music Presets */}
+          <div className="space-y-2.5 rounded-2xl border border-amber-400/30 bg-[#0b1024] p-3">
+            <div className="flex items-center justify-between">
+              <span className="font-score text-xs text-amber-300">🎚 МІКШЕР І МУЗИКА</span>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!audioUnlocked) await unlockStudioAudio();
+                  setLocalMusicPreview((v) => !v);
+                }}
+                className={`flex h-8 items-center gap-1 rounded-lg border px-2 text-[10px] font-black ${
+                  localMusicPreview
+                    ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                    : 'border-white/15 bg-[#121936] text-slate-300'
+                }`}
+              >
+                <Headphones className="h-3 w-3" aria-hidden="true" />
+                <span>{localMusicPreview ? 'Прев’ю: ON' : 'Слухати тут'}</span>
               </button>
+            </div>
+
+            {[
+              { label: '🎵 Фонова музика', val: audioPrefs.musicVolume, fn: (v) => updateAudioPref('musicVolume', v) },
+              { label: '🔊 Меми та 33 літери', val: audioPrefs.memeVolume, fn: (v) => setStudioSfxVolume(v) },
+              { label: '🤖 AI-Бот диктор', val: audioPrefs.botVolume, fn: (v) => updateAudioPref('botVolume', v) },
+              { label: '🎙️ Голос ведучого', val: audioPrefs.hostVolume, max: 1.5, fn: (v) => setHostMicVolume(Number(v)) },
+            ].map((ch, idx) => (
+              <div key={idx}>
+                <div className="flex justify-between text-[11px] font-bold text-slate-200">
+                  <span>{ch.label}</span>
+                  <span className="tabular-nums text-amber-300">{Math.round(ch.val * 100)}%</span>
+                </div>
+                <input
+                  type="range"
+                  min="0"
+                  max={ch.max || 1}
+                  step="0.05"
+                  value={ch.val}
+                  onChange={(e) => ch.fn(e.target.value)}
+                  aria-label={ch.label}
+                  className="w-full accent-amber-400"
+                />
+              </div>
             ))}
+
+            <div className="grid grid-cols-2 gap-1.5">
+              {MUSIC_PRESETS.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => actions.updateAudioSettings({ musicPreset: p.id })}
+                  className={`rounded-xl border px-2 py-2 text-[10px] font-black transition ${
+                    (settings?.musicPreset || 'auto') === p.id
+                      ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                      : 'border-white/15 bg-[#050711] text-slate-300'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#050711]/80 px-2.5 py-2 text-[11px]">
+              <span className="truncate font-semibold text-slate-300">
+                {customMusic ? `Свій трек: ${customMusic.name}` : 'Процедурний синтезатор (без АП)'}
+              </span>
+              <div className="flex shrink-0 items-center gap-1">
+                <input
+                  id="music-upload-input"
+                  type="file"
+                  accept="audio/*,.mp3,.m4a,.wav,.ogg"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = '';
+                    handleMusicUpload(f);
+                  }}
+                />
+                <label
+                  htmlFor="music-upload-input"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-[10px] font-black text-amber-200"
+                >
+                  <Upload className="h-3 w-3" aria-hidden="true" />
+                  <span>{customMusic ? 'Замінити MP3' : 'Свій MP3'}</span>
+                </label>
+                {customMusic && (
+                  <button
+                    type="button"
+                    onClick={removeBgMusicFile}
+                    aria-label="Видалити фоновий MP3"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-500/40 bg-rose-950/60 text-rose-300"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Connection Mode & TikTok LIVE */}
+          <div className="space-y-2.5 rounded-2xl border border-amber-400/30 bg-[#0a1024] p-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-score flex items-center gap-1.5 text-xs text-amber-300">
+                <Wifi className="h-4 w-4" aria-hidden="true" />
+                <span>RENDER І TIKTOK LIVE</span>
+              </h2>
+              <button
+                type="button"
+                onClick={handleCopyShareUrl}
+                className="flex items-center gap-1 rounded-lg border border-amber-400/40 bg-[#121936] px-2.5 py-1 text-[10px] font-extrabold text-amber-200"
+              >
+                <Copy className="h-3 w-3" aria-hidden="true" />
+                <span>{copiedLink ? 'Скопійовано!' : 'Лінк на /'}</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setModeInput('demo');
+                  updateConnection('demo', backendInput);
+                }}
+                className={`rounded-xl border px-3 py-2 text-xs font-black transition ${
+                  modeInput === 'demo'
+                    ? 'border-purple-400 bg-purple-500/25 text-purple-100'
+                    : 'border-white/15 bg-[#050711] text-slate-300'
+                }`}
+              >
+                Demo-симулятор
+              </button>
+              <button
+                type="button"
+                onClick={() => setModeInput('live')}
+                className={`rounded-xl border px-3 py-2 text-xs font-black transition ${
+                  modeInput === 'live'
+                    ? 'border-emerald-400 bg-emerald-500/20 text-emerald-100'
+                    : 'border-white/15 bg-[#050711] text-slate-300'
+                }`}
+              >
+                Реальний TikTok LIVE
+              </button>
+            </div>
+
+            {modeInput === 'live' && (
+              <div className="space-y-2 pt-1">
+                <div className="flex gap-1.5">
+                  <input
+                    id="render-url-input"
+                    type="url"
+                    placeholder="https://bankrot-server.onrender.com"
+                    value={backendInput}
+                    onChange={(e) => setBackendInput(e.target.value)}
+                    aria-label="Backend URL Render"
+                    className="min-w-0 flex-1 rounded-xl border border-white/15 bg-[#050711] px-3 py-2 text-xs font-semibold text-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => updateConnection('live', backendInput)}
+                    className="rounded-xl bg-emerald-500 px-3 py-2 text-xs font-black text-slate-950"
+                  >
+                    З’єднати
+                  </button>
+                </div>
+                {socketError && <p className="text-[11px] font-bold text-rose-400">{socketError}</p>}
+
+                <div className="flex gap-1.5 border-t border-white/10 pt-2">
+                  <input
+                    id="tiktok-username-input"
+                    type="text"
+                    placeholder="@tviy_kanal"
+                    value={tiktokInput}
+                    onChange={(e) => setTiktokInput(e.target.value)}
+                    aria-label="TikTok username"
+                    className="min-w-0 flex-1 rounded-xl border border-white/15 bg-[#050711] px-3 py-2 text-xs font-semibold text-white"
+                  />
+                  {gameState?.tiktokStatus?.connected ? (
+                    <button
+                      type="button"
+                      onClick={actions.disconnectTikTok}
+                      className="rounded-xl border border-rose-500/60 bg-rose-950 px-3 py-2 text-xs font-black text-rose-200"
+                    >
+                      Стоп
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => actions.connectTikTok(tiktokInput)}
+                      className="rounded-xl bg-amber-400 px-3 py-2 text-xs font-black text-slate-950"
+                    >
+                      LIVE Старт
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Demo Simulator Profiles & Test Buttons */}
+          <div className="space-y-2.5 rounded-2xl border border-white/15 bg-[#0a1024] p-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-score flex items-center gap-1.5 text-xs text-purple-300">
+                <Sliders className="h-4 w-4" aria-hidden="true" />
+                <span>ДЕМО-СИМУЛЯТОР РЕЖИМІВ</span>
+              </h2>
+              <button
+                type="button"
+                onClick={() =>
+                  actions.setSimulator(
+                    !gameState?.simStatus?.running,
+                    gameState?.simStatus?.intensity || 5,
+                    gameState?.simStatus?.profile || 'normal'
+                  )
+                }
+                className={`rounded-xl border px-3 py-1 text-xs font-black ${
+                  gameState?.simStatus?.running
+                    ? 'border-rose-400/60 bg-rose-950/70 text-rose-200'
+                    : 'border-emerald-400/60 bg-emerald-950/70 text-emerald-200'
+                }`}
+              >
+                {gameState?.simStatus?.running ? 'Зупинити' : 'Запустити'}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5">
+              {[
+                { id: 'quiet', label: '💤 Малий', intensity: 2 },
+                { id: 'normal', label: '🟢 Норма', intensity: 5 },
+                { id: 'crowd', label: '🔥 Натовп 500+', intensity: 10 },
+              ].map((prof) => (
+                <button
+                  key={prof.id}
+                  type="button"
+                  onClick={() => actions.setSimulator(true, prof.intensity, prof.id)}
+                  className={`rounded-xl border px-1.5 py-2 text-[10px] font-black transition ${
+                    (gameState?.simStatus?.profile || 'normal') === prof.id
+                      ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                      : 'border-white/15 bg-[#050711] text-slate-300'
+                  }`}
+                >
+                  {prof.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              {[
+                { k: 'rose', label: '🌹 Троянда' },
+                { k: 'combo', label: '🔥 Комбо ×5' },
+                { k: 'box', label: '📦 Чорна скринька' },
+                { k: 'sniper', label: '🎯 Снайпер-удар' },
+                { k: 'galaxy', label: '👑 Галактика' },
+                { k: 'like100', label: '⚡ 100% Лайків' },
+                { k: 'blitz', label: '🚨 Бліц x2' },
+                { k: 'win', label: '🏆 Вгадали слово' },
+              ].map((t) => (
+                <button
+                  key={t.k}
+                  type="button"
+                  onClick={() => actions.triggerTestEvent(t.k)}
+                  className="rounded-xl border border-white/15 bg-[#121936] px-2.5 py-2 text-left text-[11px] font-extrabold text-slate-100 hover:border-amber-400/50 active:scale-95"
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Custom Word from Donor & Studio Preferences */}
+          <form
+            onSubmit={handleCustomWordSubmit}
+            className="space-y-2 rounded-2xl border border-amber-400/25 bg-[#0a1024] p-3"
+          >
+            <h2 className="font-score flex items-center gap-1.5 text-xs text-amber-300">
+              <PlusCircle className="h-4 w-4" aria-hidden="true" />
+              <span>ЗАГАДАТИ СЛОВО ВІД ДОНАТЕРА</span>
+            </h2>
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="text"
+                placeholder="СЛОВО (4-14 літер)"
+                value={customForm.word}
+                onChange={(e) => setCustomForm((f) => ({ ...f, word: e.target.value }))}
+                aria-label="Власне слово"
+                className="rounded-xl border border-white/15 bg-[#050711] px-3 py-2 text-xs font-black uppercase text-amber-200"
+              />
+              <input
+                type="text"
+                placeholder="@Донатер"
+                value={customForm.donorName}
+                onChange={(e) => setCustomForm((f) => ({ ...f, donorName: e.target.value }))}
+                aria-label="Нік донатера"
+                className="rounded-xl border border-white/15 bg-[#050711] px-3 py-2 text-xs font-semibold text-white"
+              />
+            </div>
+            <input
+              type="text"
+              placeholder="Дотепна загадка"
+              value={customForm.clue}
+              onChange={(e) => setCustomForm((f) => ({ ...f, clue: e.target.value }))}
+              aria-label="Текст загадки"
+              className="w-full rounded-xl border border-white/15 bg-[#050711] px-3 py-2 text-xs font-semibold text-white"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="text"
+                placeholder="Підказка 1"
+                value={customForm.hint1}
+                onChange={(e) => setCustomForm((f) => ({ ...f, hint1: e.target.value }))}
+                aria-label="Підказка 1"
+                className="rounded-xl border border-white/15 bg-[#050711] px-3 py-2 text-xs font-semibold text-white"
+              />
+              <input
+                type="text"
+                placeholder="Підказка 2"
+                value={customForm.hint2}
+                onChange={(e) => setCustomForm((f) => ({ ...f, hint2: e.target.value }))}
+                aria-label="Підказка 2"
+                className="rounded-xl border border-white/15 bg-[#050711] px-3 py-2 text-xs font-semibold text-white"
+              />
+            </div>
+            <button
+              type="submit"
+              className="w-full rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-3 py-2 text-xs font-black text-slate-950"
+            >
+              Запустити слово в ефір
+            </button>
+            {customWordMsg && (
+              <p
+                className={`text-[11px] font-bold ${
+                  customWordMsg.type === 'ok' ? 'text-emerald-300' : 'text-rose-400'
+                }`}
+              >
+                {customWordMsg.text}
+              </p>
+            )}
+          </form>
+
+          <div className="space-y-2.5 rounded-2xl border border-white/15 bg-[#0a1024] p-3">
+            <div>
+              <label htmlFor="cat-filter" className="mb-1 block text-xs font-bold text-slate-300">
+                Категорія наступних раундів (312 слів)
+              </label>
+              <select
+                id="cat-filter"
+                value={round?.activeCategoryFilter || 'ALL'}
+                onChange={(e) => actions.setCategoryFilter(e.target.value)}
+                className="w-full rounded-xl border border-white/15 bg-[#050711] px-3 py-2 text-xs font-bold text-white"
+              >
+                <option value="ALL">Усі 6 категорій (мікс 312 слів)</option>
+                {CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="like-target-select" className="mb-1 block text-xs font-bold text-slate-300">
+                Ціль Шкали Лайків
+              </label>
+              <select
+                id="like-target-select"
+                value={likeMeter?.customTarget || 'AUTO'}
+                onChange={(e) =>
+                  actions.setLikeTarget(e.target.value === 'AUTO' ? null : Number(e.target.value))
+                }
+                className="w-full rounded-xl border border-white/15 bg-[#050711] px-3 py-2 text-xs font-bold text-white"
+              >
+                <option value="AUTO">Адаптивна (150 тихо / 500 норм / 1000 натовп)</option>
+                <option value="150">Фіксована: 150 лайків</option>
+                <option value="500">Фіксована: 500 лайків</option>
+                <option value="1000">Фіксована: 1000 лайків</option>
+                <option value="1500">Фіксована: 1500 лайків</option>
+              </select>
+            </div>
+
+            <div className="flex items-center justify-between rounded-xl border border-white/10 bg-[#050711]/75 px-3 py-2">
+              <label htmlFor="camera-slot-switch" className="text-xs font-bold text-slate-100">
+                Місце під камеру ТТ (зсув верху)
+              </label>
+              <input
+                id="camera-slot-switch"
+                type="checkbox"
+                role="switch"
+                switch=""
+                checked={Boolean(settings?.cameraSlotEnabled)}
+                onChange={(e) => actions.setCameraSlot(e.target.checked)}
+                className="h-5 w-9"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={actions.resetLeaderboard}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-rose-500/45 bg-rose-950/50 px-3 py-2 text-xs font-black text-rose-200 hover:bg-rose-900/60"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              <span>Скинути ТОП-3 ефіру</span>
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* =======================================================
+          DIALOG 1: ШТОРКА МЕМ-САУНДБОРДУ (12 МЕМІВ + АЛФАВІТ 33)
+         ======================================================= */}
+      <dialog
+        ref={memeSheetRef}
+        className="meme-sheet"
+        aria-labelledby="meme-sheet-title"
+        onClick={handleBackdropLightDismiss(memeSheetRef, closeMemeSheet)}
+      >
+        <div className="flex max-h-[82dvh] flex-col">
+          <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-3.5 py-2.5">
+            <h2 id="meme-sheet-title" className="font-score text-xs tracking-wider text-amber-300">
+              🔊 МЕМ-СТУДІЯ ТА АЛФАВІТ 33
+            </h2>
+            <button
+              type="button"
+              onClick={closeMemeSheet}
+              aria-label="Закрити меми"
+              className="grid h-8 w-8 place-items-center rounded-full border border-white/15 bg-[#121830] text-slate-200"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="grid shrink-0 grid-cols-2 gap-1.5 px-3.5 pt-2.5">
+            <button
+              type="button"
+              onClick={() => setMemeSheetTab('soundboard')}
+              className={`font-score h-9 rounded-xl text-[10px] transition ${
+                memeSheetTab === 'soundboard'
+                  ? 'bg-amber-400 text-slate-950'
+                  : 'bg-[#0e152c] text-slate-300'
+              }`}
+            >
+              Саундборд (12)
+            </button>
+            <button
+              type="button"
+              onClick={() => setMemeSheetTab('alphabet')}
+              className={`font-score h-9 rounded-xl text-[10px] transition ${
+                memeSheetTab === 'alphabet'
+                  ? 'bg-amber-400 text-slate-950'
+                  : 'bg-[#0e152c] text-slate-300'
+              }`}
+            >
+              Мем-алфавіт (33)
+            </button>
           </div>
 
           {uploadStatus && (
             <div
-              className={`rounded-xl border px-3 py-2 text-xs font-bold ${
+              className={`mx-3.5 mt-2 rounded-xl border px-2.5 py-1.5 text-[11px] font-bold ${
                 uploadStatus.type === 'ok'
                   ? 'border-emerald-400/50 bg-emerald-950/60 text-emerald-200'
                   : 'border-rose-500/60 bg-rose-950/70 text-rose-200'
@@ -866,112 +1568,91 @@ export default function AdminConsole() {
             </div>
           )}
 
-          {/* SUB-TAB 1: 12 MEME SLOTS */}
-          {memesSubTab === 'soundboard' && (
-            <div className="grid grid-cols-2 gap-2">
-              {MEME_SLOTS.map((m) => {
-                const custom = customMemes[m.slot];
-                const inputId = `meme-upload-${m.slot}`;
-                return (
-                  <div
-                    key={m.slot}
-                    className="flex flex-col justify-between rounded-2xl border border-amber-400/25 bg-[#0b1024] p-2.5"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => actions.playMeme(m.slot)}
-                      className="flex w-full items-center gap-2 rounded-xl bg-[#131b38] px-2.5 py-2 text-left transition hover:bg-[#192348] active:scale-95"
+          <div className="subtle-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain p-3.5">
+            {memeSheetTab === 'soundboard' ? (
+              <div className="grid grid-cols-2 gap-2">
+                {MEME_SLOTS.map((m) => {
+                  const custom = customMemes[m.slot];
+                  const inputId = `sheet-meme-upload-${m.slot}`;
+                  return (
+                    <div
+                      key={m.slot}
+                      className="flex flex-col justify-between rounded-2xl border border-amber-400/25 bg-[#0e152c] p-2"
                     >
-                      <span className="text-xl leading-none">{m.emoji}</span>
-                      <span className="min-w-0 flex-1 truncate text-xs font-black text-slate-100">
-                        {m.shortTitle}
-                      </span>
-                    </button>
-
-                    <div className="mt-2 flex items-center justify-between gap-1 text-[10px]">
-                      <span className="truncate font-semibold text-slate-400">
-                        {custom ? `MP3: ${custom.name}` : 'Синтезатор'}
-                      </span>
-                      <div className="flex shrink-0 items-center gap-1">
-                        <input
-                          id={inputId}
-                          type="file"
-                          accept="audio/*,.mp3,.m4a,.wav,.ogg"
-                          className="sr-only"
-                          onChange={(e) => {
-                            const f = e.target.files?.[0];
-                            e.target.value = '';
-                            handleMemeUpload(m.slot, f);
-                          }}
-                        />
-                        <label
-                          htmlFor={inputId}
-                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-amber-400/40 bg-amber-500/15 px-2 py-1 font-extrabold text-amber-200 hover:bg-amber-500/25"
-                        >
-                          <Upload className="h-3 w-3" aria-hidden="true" />
-                          <span>{custom ? 'Зам.' : 'MP3'}</span>
-                        </label>
-                        {custom && (
-                          <button
-                            type="button"
-                            onClick={() => removeMemeFile(m.slot)}
-                            aria-label={`Видалити MP3 слот ${m.slot}`}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-rose-500/40 bg-rose-950/60 text-rose-300"
+                      <button
+                        type="button"
+                        onClick={() => actions.playMeme(m.slot)}
+                        className="flex w-full items-center gap-2 rounded-xl bg-[#151e3e] px-2 py-2 text-left active:scale-95"
+                      >
+                        <span className="text-xl leading-none">{m.emoji}</span>
+                        <span className="min-w-0 flex-1 truncate text-[11px] font-black text-slate-100">
+                          {m.shortTitle}
+                        </span>
+                      </button>
+                      <div className="mt-1.5 flex items-center justify-between gap-1 text-[9.5px]">
+                        <span className="truncate font-semibold text-slate-400">
+                          {custom ? custom.name : 'Синтезатор'}
+                        </span>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <input
+                            id={inputId}
+                            type="file"
+                            accept="audio/*,.mp3,.m4a,.wav,.ogg"
+                            className="sr-only"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              e.target.value = '';
+                              handleMemeUpload(m.slot, f);
+                            }}
+                          />
+                          <label
+                            htmlFor={inputId}
+                            className="inline-flex cursor-pointer items-center gap-1 rounded border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 font-extrabold text-amber-200"
                           >
-                            <Trash2 className="h-3 w-3" aria-hidden="true" />
-                          </button>
-                        )}
+                            <Upload className="h-2.5 w-2.5" aria-hidden="true" />
+                            <span>{custom ? 'Зам.' : 'MP3'}</span>
+                          </label>
+                          {custom && (
+                            <button
+                              type="button"
+                              onClick={() => removeMemeFile(m.slot)}
+                              aria-label={`Видалити MP3 слот ${m.slot}`}
+                              className="inline-flex h-6 w-6 items-center justify-center rounded border border-rose-500/40 bg-rose-950/60 text-rose-300"
+                            >
+                              <Trash2 className="h-2.5 w-2.5" aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-
-          {/* SUB-TAB 2: 33 LETTER MEME ALPHABET */}
-          {memesSubTab === 'alphabet' && (
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between rounded-2xl border border-amber-400/35 bg-[#0a1024] px-3 py-2.5">
-                <label htmlFor="letter-memes-switch" className="text-xs font-extrabold text-slate-100">
-                  Мем-літери при відкритті табло
-                </label>
-                <input
-                  id="letter-memes-switch"
-                  type="checkbox"
-                  role="switch"
-                  switch=""
-                  checked={letterMemesEnabled}
-                  onChange={(e) => actions.updateAudioSettings({ letterMemesEnabled: e.target.checked })}
-                  className="h-5 w-9"
-                />
+                  );
+                })}
               </div>
-
+            ) : (
               <div className="grid grid-cols-2 gap-2">
                 {LETTER_MEMES_33.map((item) => {
                   const custom = letterMemes[item.letter];
-                  const inputId = `letter-mp3-${item.letter}`;
+                  const inputId = `sheet-letter-mp3-${item.letter}`;
                   return (
                     <div
                       key={item.letter}
-                      className="flex flex-col justify-between rounded-xl border border-white/15 bg-[#0b1126] p-2"
+                      className="flex flex-col justify-between rounded-xl border border-white/15 bg-[#0e152c] p-2"
                     >
                       <button
                         type="button"
                         onClick={() => actions.playLetterMeme(item.letter)}
-                        className="flex items-center gap-2 rounded-lg bg-[#121a36] px-2 py-1.5 text-left hover:bg-[#1a244a] active:scale-95"
+                        className="flex items-center gap-1.5 rounded-lg bg-[#151e3e] px-2 py-1.5 text-left active:scale-95"
                       >
                         <span className="font-show grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-amber-400/20 text-sm text-amber-300">
                           {item.letter}
                         </span>
-                        <span className="min-w-0 flex-1 truncate text-[10.5px] font-extrabold text-slate-100">
+                        <span className="min-w-0 flex-1 truncate text-[10px] font-extrabold text-slate-100">
                           {item.memeTitle}
                         </span>
                       </button>
-
                       <div className="mt-1.5 flex items-center justify-between gap-1 text-[9.5px]">
                         <span className="truncate font-semibold text-slate-400">
-                          {custom ? `MP3: ${custom.name}` : 'Авто-синт'}
+                          {custom ? custom.name : 'Авто-синт'}
                         </span>
                         <div className="flex shrink-0 items-center gap-1">
                           <input
@@ -1008,664 +1689,113 @@ export default function AdminConsole() {
                   );
                 })}
               </div>
-            </div>
-          )}
-
-          {/* SUB-TAB 3: MUSIC + BOT + 4 VOLUME SLIDERS */}
-          {memesSubTab === 'audio' && (
-            <div className="space-y-3">
-              {/* 4 Mix Volume Sliders */}
-              <div className="space-y-2.5 rounded-2xl border border-amber-400/30 bg-[#0b1024] p-3">
-                <div className="font-tech text-xs text-amber-300">🎚 МІКШЕР СТУДІЇ (4 КАНАЛИ)</div>
-
-                <div>
-                  <div className="flex justify-between text-[11px] font-bold text-slate-200">
-                    <span>🎵 Фонова музика</span>
-                    <span className="tabular-nums text-amber-300">{Math.round(audioPrefs.musicVolume * 100)}%</span>
-                  </div>
-                  <input
-                    id="vol-music"
-                    type="range"
-                    min="0"
-                    max="1"
-                    step="0.05"
-                    value={audioPrefs.musicVolume}
-                    onChange={(e) => updateAudioPref('musicVolume', e.target.value)}
-                    aria-label="Гучність фонової музики"
-                    className="w-full accent-amber-400"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex justify-between text-[11px] font-bold text-slate-200">
-                    <span>🔊 Мем-звуки та 33 літери</span>
-                    <span className="tabular-nums text-amber-300">{Math.round(audioPrefs.memeVolume * 100)}%</span>
-                  </div>
-                  <input
-                    id="vol-meme"
-                    type="range"
-                    min="0"
-                    max="1"
-                    step="0.05"
-                    value={audioPrefs.memeVolume}
-                    onChange={(e) => setStudioSfxVolume(e.target.value)}
-                    aria-label="Гучність мемів і ефектів"
-                    className="w-full accent-amber-400"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex justify-between text-[11px] font-bold text-slate-200">
-                    <span>🤖 AI-Бот диктор</span>
-                    <span className="tabular-nums text-emerald-300">{Math.round(audioPrefs.botVolume * 100)}%</span>
-                  </div>
-                  <input
-                    id="vol-bot"
-                    type="range"
-                    min="0"
-                    max="1"
-                    step="0.05"
-                    value={audioPrefs.botVolume}
-                    onChange={(e) => updateAudioPref('botVolume', e.target.value)}
-                    aria-label="Гучність AI-бота"
-                    className="w-full accent-emerald-400"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex justify-between text-[11px] font-bold text-slate-200">
-                    <span>🎙️ Голос ведучого</span>
-                    <span className="tabular-nums text-emerald-300">{Math.round(audioPrefs.hostVolume * 100)}%</span>
-                  </div>
-                  <input
-                    id="vol-host"
-                    type="range"
-                    min="0"
-                    max="1.5"
-                    step="0.05"
-                    value={audioPrefs.hostVolume}
-                    onChange={(e) => setHostMicVolume(Number(e.target.value))}
-                    aria-label="Гучність голосу ведучого"
-                    className="w-full accent-emerald-400"
-                  />
-                </div>
-              </div>
-
-              {/* Background Music Presets & Custom Track */}
-              <div className="space-y-2.5 rounded-2xl border border-white/15 bg-[#0a1024] p-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-tech text-xs text-amber-300">🎵 ФОНОВА МУЗИКА (AUTO-DUCKING)</span>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      if (!audioUnlocked) await unlockStudioAudio();
-                      setLocalMusicPreview((v) => !v);
-                    }}
-                    className={`flex h-8 items-center gap-1 rounded-lg border px-2 text-[10px] font-black ${
-                      localMusicPreview
-                        ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
-                        : 'border-white/15 bg-[#121936] text-slate-300'
-                    }`}
-                  >
-                    <Headphones className="h-3 w-3" aria-hidden="true" />
-                    <span>{localMusicPreview ? 'Прев’ю: ON' : 'Слухати тут'}</span>
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-2 gap-1.5">
-                  {MUSIC_PRESETS.map((p) => {
-                    const active = (settings?.musicPreset || 'auto') === p.id;
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => actions.updateAudioSettings({ musicPreset: p.id })}
-                        className={`rounded-xl border px-2 py-2 text-[10px] font-black transition ${
-                          active
-                            ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                            : 'border-white/15 bg-[#05070f] text-slate-300'
-                        }`}
-                      >
-                        {p.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#05070f]/80 px-2.5 py-2 text-[11px]">
-                  <span className="truncate font-semibold text-slate-300">
-                    {customMusic ? `Свій трек: ${customMusic.name}` : 'Процедурний синтезатор (без АП)'}
-                  </span>
-                  <div className="flex shrink-0 items-center gap-1">
-                    <input
-                      id="music-upload-input"
-                      type="file"
-                      accept="audio/*,.mp3,.m4a,.wav,.ogg"
-                      className="sr-only"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        e.target.value = '';
-                        handleMusicUpload(f);
-                      }}
-                    />
-                    <label
-                      htmlFor="music-upload-input"
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-[10px] font-black text-amber-200"
-                    >
-                      <Upload className="h-3 w-3" aria-hidden="true" />
-                      <span>{customMusic ? 'Замінити MP3' : 'Свій MP3'}</span>
-                    </label>
-                    {customMusic && (
-                      <button
-                        type="button"
-                        onClick={removeBgMusicFile}
-                        aria-label="Видалити фоновий MP3"
-                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-500/40 bg-rose-950/60 text-rose-300"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* AI Bot Announcer Controls */}
-              <div className="space-y-2.5 rounded-2xl border border-white/15 bg-[#0a1024] p-3">
-                <div className="font-tech text-xs text-emerald-300">🤖 ХАРАКТЕР І ПОДІЇ AI-БОТА (uk-UA)</div>
-
-                <div className="grid grid-cols-3 gap-1.5">
-                  {BOT_VOICE_PRESETS.map((vp) => {
-                    const active = (settings?.botVoicePreset || 'announcer') === vp.id;
-                    return (
-                      <button
-                        key={vp.id}
-                        type="button"
-                        onClick={() => actions.updateAudioSettings({ botVoicePreset: vp.id })}
-                        className={`rounded-xl border px-2 py-2 text-[10px] font-black transition ${
-                          active
-                            ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
-                            : 'border-white/15 bg-[#05070f] text-slate-300'
-                        }`}
-                      >
-                        {vp.label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-                  {[
-                    { key: 'win', label: 'Перемога раунду' },
-                    { key: 'gift', label: 'Оголошення донатів' },
-                    { key: 'bankrupt', label: 'Підкол за Банкрот' },
-                    { key: 'provoke', label: 'Заповнювати тишу' },
-                  ].map((item) => {
-                    const checked = settings?.botEvents?.[item.key] !== false;
-                    return (
-                      <label
-                        key={item.key}
-                        className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-[#05070f]/75 px-2.5 py-2 font-bold text-slate-200"
-                      >
-                        <span className="truncate">{item.label}</span>
-                        <input
-                          type="checkbox"
-                          role="switch"
-                          switch=""
-                          checked={checked}
-                          onChange={(e) =>
-                            actions.updateAudioSettings({
-                              botEvents: { [item.key]: e.target.checked },
-                            })
-                          }
-                          className="h-4 w-7"
-                        />
-                      </label>
-                    );
-                  })}
-                </div>
-
-                <div className="grid grid-cols-2 gap-1.5 pt-1">
-                  {BOT_QUICK_PHRASES.map((phrase, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => actions.speakBotText(phrase.text)}
-                      className="rounded-xl border border-emerald-400/35 bg-[#0e1928] px-2.5 py-2 text-left text-[10.5px] font-bold text-emerald-200 hover:bg-emerald-950/60"
-                    >
-                      🗣 {phrase.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* =======================================================
-          TAB 3: «СЕТІНГ» (ПІДКЛЮЧЕННЯ, СИМУЛЯТОР НАТОВП/МАЛИЙ, СЛОВО ДОНЕРА)
-         ======================================================= */}
-      {activeTab === 'settings' && (
-        <section
-          aria-label="Налаштування і підключення"
-          className="subtle-scroll min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 pb-6"
-        >
-          {/* Connection Mode & Share */}
-          <div className="space-y-2.5 rounded-2xl border border-amber-400/30 bg-[#0a1024] p-3">
-            <div className="flex items-center justify-between">
-              <h2 className="font-tech flex items-center gap-1.5 text-xs text-amber-300">
-                <Wifi className="h-4 w-4" aria-hidden="true" />
-                <span>РЕЖИМ РОБОТИ ТА RENDER</span>
-              </h2>
-              <button
-                type="button"
-                onClick={handleCopyShareUrl}
-                className="flex items-center gap-1 rounded-lg border border-amber-400/40 bg-[#121936] px-2.5 py-1 text-[10px] font-extrabold text-amber-200"
-              >
-                <Copy className="h-3 w-3" aria-hidden="true" />
-                <span>{copiedLink ? 'Скопійовано!' : 'Лінк на /'}</span>
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setModeInput('demo');
-                  updateConnection('demo', backendInput);
-                }}
-                className={`rounded-xl border px-3 py-2 text-xs font-black transition ${
-                  modeInput === 'demo'
-                    ? 'border-purple-400 bg-purple-500/25 text-purple-100'
-                    : 'border-white/15 bg-[#05070f] text-slate-300'
-                }`}
-              >
-                Demo-симулятор
-              </button>
-              <button
-                type="button"
-                onClick={() => setModeInput('live')}
-                className={`rounded-xl border px-3 py-2 text-xs font-black transition ${
-                  modeInput === 'live'
-                    ? 'border-emerald-400 bg-emerald-500/20 text-emerald-100'
-                    : 'border-white/15 bg-[#05070f] text-slate-300'
-                }`}
-              >
-                Реальний TikTok LIVE
-              </button>
-            </div>
-
-            {modeInput === 'live' && (
-              <div className="space-y-2 pt-1">
-                <label htmlFor="render-url-input" className="block text-[11px] font-bold text-slate-300">
-                  Backend URL (Render)
-                </label>
-                <div className="flex gap-1.5">
-                  <input
-                    id="render-url-input"
-                    name="backendUrl"
-                    type="url"
-                    placeholder="https://bankrot-server.onrender.com"
-                    value={backendInput}
-                    onChange={(e) => setBackendInput(e.target.value)}
-                    className="min-w-0 flex-1 rounded-xl border border-white/15 bg-[#05070f] px-3 py-2 text-xs font-semibold text-white"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => updateConnection('live', backendInput)}
-                    className="rounded-xl bg-emerald-500 px-3 py-2 text-xs font-black text-slate-950 hover:bg-emerald-400"
-                  >
-                    З’єднати
-                  </button>
-                </div>
-
-                {socketError && <p className="text-[11px] font-bold text-rose-400">{socketError}</p>}
-
-                <div className="border-t border-white/10 pt-2">
-                  <label htmlFor="tiktok-username-input" className="mb-1 block text-[11px] font-bold text-slate-300">
-                    TikTok @username ведучого
-                  </label>
-                  <div className="flex gap-1.5">
-                    <input
-                      id="tiktok-username-input"
-                      name="tiktokUsername"
-                      type="text"
-                      placeholder="@tviy_kanal"
-                      value={tiktokInput}
-                      onChange={(e) => setTiktokInput(e.target.value)}
-                      className="min-w-0 flex-1 rounded-xl border border-white/15 bg-[#05070f] px-3 py-2 text-xs font-semibold text-white"
-                    />
-                    {gameState?.tiktokStatus?.connected ? (
-                      <button
-                        type="button"
-                        onClick={actions.disconnectTikTok}
-                        className="rounded-xl border border-rose-500/60 bg-rose-950 px-3 py-2 text-xs font-black text-rose-200"
-                      >
-                        Стоп
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => actions.connectTikTok(tiktokInput)}
-                        className="rounded-xl bg-amber-400 px-3 py-2 text-xs font-black text-slate-950 hover:bg-amber-300"
-                      >
-                        LIVE Старт
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
             )}
-          </div>
-
-          {/* Demo Simulator + Quiet/Normal/Crowd Switch + 8 Tests */}
-          <div className="space-y-2.5 rounded-2xl border border-white/15 bg-[#0a1024] p-3">
-            <div className="flex items-center justify-between">
-              <h2 className="font-tech flex items-center gap-1.5 text-xs text-purple-300">
-                <Sliders className="h-4 w-4" aria-hidden="true" />
-                <span>СИМУЛЯТОР РЕЖИМІВ ЕФІРУ</span>
-              </h2>
-              <button
-                type="button"
-                onClick={() =>
-                  actions.setSimulator(
-                    !gameState?.simStatus?.running,
-                    gameState?.simStatus?.intensity || 5,
-                    gameState?.simStatus?.profile || 'normal'
-                  )
-                }
-                className={`rounded-xl border px-3 py-1 text-xs font-black ${
-                  gameState?.simStatus?.running
-                    ? 'border-rose-400/60 bg-rose-950/70 text-rose-200'
-                    : 'border-emerald-400/60 bg-emerald-950/70 text-emerald-200'
-                }`}
-              >
-                {gameState?.simStatus?.running ? 'Зупинити чат' : 'Запустити чат'}
-              </button>
-            </div>
-
-            <div className="grid grid-cols-3 gap-1.5">
-              {[
-                { id: 'quiet', label: '💤 Малий онлайн', intensity: 2 },
-                { id: 'normal', label: '🟢 Нормальний', intensity: 5 },
-                { id: 'crowd', label: '🔥 Натовп 500+', intensity: 10 },
-              ].map((prof) => {
-                const active = (gameState?.simStatus?.profile || 'normal') === prof.id;
-                return (
-                  <button
-                    key={prof.id}
-                    type="button"
-                    onClick={() => actions.setSimulator(true, prof.intensity, prof.id)}
-                    className={`rounded-xl border px-1.5 py-2 text-[10px] font-black transition ${
-                      active
-                        ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                        : 'border-white/15 bg-[#05070f] text-slate-300'
-                    }`}
-                  >
-                    {prof.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div>
-              <div className="mb-1 flex justify-between text-[11px] font-bold text-slate-300">
-                <span>Швидкість потоку чату</span>
-                <span className="tabular-nums text-amber-300">
-                  {gameState?.simStatus?.intensity ?? 5}/10
-                </span>
-              </div>
-              <input
-                type="range"
-                min="1"
-                max="10"
-                value={gameState?.simStatus?.intensity ?? 5}
-                onChange={(e) =>
-                  actions.setSimulator(
-                    Boolean(gameState?.simStatus?.running),
-                    Number(e.target.value),
-                    gameState?.simStatus?.profile || 'normal'
-                  )
-                }
-                aria-label="Інтенсивність симулятора чату"
-                className="w-full accent-amber-400"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-1.5 pt-1">
-              {[
-                { k: 'rose', label: '🌹 Тест: Троянда' },
-                { k: 'combo', label: '🔥 Комбо ×5 подарунків' },
-                { k: 'box', label: '📦 Тест: Чорна скринька' },
-                { k: 'sniper', label: '🎯 Тест: Снайпер-удар' },
-                { k: 'galaxy', label: '👑 Галактика (Король)' },
-                { k: 'like100', label: '⚡ 100% Заряд Лайків' },
-                { k: 'blitz', label: '🚨 Запустити Бліц x2' },
-                { k: 'win', label: '🏆 Тест: Вгадали слово' },
-              ].map((t) => (
-                <button
-                  key={t.k}
-                  type="button"
-                  onClick={() => actions.triggerTestEvent(t.k)}
-                  className="rounded-xl border border-white/15 bg-[#121936] px-2.5 py-2 text-left text-[11px] font-extrabold text-slate-100 hover:border-amber-400/50 active:scale-95"
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Custom Word from Donor */}
-          <form
-            onSubmit={handleCustomWordSubmit}
-            className="space-y-2 rounded-2xl border border-amber-400/25 bg-[#0a1024] p-3"
-          >
-            <h2 className="font-tech flex items-center gap-1.5 text-xs text-amber-300">
-              <PlusCircle className="h-4 w-4" aria-hidden="true" />
-              <span>ЗАГАДАТИ СЛОВО ВІД ДОНАТЕРА</span>
-            </h2>
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                id="cw-word"
-                name="word"
-                type="text"
-                aria-label="Слово (4-14 літер)"
-                placeholder="СЛОВО (4-14 літер)"
-                value={customForm.word}
-                onChange={(e) => setCustomForm((f) => ({ ...f, word: e.target.value }))}
-                className="rounded-xl border border-white/15 bg-[#05070f] px-3 py-2 text-xs font-black uppercase text-amber-200"
-              />
-              <input
-                id="cw-donor"
-                name="donorName"
-                type="text"
-                aria-label="Нік донатера"
-                placeholder="@Донатер"
-                value={customForm.donorName}
-                onChange={(e) => setCustomForm((f) => ({ ...f, donorName: e.target.value }))}
-                className="rounded-xl border border-white/15 bg-[#05070f] px-3 py-2 text-xs font-semibold text-white"
-              />
-            </div>
-            <input
-              id="cw-clue"
-              name="clue"
-              type="text"
-              aria-label="Загадка"
-              placeholder="Дотепна загадка (1–2 речення)"
-              value={customForm.clue}
-              onChange={(e) => setCustomForm((f) => ({ ...f, clue: e.target.value }))}
-              className="w-full rounded-xl border border-white/15 bg-[#05070f] px-3 py-2 text-xs font-semibold text-white"
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <input
-                id="cw-hint1"
-                name="hint1"
-                type="text"
-                aria-label="Підказка 1"
-                placeholder="Підказка 1"
-                value={customForm.hint1}
-                onChange={(e) => setCustomForm((f) => ({ ...f, hint1: e.target.value }))}
-                className="rounded-xl border border-white/15 bg-[#05070f] px-3 py-2 text-xs font-semibold text-white"
-              />
-              <input
-                id="cw-hint2"
-                name="hint2"
-                type="text"
-                aria-label="Підказка 2"
-                placeholder="Підказка 2"
-                value={customForm.hint2}
-                onChange={(e) => setCustomForm((f) => ({ ...f, hint2: e.target.value }))}
-                className="rounded-xl border border-white/15 bg-[#05070f] px-3 py-2 text-xs font-semibold text-white"
-              />
-            </div>
-            <input
-              id="cw-joke"
-              name="hostJoke"
-              type="text"
-              aria-label="Жарт для ведучого"
-              placeholder="💬 Жарт-підводка для ведучого (необов’язково)"
-              value={customForm.hostJoke}
-              onChange={(e) => setCustomForm((f) => ({ ...f, hostJoke: e.target.value }))}
-              className="w-full rounded-xl border border-white/15 bg-[#05070f] px-3 py-2 text-xs font-semibold text-white"
-            />
-            <button
-              type="submit"
-              className="w-full rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-3 py-2 text-xs font-black text-slate-950 hover:from-amber-300 hover:to-amber-400"
-            >
-              Запустити слово в ефір
-            </button>
-            {customWordMsg && (
-              <p
-                className={`text-[11px] font-bold ${
-                  customWordMsg.type === 'ok' ? 'text-emerald-300' : 'text-rose-400'
-                }`}
-              >
-                {customWordMsg.text}
-              </p>
-            )}
-          </form>
-
-          {/* Studio Preferences: Category, Like Target, Camera Slot & Reset */}
-          <div className="space-y-2.5 rounded-2xl border border-white/15 bg-[#0a1024] p-3">
-            <div>
-              <label htmlFor="cat-filter" className="mb-1 block text-xs font-bold text-slate-300">
-                Категорія наступних раундів (312 слів)
-              </label>
-              <select
-                id="cat-filter"
-                value={round?.activeCategoryFilter || 'ALL'}
-                onChange={(e) => actions.setCategoryFilter(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-[#05070f] px-3 py-2 text-xs font-bold text-white"
-              >
-                <option value="ALL">Усі 6 категорій (мікс 312 слів)</option>
-                {CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="like-target-select" className="mb-1 block text-xs font-bold text-slate-300">
-                Ціль Шкали Лайків (⚡ Заряд)
-              </label>
-              <select
-                id="like-target-select"
-                value={likeMeter?.customTarget || 'AUTO'}
-                onChange={(e) => actions.setLikeTarget(e.target.value === 'AUTO' ? null : Number(e.target.value))}
-                className="w-full rounded-xl border border-white/15 bg-[#05070f] px-3 py-2 text-xs font-bold text-white"
-              >
-                <option value="AUTO">Адаптивна (150 тихо / 500 норм / 1000 натовп)</option>
-                <option value="150">Фіксована: 150 лайків</option>
-                <option value="500">Фіксована: 500 лайків</option>
-                <option value="1000">Фіксована: 1000 лайків</option>
-                <option value="1500">Фіксована: 1500 лайків</option>
-              </select>
-            </div>
-
-            <div className="flex items-center justify-between rounded-xl border border-white/10 bg-[#05070f]/75 px-3 py-2">
-              <label htmlFor="camera-slot-switch" className="text-xs font-bold text-slate-100">
-                Місце під камеру ТТ (зсув верху)
-              </label>
-              <input
-                id="camera-slot-switch"
-                type="checkbox"
-                role="switch"
-                switch=""
-                checked={Boolean(settings?.cameraSlotEnabled)}
-                onChange={(e) => actions.setCameraSlot(e.target.checked)}
-                className="h-5 w-9"
-              />
-            </div>
-
-            <button
-              type="button"
-              onClick={actions.resetLeaderboard}
-              className="flex w-full items-center justify-center gap-2 rounded-xl border border-rose-500/45 bg-rose-950/50 px-3 py-2 text-xs font-black text-rose-200 hover:bg-rose-900/60"
-            >
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-              <span>Скинути ТОП-3 ефіру</span>
-            </button>
-          </div>
-        </section>
-      )}
-
-      {/* =======================================================
-          TOP-LAYER NATIVE DIALOG 1: ШВИДКА ШТОРКА «ВСІ 12 МЕМІВ»
-         ======================================================= */}
-      <dialog
-        ref={sheetDialogRef}
-        className="meme-sheet"
-        aria-labelledby="meme-sheet-title"
-        onClick={handleBackdropLightDismiss(sheetDialogRef, closeMemeSheet)}
-      >
-        <div className="max-h-[76dvh] overflow-y-auto overscroll-contain p-3.5 pb-5">
-          <div className="mb-3 flex items-center justify-between">
-            <h2
-              id="meme-sheet-title"
-              className="font-tech text-xs tracking-wider text-amber-300"
-            >
-              🔊 УСІ 12 МЕМІВ СТУДІЇ
-            </h2>
-            <button
-              type="button"
-              onClick={closeMemeSheet}
-              aria-label="Закрити панель мемів"
-              className="grid h-8 w-8 place-items-center rounded-full border border-white/15 bg-[#121830] text-slate-200 hover:border-amber-400/50"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2">
-            {MEME_SLOTS.map((m) => {
-              const hasCustom = Boolean(customMemes[m.slot]);
-              return (
-                <button
-                  key={m.slot}
-                  type="button"
-                  onClick={() => actions.playMeme(m.slot)}
-                  className="flex flex-col items-center justify-center rounded-xl border border-amber-400/25 bg-[#0e152c] px-2 py-2.5 text-center transition hover:border-amber-400/65 active:scale-95"
-                >
-                  <span className="text-xl leading-none">{m.emoji}</span>
-                  <span className="mt-1 line-clamp-1 text-[10px] font-black text-slate-100">
-                    {m.shortTitle}
-                  </span>
-                  {hasCustom && (
-                    <span className="mt-0.5 rounded bg-emerald-500/20 px-1 text-[8px] font-extrabold text-emerald-300">
-                      MP3
-                    </span>
-                  )}
-                </button>
-              );
-            })}
           </div>
         </div>
       </dialog>
 
       {/* =======================================================
-          TOP-LAYER NATIVE DIALOG 2: «ЖИВЕ 3D-ДЗЕРКАЛО» (МУТОВАНИЙ IFRAME /)
+          DIALOG 2: ✨ ШІ-ГЕНЕРАТОР МЕМНИХ СЛІВ НА ЛЬОТУ
+         ======================================================= */}
+      <dialog
+        ref={aiDialogRef}
+        className="studio-dialog"
+        aria-labelledby="ai-gen-title"
+        onClick={handleBackdropLightDismiss(aiDialogRef, closeAiWordDialog)}
+      >
+        <div className="space-y-3 p-4">
+          <div className="flex items-center justify-between">
+            <h2 id="ai-gen-title" className="font-score flex items-center gap-1.5 text-xs text-purple-300">
+              <Sparkles className="h-4 w-4 text-amber-300" aria-hidden="true" />
+              <span>ШІ-ГЕНЕРАТОР СЛОВА (GEMINI / ЛОКАЛЬНО)</span>
+            </h2>
+            <button
+              type="button"
+              onClick={closeAiWordDialog}
+              aria-label="Закрити генератор слів"
+              className="grid h-8 w-8 place-items-center rounded-full border border-white/15 bg-[#121830] text-slate-200"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          <form onSubmit={(e) => handleAiGenerateSubmit(e, false)} className="space-y-2">
+            <div>
+              <label htmlFor="ai-topic-input" className="mb-1 block text-[11px] font-bold text-slate-300">
+                Тема від чату або донатера
+              </label>
+              <input
+                id="ai-topic-input"
+                type="text"
+                value={aiTopic}
+                onChange={(e) => setAiTopic(e.target.value)}
+                placeholder="Напр.: Львівські трамваї, Brawl Stars, Поїздка до тещі…"
+                className="w-full rounded-xl border border-white/15 bg-[#0a1024] px-3 py-2 text-xs font-semibold text-white"
+              />
+            </div>
+            <div>
+              <label htmlFor="ai-donor-input" className="mb-1 block text-[11px] font-bold text-slate-300">
+                Нік замовника (необов’язково)
+              </label>
+              <input
+                id="ai-donor-input"
+                type="text"
+                value={aiDonor}
+                onChange={(e) => setAiDonor(e.target.value)}
+                placeholder="@Oleh_Top"
+                className="w-full rounded-xl border border-white/15 bg-[#0a1024] px-3 py-2 text-xs font-semibold text-white"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5 pt-1">
+              <button
+                type="submit"
+                disabled={aiGenerating}
+                className="rounded-xl border border-purple-400/65 bg-purple-600/35 px-3 py-2 text-xs font-black text-purple-100 disabled:opacity-50"
+              >
+                {aiGenerating ? '⏳ Генерація…' : '✨ Згенерувати прев’ю'}
+              </button>
+              <button
+                type="button"
+                disabled={aiGenerating}
+                onClick={(e) => handleAiGenerateSubmit(e, true)}
+                className="rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-3 py-2 text-xs font-black text-slate-950 disabled:opacity-50"
+              >
+                ⚡ Одразу в ефір!
+              </button>
+            </div>
+          </form>
+
+          {aiGenError && <p className="text-xs font-bold text-rose-400">{aiGenError}</p>}
+
+          {aiPreview && (
+            <div className="space-y-1.5 rounded-2xl border border-amber-400/45 bg-[#0b1228] p-3 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-score text-base text-amber-300">{aiPreview.word}</span>
+                <span className="rounded-full bg-purple-500/25 px-2 py-0.5 text-[9px] font-black text-purple-200">
+                  {aiPreview.source === 'gemini' ? 'Gemini AI' : 'Smart DB'}
+                </span>
+              </div>
+              <p className="font-bold text-slate-100">{aiPreview.clue}</p>
+              <div className="text-[10.5px] text-emerald-300">💡 П1: {aiPreview.hint1}</div>
+              <div className="text-[10.5px] text-amber-200">🔥 П2: {aiPreview.hint2}</div>
+              {aiPreview.hostJoke && (
+                <div className="text-[10.5px] italic text-slate-300">💬 {aiPreview.hostJoke}</div>
+              )}
+              <button
+                type="button"
+                onClick={handleLaunchAiPreview}
+                className="mt-2 w-full rounded-xl bg-emerald-500 px-3 py-2 text-xs font-black text-slate-950 hover:bg-emerald-400"
+              >
+                🚀 Поставити це слово в раунд
+              </button>
+            </div>
+          )}
+        </div>
+      </dialog>
+
+      {/* =======================================================
+          DIALOG 3: ЖИВЕ 3D-ДЗЕРКАЛО ЕФІРУ (/?mirror=1 БЕЗ ЗВУКУ)
          ======================================================= */}
       <dialog
         ref={mirrorDialogRef}
@@ -1674,20 +1804,20 @@ export default function AdminConsole() {
         onClose={() => setShowMirrorModal(false)}
         onClick={handleBackdropLightDismiss(mirrorDialogRef, closeMirrorDialog)}
       >
-        <div className="flex h-full flex-col bg-[#05070f]">
+        <div className="flex h-full flex-col bg-[#050711]">
           <div className="flex h-11 shrink-0 items-center justify-between border-b border-amber-400/25 bg-[#080d1e] px-3">
             <h2
               id="mirror-dialog-title"
-              className="font-tech flex items-center gap-1.5 text-xs text-amber-300"
+              className="font-score flex items-center gap-1.5 text-xs text-amber-300"
             >
               <Monitor className="h-4 w-4" aria-hidden="true" />
-              <span>ЖИВЕ 3D-ДЗЕРКАЛО ЕФІРУ (БЕЗ ЗВУКУ)</span>
+              <span>ЖИВЕ 3D-ДЗЕРКАЛО (БЕЗ ЗВУКУ)</span>
             </h2>
             <button
               type="button"
               onClick={closeMirrorDialog}
               aria-label="Закрити 3D-дзеркало"
-              className="grid h-8 w-8 place-items-center rounded-full border border-white/15 bg-[#121830] text-slate-200 hover:border-amber-400/50"
+              className="grid h-8 w-8 place-items-center rounded-full border border-white/15 bg-[#121830] text-slate-200"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>

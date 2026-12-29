@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -24,6 +24,19 @@ function createRoundedSquareShape(size, radius) {
   return shape;
 }
 
+function createCrownShape() {
+  const s = new THREE.Shape();
+  s.moveTo(-0.42, -0.22);
+  s.lineTo(0.42, -0.22);
+  s.lineTo(0.52, 0.24);
+  s.lineTo(0.24, 0.04);
+  s.lineTo(0, 0.34);
+  s.lineTo(-0.24, 0.04);
+  s.lineTo(-0.52, 0.24);
+  s.closePath();
+  return s;
+}
+
 function drawWheelCanvas(canvas) {
   const size = 2048;
   canvas.width = size;
@@ -46,10 +59,10 @@ function drawWheelCanvas(canvas) {
     const midAngle = (startAngle + endAngle) / 2;
 
     const grad = ctx.createRadialGradient(cx, cy, innerR, cx, cy, outerR);
-    grad.addColorStop(0, '#070913');
-    grad.addColorStop(0.28, sec.color);
+    grad.addColorStop(0, '#070914');
+    grad.addColorStop(0.25, sec.color);
     grad.addColorStop(0.88, sec.color);
-    grad.addColorStop(1, '#080A14');
+    grad.addColorStop(1, '#080A16');
 
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(startAngle) * innerR, cy + Math.sin(startAngle) * innerR);
@@ -74,24 +87,23 @@ function drawWheelCanvas(canvas) {
     ctx.lineWidth = 6;
     ctx.stroke();
 
-    // Crisp high-contrast radial typography (Russo One + dark stroke outline, keep ivory < 0.85 luminance)
+    // Crisp high-contrast radial typography (Exo 2 900 + thick dark stroke outline)
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(midAngle);
     ctx.textBaseline = 'middle';
 
-    // Label strictly in outer band with generous padding & dark outline stroke
     ctx.textAlign = 'right';
-    ctx.font = '68px "Russo One", "Montserrat", sans-serif';
+    ctx.font = '900 64px "Exo 2", "Unbounded", sans-serif';
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#05070F';
-    ctx.lineWidth = 15;
-    const labelMaxWidth = outerR - innerR - 205;
+    ctx.strokeStyle = '#04060E';
+    ctx.lineWidth = 16;
+    const labelMaxWidth = outerR - innerR - 208;
     ctx.strokeText(sec.shortLabel, outerR - 54, 0, labelMaxWidth);
     ctx.fillStyle = sec.textColor || '#E8EFFA';
     ctx.fillText(sec.shortLabel, outerR - 54, 0, labelMaxWidth);
 
-    // Icon strictly in inner dedicated track (zero overlap with text!)
+    // Icon strictly inside inner dedicated track
     ctx.textAlign = 'center';
     ctx.font = '54px sans-serif';
     ctx.fillText(sec.icon, innerR + 96, 2);
@@ -120,14 +132,13 @@ function drawTileCanvas(canvas, letter, revealed, goldMode = false) {
 
   if (!revealed) {
     const grad = ctx.createLinearGradient(0, 0, size, size);
-    grad.addColorStop(0, '#0F152A');
-    grad.addColorStop(0.5, '#090D1C');
-    grad.addColorStop(1, '#050710');
+    grad.addColorStop(0, '#10172F');
+    grad.addColorStop(0.5, '#090D1D');
+    grad.addColorStop(1, '#050711');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
 
-    // Subtle geometric diamond emblem in closed obsidian face
-    ctx.strokeStyle = 'rgba(255, 184, 0, 0.28)';
+    ctx.strokeStyle = 'rgba(255, 184, 0, 0.25)';
     ctx.lineWidth = 6;
     ctx.beginPath();
     ctx.moveTo(size / 2, 118);
@@ -137,7 +148,7 @@ function drawTileCanvas(canvas, letter, revealed, goldMode = false) {
     ctx.closePath();
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(255, 184, 0, 0.45)';
+    ctx.strokeStyle = 'rgba(255, 184, 0, 0.48)';
     ctx.lineWidth = 14;
     ctx.strokeRect(18, 18, size - 36, size - 36);
   } else {
@@ -146,28 +157,26 @@ function drawTileCanvas(canvas, letter, revealed, goldMode = false) {
       grad.addColorStop(0, '#3D2502');
       grad.addColorStop(1, '#120B02');
     } else {
-      grad.addColorStop(0, '#121B36');
+      grad.addColorStop(0, '#141E3C');
       grad.addColorStop(1, '#060A16');
     }
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
 
-    // Gold border framing dark plate
     ctx.strokeStyle = goldMode ? '#FFE07D' : '#FFB800';
     ctx.lineWidth = 18;
     ctx.strokeRect(16, 16, size - 32, size - 32);
 
-    // Subtle inner dark bevel shadow behind letter
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
     ctx.fillRect(36, 36, size - 72, size - 72);
 
-    // Razor-sharp off-white ivory (#E6ECF5 keeps linear RGB < 0.85 bloom threshold!)
-    ctx.font = '280px "Dela Gothic One", "Russo One", sans-serif';
+    // Razor-sharp off-white ivory (#E6ECF5 keeps linear luminance < 0.92 bloom threshold!)
+    ctx.font = '400 278px "Dela Gothic One", "Unbounded", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
     ctx.strokeStyle = '#04060E';
-    ctx.lineWidth = 20;
+    ctx.lineWidth = 22;
     ctx.strokeText(letter || '', size / 2, size / 2 + 6);
     ctx.fillStyle = '#E6ECF5';
     ctx.fillText(letter || '', size / 2, size / 2 + 6);
@@ -181,9 +190,9 @@ function createFloorGlowTexture() {
   canvas.height = size;
   const ctx = canvas.getContext('2d');
   const grad = ctx.createRadialGradient(256, 256, 10, 256, 256, 256);
-  grad.addColorStop(0, 'rgba(255, 184, 0, 0.34)');
+  grad.addColorStop(0, 'rgba(255, 184, 0, 0.28)');
   grad.addColorStop(0.45, 'rgba(123, 44, 191, 0.14)');
-  grad.addColorStop(1, 'rgba(5, 7, 15, 0)');
+  grad.addColorStop(1, 'rgba(5, 7, 17, 0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
   const tex = new THREE.CanvasTexture(canvas);
@@ -197,8 +206,8 @@ function createBeamAlphaTexture() {
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
   const gradY = ctx.createLinearGradient(0, 0, 0, 256);
-  gradY.addColorStop(0, 'rgba(255,255,255,0.45)');
-  gradY.addColorStop(0.55, 'rgba(255,255,255,0.14)');
+  gradY.addColorStop(0, 'rgba(255,255,255,0.52)');
+  gradY.addColorStop(0.55, 'rgba(255,255,255,0.16)');
   gradY.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = gradY;
   ctx.fillRect(0, 0, 128, 256);
@@ -221,20 +230,21 @@ function createFallbackAvatarTexture(label = '3D') {
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d');
-  const grad = ctx.createRadialGradient(128, 128, 12, 128, 128, 128);
-  grad.addColorStop(0, '#1B233D');
-  grad.addColorStop(1, '#05070F');
+
+  const grad = ctx.createRadialGradient(128, 128, 10, 128, 128, 128);
+  grad.addColorStop(0, '#1B254B');
+  grad.addColorStop(1, '#090E1E');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
 
   ctx.strokeStyle = '#FFB800';
   ctx.lineWidth = 10;
   ctx.beginPath();
-  ctx.arc(128, 128, 118, 0, Math.PI * 2);
+  ctx.arc(128, 128, 114, 0, Math.PI * 2);
   ctx.stroke();
 
   ctx.fillStyle = '#FFE07D';
-  ctx.font = '84px "Russo One", sans-serif';
+  ctx.font = '900 80px "Unbounded", "Exo 2", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(label, 128, 134);
@@ -249,6 +259,9 @@ export default function Studio3D({
   activeEvent = null,
   activeMemeTrigger = null,
   hostVoiceLevelRef,
+  boardSlotRef,
+  wheelSlotRef,
+  layoutKey = '',
   spinnerAvatarUrl = '',
   spinnerNickname = '',
   godMode = false,
@@ -304,12 +317,15 @@ export default function Studio3D({
     const container = mountRef.current;
     if (!container) return undefined;
 
+    const BASE_CAM_Y = 0.15;
+    const BASE_CAM_Z = 14.2;
+
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#05070F');
-    scene.fog = new THREE.FogExp2('#05070F', 0.028);
+    scene.background = new THREE.Color('#050711');
+    scene.fog = new THREE.FogExp2('#050711', 0.024);
 
     const camera = new THREE.PerspectiveCamera(40, 9 / 16, 0.1, 80);
-    camera.position.set(0, 0.15, 14);
+    camera.position.set(0, BASE_CAM_Y, BASE_CAM_Z);
 
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -318,7 +334,7 @@ export default function Studio3D({
     });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.94;
+    renderer.toneMappingExposure = 0.96;
     container.appendChild(renderer.domElement);
 
     // Real Metallic Studio Reflections via PMREMGenerator + RoomEnvironment
@@ -326,97 +342,72 @@ export default function Studio3D({
     const roomEnv = new RoomEnvironment();
     const envRT = pmremGenerator.fromScene(roomEnv, 0.04);
     scene.environment = envRT.texture;
-    scene.environmentIntensity = 0.56;
+    scene.environmentIntensity = 0.62;
     roomEnv.dispose();
     pmremGenerator.dispose();
 
-    // High-threshold Bloom so ONLY LED bulbs, sparks, and neon gold contours glow (zero text blur!)
+    // Surgical Bloom (0.32, 0.30, 0.92): ONLY specular LEDs & crystals bloom, text stays razor-sharp
     const composer = new EffectComposer(renderer);
     const renderPass = new RenderPass(scene, camera);
     const bloomPass = new UnrealBloomPass(
       new THREE.Vector2(container.clientWidth || 360, container.clientHeight || 640),
-      0.36,
-      0.35,
-      0.90
+      0.32,
+      0.30,
+      0.92
     );
     const outputPass = new OutputPass();
     composer.addPass(renderPass);
     composer.addPass(bloomPass);
     composer.addPass(outputPass);
 
-    // Luxury Studio Lighting (balanced so sectors & ivory text remain deep and crisp)
-    const ambient = new THREE.AmbientLight('#9CB3DE', 0.22);
+    // Balanced Studio Lighting
+    const ambient = new THREE.AmbientLight('#9CB3DE', 0.24);
     scene.add(ambient);
 
-    const keyLight = new THREE.DirectionalLight('#FFF3D6', 0.85);
+    const keyLight = new THREE.DirectionalLight('#FFF3D6', 0.9);
     keyLight.position.set(3.5, 6.5, 9);
     scene.add(keyLight);
 
-    const leftSpot = new THREE.PointLight('#FFB800', 10, 26, 1.75);
+    const leftSpot = new THREE.PointLight('#FFB800', 10, 26, 1.7);
     leftSpot.position.set(-5.2, 4.8, 4.5);
     scene.add(leftSpot);
 
-    const rightSpot = new THREE.PointLight('#7B2CBF', 9, 26, 1.75);
+    const rightSpot = new THREE.PointLight('#7B2CBF', 9, 26, 1.7);
     rightSpot.position.set(5.2, 4.8, 4.5);
     scene.add(rightSpot);
 
-    // Subtle volumetric cone beams in background
+    // 2 Volumetric Scanning Spotlight Cones (NO glaring yellow ring!)
     const beamAlphaTex = createBeamAlphaTexture();
-    const beamGeo = new THREE.ConeGeometry(2.6, 15, 28, 1, true);
+    const beamGeo = new THREE.ConeGeometry(2.8, 16, 28, 1, true);
     const leftBeamMat = new THREE.MeshBasicMaterial({
       color: '#FFB800',
       alphaMap: beamAlphaTex,
       transparent: true,
-      opacity: 0.028,
+      opacity: 0.036,
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
     const leftBeam = new THREE.Mesh(beamGeo, leftBeamMat);
-    leftBeam.position.set(-3.4, 2.6, -6.2);
-    leftBeam.rotation.z = -0.32;
+    leftBeam.position.set(-3.4, 2.8, -5.8);
+    leftBeam.rotation.z = -0.30;
     scene.add(leftBeam);
 
     const rightBeamMat = new THREE.MeshBasicMaterial({
       color: '#7B2CBF',
       alphaMap: beamAlphaTex,
       transparent: true,
-      opacity: 0.024,
+      opacity: 0.032,
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
     const rightBeam = new THREE.Mesh(beamGeo, rightBeamMat);
-    rightBeam.position.set(3.4, 2.6, -6.2);
-    rightBeam.rotation.z = 0.32;
+    rightBeam.position.set(3.4, 2.8, -5.8);
+    rightBeam.rotation.z = 0.30;
     scene.add(rightBeam);
 
-    // Deep Recessed Illuminated Studio Arch behind the wheel
-    const archGroup = new THREE.Group();
-    archGroup.position.set(0, -0.85, -4.4);
-    const archOuter = new THREE.Mesh(
-      new THREE.TorusGeometry(3.85, 0.08, 16, 84),
-      new THREE.MeshStandardMaterial({
-        color: '#171E36',
-        metalness: 0.92,
-        roughness: 0.22,
-      })
-    );
-    archGroup.add(archOuter);
-
-    const archNeonMat = new THREE.MeshStandardMaterial({
-      color: '#FFB800',
-      emissive: '#FFB800',
-      emissiveIntensity: 0.45,
-      roughness: 0.25,
-      metalness: 0.8,
-    });
-    const archNeon = new THREE.Mesh(new THREE.TorusGeometry(3.76, 0.012, 10, 84), archNeonMat);
-    archNeon.position.z = 0.06;
-    archGroup.add(archNeon);
-    scene.add(archGroup);
-
-    // Glossy Dark Studio Floor with Gold Radial Reflection (no cheap grid!)
+    // Glossy Obsidian Floor with Subtle Studio Reflection
     const floorGroup = new THREE.Group();
     const floorPlane = new THREE.Mesh(
       new THREE.PlaneGeometry(36, 36),
@@ -427,7 +418,7 @@ export default function Studio3D({
       })
     );
     floorPlane.rotation.x = -Math.PI / 2;
-    floorPlane.position.y = -4.95;
+    floorPlane.position.y = -5.1;
     floorGroup.add(floorPlane);
 
     const floorGlowTex = createFloorGlowTexture();
@@ -436,18 +427,18 @@ export default function Studio3D({
       new THREE.MeshBasicMaterial({
         map: floorGlowTex,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.65,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
       })
     );
     floorGlow.rotation.x = -Math.PI / 2;
-    floorGlow.position.set(0, -4.92, -0.5);
+    floorGlow.position.set(0, -5.06, -0.5);
     floorGroup.add(floorGlow);
     scene.add(floorGroup);
 
-    // Slow rising Golden Ember Particles in studio air
-    const emberCount = 110;
+    // Delicate Rising Bokeh Gold Particles
+    const emberCount = 115;
     const emberPos = new Float32Array(emberCount * 3);
     for (let i = 0; i < emberCount; i++) {
       emberPos[i * 3] = (Math.random() - 0.5) * 11;
@@ -458,9 +449,9 @@ export default function Studio3D({
     emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
     const emberMat = new THREE.PointsMaterial({
       color: '#FFE07D',
-      size: 0.052,
+      size: 0.055,
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.6,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -468,7 +459,7 @@ export default function Studio3D({
     scene.add(emberPoints);
 
     // =========================================================
-    // 3D WORD BOARD GROUP (Zone 19% - 44%, anchored around yPct = 0.372)
+    // 3D WORD BOARD GROUP (Bound strictly to #slot-3d-board)
     // =========================================================
     const boardGroup = new THREE.Group();
     scene.add(boardGroup);
@@ -488,21 +479,25 @@ export default function Studio3D({
       return tileCanvasMap.get(key).tex;
     }
 
-    const closedBevelMat = new THREE.MeshStandardMaterial({
-      color: '#1A233D',
-      metalness: 0.9,
+    const closedBevelMat = new THREE.MeshPhysicalMaterial({
+      color: '#151E38',
+      metalness: 0.88,
       roughness: 0.2,
+      clearcoat: 0.88,
+      clearcoatRoughness: 0.14,
     });
-    const openGoldBevelMat = new THREE.MeshStandardMaterial({
+    const openGoldBevelMat = new THREE.MeshPhysicalMaterial({
       color: '#FFB800',
       emissive: '#FFB800',
-      emissiveIntensity: 0.55,
+      emissiveIntensity: 0.42,
       metalness: 0.94,
-      roughness: 0.16,
+      roughness: 0.15,
+      clearcoat: 0.92,
+      clearcoatRoughness: 0.1,
     });
 
     const sparks = [];
-    const sparkGeo = new THREE.OctahedronGeometry(0.065, 0);
+    const sparkGeo = new THREE.OctahedronGeometry(0.068, 0);
 
     function spawnSparks(worldPos, colorHex = '#FFE07D', count = 20) {
       if (stateRef.current.reducedMotion) return;
@@ -516,24 +511,46 @@ export default function Studio3D({
         const m = new THREE.Mesh(sparkGeo, mat);
         m.position.copy(worldPos);
         const theta = Math.random() * Math.PI * 2;
-        const speed = 1.8 + Math.random() * 3.6;
+        const speed = 1.8 + Math.random() * 3.8;
         scene.add(m);
         sparks.push({
           mesh: m,
           vx: Math.cos(theta) * speed,
           vy: Math.sin(theta) * speed + 1.4,
           vz: (Math.random() - 0.5) * 2.8,
-          life: 0.78 + Math.random() * 0.35,
-          maxLife: 1.05,
+          life: 0.95 + Math.random() * 0.45,
+          maxLife: 1.4,
         });
       }
     }
 
-    const confetti = [];
-    const confettiGeo = new THREE.PlaneGeometry(0.15, 0.085);
-    function spawnConfetti(count = 175) {
+    // Dynamic 3D Expanding Shockwave Rings
+    const shockwaves = [];
+    const shockGeo = new THREE.RingGeometry(0.45, 0.62, 56);
+    function spawnShockwave(worldPos, colorHex = '#FFB800', maxScale = 6.2) {
       if (stateRef.current.reducedMotion) return;
-      const palette = ['#FFB800', '#FFE07D', '#00F5A0', '#7B2CBF', '#FF2A54'];
+      const mat = new THREE.MeshBasicMaterial({
+        color: colorHex,
+        transparent: true,
+        opacity: 0.95,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const ring = new THREE.Mesh(shockGeo, mat);
+      ring.position.copy(worldPos);
+      ring.scale.setScalar(0.35);
+      scene.add(ring);
+      shockwaves.push({ mesh: ring, life: 0.95, maxLife: 0.95, maxScale });
+    }
+
+    const confetti = [];
+    const confettiGeo = new THREE.PlaneGeometry(0.11, 0.06);
+    function spawnConfetti(count = 140, goldOnly = false) {
+      if (stateRef.current.reducedMotion) return;
+      const palette = goldOnly
+        ? ['#FFB800', '#FFE07D', '#FFF7CC', '#F59E0B']
+        : ['#FFB800', '#FFE07D', '#00F5A0', '#C084FC', '#FF2A54'];
       for (let i = 0; i < count; i++) {
         const mat = new THREE.MeshBasicMaterial({
           color: palette[i % palette.length],
@@ -561,11 +578,11 @@ export default function Studio3D({
     }
 
     // =========================================================
-    // 3D WHEEL OF CHAOS (Zone 44% - 71%, ~25° tilt, 3/4 depth, 24 LED bulbs, gold PBR bezel)
+    // 3D WHEEL OF CHAOS (Bound strictly to #slot-3d-wheel)
     // =========================================================
     const wheelAnchor = new THREE.Group();
-    wheelAnchor.rotation.x = -0.44; // ~25 deg perspective tilt showing thick 3D cylinder
-    wheelAnchor.rotation.y = 0.11;
+    wheelAnchor.rotation.x = -0.43; // ~24.5 deg depth perspective
+    wheelAnchor.rotation.y = 0.09;
     scene.add(wheelAnchor);
 
     const wheelSpinner = new THREE.Group();
@@ -579,7 +596,6 @@ export default function Studio3D({
 
     const wheelRadius = 2.08;
 
-    // Wheel front disc (separated safely ahead of wheelDrum to prevent z-fighting, low glare for sharp sector contrast)
     const wheelFace = new THREE.Mesh(
       new THREE.CircleGeometry(wheelRadius, 72),
       new THREE.MeshStandardMaterial({
@@ -593,7 +609,6 @@ export default function Studio3D({
     wheelFace.position.z = 0.36;
     wheelSpinner.add(wheelFace);
 
-    // Thick Volumetric Stepped Titanium/Obsidian Drum Body
     const wheelDrum = new THREE.Mesh(
       new THREE.CylinderGeometry(wheelRadius + 0.08, wheelRadius + 0.24, 0.86, 72),
       new THREE.MeshStandardMaterial({
@@ -606,11 +621,10 @@ export default function Studio3D({
     wheelDrum.position.z = -0.16;
     wheelSpinner.add(wheelDrum);
 
-    // Sculpted Gold Metallic Outer Bezel + Mid-Drum Rib + Back Bezel
     const goldRimMat = new THREE.MeshStandardMaterial({
       color: '#FFB800',
       emissive: '#FFB800',
-      emissiveIntensity: 0.12,
+      emissiveIntensity: 0.14,
       roughness: 0.18,
       metalness: 0.96,
     });
@@ -635,7 +649,7 @@ export default function Studio3D({
     wheelBackBezel.position.z = -0.52;
     wheelSpinner.add(wheelBackBezel);
 
-    // 24 Volumetric Gold LED Bulbs around outer bezel (chase dynamically!)
+    // 24 Volumetric Gold LED Bulbs around outer bezel
     const bulbCount = 24;
     const bulbGeo = new THREE.SphereGeometry(0.048, 12, 12);
     const bulbMeshes = [];
@@ -658,13 +672,13 @@ export default function Studio3D({
       bulbMeshes.push(bulb);
     }
 
-    // 24 Sculpted Metallic Gold Pegs on sector boundaries/midpoints
+    // 24 Metallic Gold Pegs
     const pegCount = 24;
     const pegGeo = new THREE.CylinderGeometry(0.032, 0.042, 0.22, 12);
     const pegMat = new THREE.MeshStandardMaterial({
       color: '#FFE07D',
       emissive: '#FFB800',
-      emissiveIntensity: 0.22,
+      emissiveIntensity: 0.24,
       roughness: 0.14,
       metalness: 0.98,
     });
@@ -680,7 +694,7 @@ export default function Studio3D({
       wheelSpinner.add(peg);
     }
 
-    // Massive Center 3D Medallion (Gold Housing + Glossy Glass + Voice-Reactive Ring)
+    // Massive Center 3D Medallion + Voice-Reactive Ring + King 3D Crown
     const medallionGroup = new THREE.Group();
     medallionGroup.position.z = 0.4;
     wheelAnchor.add(medallionGroup);
@@ -698,24 +712,22 @@ export default function Studio3D({
     avatarDisc.position.z = 0.098;
     medallionGroup.add(avatarDisc);
 
-    // Subtle specular glass cover over player avatar (never obscures portrait)
     const glassCover = new THREE.Mesh(
       new THREE.CircleGeometry(0.42, 48),
       new THREE.MeshPhysicalMaterial({
         color: '#ffffff',
         transparent: true,
-        opacity: 0.04,
-        roughness: 0.12,
+        opacity: 0.05,
+        roughness: 0.1,
         metalness: 0.05,
-        clearcoat: 0.8,
-        clearcoatRoughness: 0.1,
-        envMapIntensity: 0.25,
+        clearcoat: 0.9,
+        clearcoatRoughness: 0.08,
+        envMapIntensity: 0.28,
       })
     );
     glassCover.position.z = 0.106;
     medallionGroup.add(glassCover);
 
-    // Voice-reactive HDR Gold Ring around medallion
     const voiceRingMat = new THREE.MeshStandardMaterial({
       color: '#FFE07D',
       emissive: '#FFB800',
@@ -737,6 +749,29 @@ export default function Studio3D({
     const voiceGlowHalo = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.66, 48), voiceGlowHaloMat);
     voiceGlowHalo.position.z = 0.06;
     medallionGroup.add(voiceGlowHalo);
+
+    // Floating Rotating 3D Golden Crown over center medallion during King of Stream!
+    const crownGeo = new THREE.ExtrudeGeometry(createCrownShape(), {
+      depth: 0.16,
+      bevelEnabled: true,
+      bevelThickness: 0.03,
+      bevelSize: 0.025,
+      bevelSegments: 2,
+    });
+    crownGeo.center();
+    const kingCrownMesh = new THREE.Mesh(
+      crownGeo,
+      new THREE.MeshStandardMaterial({
+        color: '#FFE07D',
+        emissive: '#FFB800',
+        emissiveIntensity: 0.95,
+        metalness: 0.98,
+        roughness: 0.12,
+      })
+    );
+    kingCrownMesh.position.set(0, 0.92, 0.25);
+    kingCrownMesh.visible = false;
+    medallionGroup.add(kingCrownMesh);
 
     // Volumetric 3D Ruby-Lit Top Flapper Pointer
     const pointerPivot = new THREE.Group();
@@ -764,7 +799,6 @@ export default function Studio3D({
     pointerMesh.position.z = -0.05;
     pointerPivot.add(pointerMesh);
 
-    // Ruby crystal core inside pointer
     const pointerRuby = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.085, 0),
       new THREE.MeshStandardMaterial({
@@ -779,93 +813,92 @@ export default function Studio3D({
     pointerPivot.add(pointerRuby);
 
     // =========================================================
-    // 3D BLACK BOX EVENT OBJECT (Luxury Gold-Trimmed Obsidian Chest)
+    // 3D BLACK BOX NEON CUBE WITH INNER CORE CRYSTAL
     // =========================================================
     const blackBoxGroup = new THREE.Group();
     blackBoxGroup.visible = false;
     scene.add(blackBoxGroup);
 
     const boxBody = new THREE.Mesh(
-      new THREE.BoxGeometry(1.38, 1.05, 1.38),
-      new THREE.MeshStandardMaterial({
-        color: '#0B1020',
-        roughness: 0.18,
-        metalness: 0.92,
+      new THREE.BoxGeometry(1.36, 1.05, 1.36),
+      new THREE.MeshPhysicalMaterial({
+        color: '#0B1022',
+        roughness: 0.15,
+        metalness: 0.9,
+        clearcoat: 0.85,
+        transparent: true,
+        opacity: 0.92,
       })
     );
     blackBoxGroup.add(boxBody);
 
+    const boxCoreCrystal = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.45, 0),
+      new THREE.MeshStandardMaterial({
+        color: '#FFE07D',
+        emissive: '#FFB800',
+        emissiveIntensity: 2.6,
+        roughness: 0.1,
+      })
+    );
+    blackBoxGroup.add(boxCoreCrystal);
+
     const boxWire = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(1.42, 1.08, 1.42)),
-      new THREE.LineBasicMaterial({ color: '#FFB800' })
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(1.42, 1.1, 1.42)),
+      new THREE.LineBasicMaterial({ color: '#00F5A0' })
     );
     blackBoxGroup.add(boxWire);
 
     const boxLidGroup = new THREE.Group();
-    boxLidGroup.position.set(0, 0.54, -0.69);
+    boxLidGroup.position.set(0, 0.54, -0.68);
     const boxLid = new THREE.Mesh(
       new THREE.BoxGeometry(1.46, 0.22, 1.46),
       new THREE.MeshStandardMaterial({
         color: '#FFB800',
         emissive: '#FFB800',
-        emissiveIntensity: 0.45,
+        emissiveIntensity: 0.55,
         roughness: 0.18,
         metalness: 0.95,
       })
     );
-    boxLid.position.set(0, 0.08, 0.69);
+    boxLid.position.set(0, 0.08, 0.68);
     boxLidGroup.add(boxLid);
     blackBoxGroup.add(boxLidGroup);
 
-    // Sniper violet shockwave ring
-    const sniperRingMat = new THREE.MeshBasicMaterial({
-      color: '#C084FC',
-      transparent: true,
-      opacity: 0,
-      side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
-    });
-    const sniperRing = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.72, 48), sniperRingMat);
-    sniperRing.visible = false;
-    scene.add(sniperRing);
-
     // =========================================================
-    // LAYOUT & FRUSTUM PROJECTION MATH
+    // MATHEMATICAL DOM-TO-THREE.JS SLOT BINDING
     // =========================================================
     let viewWidth = 6;
     let viewHeight = 10.6;
-    let boardWorldY = 1.4;
+    let boardWorldY = 1.3;
     let wheelWorldY = -1.0;
+    let availBoardW = 5.0;
+    let availBoardH = 1.9;
 
-    function updateLayout() {
-      const w = container.clientWidth || 360;
-      const h = container.clientHeight || 640;
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-      composer.setSize(w, h);
-      bloomPass.resolution.set(w, h);
+    function projectSlotMetrics(slotRef, fallbackCenterY, fallbackHeightFrac) {
+      const cRect = container.getBoundingClientRect();
+      const cw = cRect.width || container.clientWidth || 360;
+      const ch = cRect.height || container.clientHeight || 640;
 
-      const fovRad = THREE.MathUtils.degToRad(camera.fov);
-      viewHeight = 2 * camera.position.z * Math.tan(fovRad / 2);
-      viewWidth = viewHeight * camera.aspect;
-
-      // Board strictly inside 19%-44% (centered ~37.6% below clue card)
-      boardWorldY = (0.5 - 0.376) * viewHeight + 0.15;
-      // Wheel strictly inside 44%-71% (centered ~57.8%)
-      wheelWorldY = (0.5 - 0.578) * viewHeight + 0.15;
-
-      boardGroup.position.set(0, boardWorldY, 0);
-      wheelAnchor.position.set(0, wheelWorldY, 0);
-      archGroup.position.set(0, wheelWorldY + 0.1, -3.4);
-
-      const maxWheelH = viewHeight * 0.28;
-      const maxWheelW = viewWidth * 0.90;
-      const wheelDiameter = wheelRadius * 2 + 0.42;
-      const wheelScale = Math.min(maxWheelH / wheelDiameter, maxWheelW / wheelDiameter);
-      wheelAnchor.scale.setScalar(wheelScale);
-
-      rebuildBoardGeometry();
+      const el = slotRef?.current;
+      if (el) {
+        const r = el.getBoundingClientRect();
+        if (r.width > 12 && r.height > 12 && ch > 0 && cw > 0) {
+          const normCenterY = (r.top + r.height / 2 - cRect.top) / ch;
+          const normH = r.height / ch;
+          const normW = r.width / cw;
+          return {
+            centerY: BASE_CAM_Y + (0.5 - normCenterY) * viewHeight,
+            maxH: normH * viewHeight,
+            maxW: normW * viewWidth,
+          };
+        }
+      }
+      return {
+        centerY: BASE_CAM_Y + (0.5 - fallbackCenterY) * viewHeight,
+        maxH: fallbackHeightFrac * viewHeight,
+        maxW: viewWidth * 0.94,
+      };
     }
 
     let lastWordSig = '';
@@ -874,13 +907,12 @@ export default function Studio3D({
       const len = letters.length;
       if (!len) return;
 
-      const sig = `${len}|${viewWidth.toFixed(2)}`;
+      const sig = `${len}|${availBoardW.toFixed(2)}|${availBoardH.toFixed(2)}`;
       if (sig === lastWordSig && tileMeshes.length === len) return;
       lastWordSig = sig;
 
       while (boardGroup.children.length > 0) {
-        const child = boardGroup.children[0];
-        boardGroup.remove(child);
+        boardGroup.remove(boardGroup.children[0]);
       }
       tileMeshes.length = 0;
 
@@ -889,14 +921,13 @@ export default function Studio3D({
       const row2Count = twoRows ? len - row1Count : 0;
       const maxCols = Math.max(row1Count, row2Count);
 
-      const availW = viewWidth * 0.91;
-      const availH = viewHeight * (twoRows ? 0.134 : 0.098);
+      const safeW = Math.max(1.5, availBoardW * 0.92);
+      const safeH = Math.max(0.8, availBoardH * 0.85);
       const gap = 0.085;
-      const tileSizeByW = (availW - gap * (maxCols - 1)) / maxCols;
-      const tileSizeByH = twoRows ? (availH - gap) / 2 : availH;
-      const tileSize = Math.min(0.82, tileSizeByW, tileSizeByH);
+      const tileSizeByW = (safeW - gap * (maxCols - 1)) / maxCols;
+      const tileSizeByH = twoRows ? (safeH - gap * 1.15) / 2 : safeH;
+      const tileSize = Math.max(0.24, Math.min(0.82, tileSizeByW, tileSizeByH));
 
-      // Massive 3D beveled metallic housing + crisp front/back letter plates
       const frameShape = createRoundedSquareShape(tileSize, tileSize * 0.14);
       const frameGeo = new THREE.ExtrudeGeometry(frameShape, {
         depth: tileSize * 0.22,
@@ -920,8 +951,8 @@ export default function Studio3D({
         const x = -rowW / 2 + tileSize / 2 + colIdx * (tileSize + gap);
         const y = twoRows
           ? inRow2
-            ? -(tileSize * 0.5 + gap * 0.72)
-            : tileSize * 0.5 + gap * 0.72
+            ? -(tileSize * 0.5 + gap * 0.56)
+            : tileSize * 0.5 + gap * 0.56
           : 0;
 
         const isOpen = letters[i] !== null;
@@ -962,9 +993,48 @@ export default function Studio3D({
           letter: letters[i],
           targetRotY: isOpen ? Math.PI : 0,
           currentRotY: isOpen ? Math.PI : 0,
+          rotVel: 0,
           popZ: 0,
         });
       }
+    }
+
+    function updateLayout() {
+      const w = container.clientWidth || 360;
+      const h = container.clientHeight || 640;
+      if (w < 10 || h < 10) return;
+
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      composer.setSize(w, h);
+      bloomPass.resolution.set(w, h);
+
+      const fovRad = THREE.MathUtils.degToRad(camera.fov);
+      viewHeight = 2 * BASE_CAM_Z * Math.tan(fovRad / 2);
+      viewWidth = viewHeight * camera.aspect;
+
+      const boardSlot = projectSlotMetrics(boardSlotRef, 0.34, 0.19);
+      const wheelSlot = projectSlotMetrics(wheelSlotRef, 0.57, 0.32);
+
+      boardWorldY = boardSlot.centerY;
+      wheelWorldY = wheelSlot.centerY;
+      availBoardW = boardSlot.maxW;
+      availBoardH = boardSlot.maxH;
+
+      boardGroup.position.set(0, boardWorldY, 0);
+      wheelAnchor.position.set(0, wheelWorldY, 0);
+
+      // Total wheel + top pointer crystal height in local units ~5.05
+      const wheelDiameterH = 5.05;
+      const wheelDiameterW = wheelRadius * 2 + 0.58;
+      const wheelScale = Math.min(
+        (wheelSlot.maxH * 0.90) / wheelDiameterH,
+        (wheelSlot.maxW * 0.90) / wheelDiameterW
+      );
+      wheelAnchor.scale.setScalar(Math.max(0.28, wheelScale));
+
+      rebuildBoardGeometry();
     }
 
     function syncBoardState() {
@@ -984,6 +1054,7 @@ export default function Studio3D({
           tile.letter = null;
           tile.targetRotY = 0;
           tile.currentRotY = 0;
+          tile.rotVel = 0;
           tile.popZ = 0;
           tile.group.rotation.y = 0;
           tile.frameMesh.material = closedBevelMat;
@@ -993,7 +1064,7 @@ export default function Studio3D({
           tile.revealed = true;
           tile.letter = ch;
           tile.targetRotY = Math.PI;
-          tile.popZ = 0.52;
+          tile.popZ = 0.54;
           tile.frameMesh.material = openGoldBevelMat;
           tile.backPlate.material.map = getCachedTileTexture(ch, true, isGold);
           tile.backPlate.material.needsUpdate = true;
@@ -1008,9 +1079,13 @@ export default function Studio3D({
       });
     }
 
-    // Re-draw canvas textures once Google Fonts ('Unbounded') finishes loading!
-    if (document.fonts?.ready) {
-      document.fonts.ready.then(() => {
+    // Explicitly wait for Exo 2 + Dela Gothic One before re-rendering canvas textures!
+    if (document.fonts?.load) {
+      Promise.all([
+        document.fonts.load('900 64px "Exo 2"').catch(() => {}),
+        document.fonts.load('400 260px "Dela Gothic One"').catch(() => {}),
+        document.fonts.ready,
+      ]).then(() => {
         drawWheelCanvas(wheelCanvas);
         wheelTex.needsUpdate = true;
         tileCanvasMap.forEach((entry) => {
@@ -1053,7 +1128,7 @@ export default function Studio3D({
       startRz: 0,
       deltaRz: 0,
       elapsed: 0,
-      duration: 4.8,
+      duration: 4.5,
       lastPegIndex: 0,
       currentOmega: 0,
     };
@@ -1061,17 +1136,20 @@ export default function Studio3D({
     let pointerAngle = 0;
     let pointerVelocity = 0;
     let cameraShake = 0;
+    let camPunchZ = 0;
     let boxTimer = 0;
-    let sniperTimer = 0;
-    let sirenTimer = 0;
+    let boxBurstDone = false;
     let goldFlashTimer = 0;
+    let sirenTimer = 0;
+    let bankruptTimer = 0;
     let handledEventId = null;
+    let handledOutcomeSig = '';
     let handledMemeTs = 0;
 
     function startWheelSpin(event) {
       const sectorIndex = Math.max(0, Math.min(11, event.payload?.sectorIndex ?? 0));
       const sectorSpan = (Math.PI * 2) / WHEEL_SECTORS.length;
-      const jitter = (Math.random() - 0.5) * sectorSpan * 0.54;
+      const jitter = (Math.random() - 0.5) * sectorSpan * 0.52;
       const targetLocalAngle = (sectorIndex + 0.5) * sectorSpan + jitter;
 
       const currentRz = wheelSpinner.rotation.z;
@@ -1091,37 +1169,63 @@ export default function Studio3D({
     }
 
     function triggerEventVisuals(event) {
-      if (!event || event.id === handledEventId) return;
+      if (!event) return;
+
+      // Outcome punch triggered after wheel stops (bankrupt / jackpot)
+      const outcomeSig = `${event.id}|${event.payload?.outcomeVisual || ''}`;
+      if (event.payload?.outcomeVisual && outcomeSig !== handledOutcomeSig) {
+        handledOutcomeSig = outcomeSig;
+        if (event.payload.outcomeVisual === 'bankrupt') {
+          bankruptTimer = 2.0;
+          cameraShake = 0.34;
+          camPunchZ = 0.55;
+          spawnShockwave(new THREE.Vector3(0, wheelWorldY, 0.7), '#FF2A54', 7.0);
+          spawnSparks(new THREE.Vector3(0, wheelWorldY, 0.7), '#FF2A54', 34);
+        } else if (event.payload.outcomeVisual === 'jackpot') {
+          goldFlashTimer = 2.4;
+          cameraShake = 0.25;
+          camPunchZ = 0.45;
+          spawnShockwave(new THREE.Vector3(0, wheelWorldY, 0.7), '#FFE07D', 7.4);
+          spawnSparks(new THREE.Vector3(0, wheelWorldY, 0.7), '#FFE07D', 38);
+          spawnConfetti(90, true);
+        }
+      }
+
+      if (event.id === handledEventId) return;
       handledEventId = event.id;
 
       if (event.type === 'SPIN') {
         startWheelSpin(event);
       } else if (event.type === 'BLACK_BOX') {
         boxTimer = 2.6;
+        boxBurstDone = false;
         blackBoxGroup.visible = true;
         blackBoxGroup.position.set(0, 0, 5.5);
         blackBoxGroup.scale.setScalar(0.1);
         boxLidGroup.rotation.x = 0;
-        cameraShake = 0.22;
+        cameraShake = 0.24;
+        camPunchZ = 0.35;
         soundEngine.playBoxOpen();
       } else if (event.type === 'SNIPER') {
-        sniperTimer = 1.4;
-        sniperRing.visible = true;
-        sniperRing.position.set(0, boardWorldY, 0.6);
-        sniperRing.scale.setScalar(0.4);
-        sniperRingMat.opacity = 1;
         cameraShake = 0.26;
-        spawnSparks(new THREE.Vector3(0, boardWorldY, 0.4), '#C084FC', 32);
+        camPunchZ = 0.42;
+        spawnShockwave(new THREE.Vector3(0, boardWorldY, 0.6), '#C084FC', 6.4);
+        spawnSparks(new THREE.Vector3(0, boardWorldY, 0.4), '#C084FC', 34);
         soundEngine.playAirhorn();
       } else if (event.type === 'GOD_MODE') {
         cameraShake = 0.34;
-        goldFlashTimer = 3.0;
-        spawnSparks(new THREE.Vector3(0, wheelWorldY, 0.6), '#FFE07D', 42);
+        camPunchZ = 0.55;
+        goldFlashTimer = 3.2;
+        spawnShockwave(new THREE.Vector3(0, wheelWorldY, 0.7), '#FFE07D', 8.0);
+        spawnSparks(new THREE.Vector3(0, wheelWorldY, 0.6), '#FFE07D', 44);
+        spawnConfetti(140, true);
         soundEngine.playGodMode();
       } else if (event.type === 'ROUND_WIN') {
         cameraShake = 0.24;
+        camPunchZ = 0.4;
         goldFlashTimer = 2.5;
-        spawnConfetti(180);
+        spawnShockwave(new THREE.Vector3(0, boardWorldY, 0.5), '#00F5A0', 6.8);
+        spawnConfetti(180, false);
         soundEngine.playWinFanfare();
       } else if (event.type === 'HOST_CHALLENGE') {
         cameraShake = 0.16;
@@ -1137,21 +1241,27 @@ export default function Studio3D({
         sirenTimer = 2.2;
       } else if (eff === 'gold_flash') {
         goldFlashTimer = 1.6;
+        spawnShockwave(new THREE.Vector3(0, wheelWorldY, 0.6), '#FFE07D', 5.2);
         spawnSparks(new THREE.Vector3(0, wheelWorldY, 0.5), '#FFE07D', 24);
       } else if (eff === 'boom') {
         cameraShake = 0.26;
-        spawnSparks(new THREE.Vector3(0, 0, 1.5), '#FF2A54', 20);
+        camPunchZ = 0.38;
+        spawnShockwave(new THREE.Vector3(0, wheelWorldY, 0.6), '#FF2A54', 5.4);
+        spawnSparks(new THREE.Vector3(0, 0, 1.5), '#FF2A54', 22);
       }
     }
 
     function triggerLikeExplosion() {
       cameraShake = 0.22;
-      goldFlashTimer = 1.6;
-      spawnSparks(new THREE.Vector3(0, wheelWorldY, 0.7), '#FFE07D', 26);
-      spawnSparks(new THREE.Vector3(0, wheelWorldY, 0.7), '#FF2A54', 14);
+      camPunchZ = 0.42;
+      goldFlashTimer = 1.8;
+      spawnShockwave(new THREE.Vector3(0, wheelWorldY, 0.7), '#FFE07D', 6.8);
+      spawnSparks(new THREE.Vector3(0, wheelWorldY, 0.7), '#FFE07D', 28);
+      spawnSparks(new THREE.Vector3(0, wheelWorldY, 0.7), '#FF2A54', 16);
     }
 
     apiRef.current = {
+      updateLayout,
       syncBoardState,
       updateSpinnerAvatar,
       triggerEventVisuals,
@@ -1160,18 +1270,25 @@ export default function Studio3D({
     };
 
     updateLayout();
+    const rafLayout = requestAnimationFrame(() => updateLayout());
     const ro = new ResizeObserver(() => updateLayout());
     ro.observe(container);
+    if (boardSlotRef?.current) ro.observe(boardSlotRef.current);
+    if (wheelSlotRef?.current) ro.observe(wheelSlotRef.current);
 
     let rafId = 0;
     let lastTime = performance.now();
     let smoothedVoice = 0;
     let bulbPhase = 0;
+    let camPosY = BASE_CAM_Y;
+    let camPosZ = BASE_CAM_Z;
+    let camLookY = 0.05;
 
     function animate(now) {
       rafId = requestAnimationFrame(animate);
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
+      const tSec = now * 0.001;
 
       const rawVoice = hostVoiceLevelRef?.current ?? 0;
       smoothedVoice += (rawVoice - smoothedVoice) * Math.min(1, dt * 16);
@@ -1186,15 +1303,29 @@ export default function Studio3D({
 
       if (goldFlashTimer > 0) goldFlashTimer = Math.max(0, goldFlashTimer - dt);
       if (sirenTimer > 0) sirenTimer = Math.max(0, sirenTimer - dt);
+      if (bankruptTimer > 0) bankruptTimer = Math.max(0, bankruptTimer - dt);
 
-      // 1. Voice-reactive Gold Medallion & Luxury Studio Lighting
+      // Show 3D Golden Crown over center medallion in God Mode!
+      kingCrownMesh.visible = Boolean(
+        stateRef.current.godMode || stateRef.current.activeEvent?.type === 'GOD_MODE'
+      );
+      if (kingCrownMesh.visible && !isReduced) {
+        kingCrownMesh.rotation.y += dt * 1.6;
+        kingCrownMesh.position.y = 0.92 + Math.sin(tSec * 3.0) * 0.05;
+      }
+
+      // 1. Voice-reactive Medallion & Volumetric Scanning Spotlights
       voiceRing.scale.setScalar(1 + smoothedVoice * 0.22);
       voiceGlowHalo.scale.setScalar(1 + smoothedVoice * 0.55);
       voiceGlowHaloMat.opacity = 0.1 + smoothedVoice * 0.45;
       voiceRingMat.emissiveIntensity = 1.2 + smoothedVoice * 2.1;
 
+      if (!isReduced) {
+        leftBeam.rotation.z = -0.3 + Math.sin(tSec * 0.42) * 0.09;
+        rightBeam.rotation.z = 0.3 - Math.sin(tSec * 0.42) * 0.09;
+      }
+
       if (sirenTimer > 0) {
-        // Safe 2Hz red/blue police strobe (WCAG < 3Hz)
         const redPhase = Math.floor(sirenTimer * 4) % 2 === 0;
         leftSpot.color.set(redPhase ? '#FF2A54' : '#3B82F6');
         rightSpot.color.set(redPhase ? '#3B82F6' : '#FF2A54');
@@ -1202,6 +1333,15 @@ export default function Studio3D({
         rightSpot.intensity = 22;
         leftBeamMat.color.set(redPhase ? '#FF2A54' : '#3B82F6');
         rightBeamMat.color.set(redPhase ? '#3B82F6' : '#FF2A54');
+        leftBeamMat.opacity = 0.065;
+        rightBeamMat.opacity = 0.065;
+      } else if (bankruptTimer > 0) {
+        leftSpot.color.set('#FF2A54');
+        rightSpot.color.set('#DC2626');
+        leftSpot.intensity = 18 + Math.sin(tSec * 10) * 4;
+        rightSpot.intensity = 18 + Math.cos(tSec * 10) * 4;
+        leftBeamMat.color.set('#FF2A54');
+        rightBeamMat.color.set('#DC2626');
         leftBeamMat.opacity = 0.06;
         rightBeamMat.opacity = 0.06;
       } else if (isGold) {
@@ -1211,33 +1351,27 @@ export default function Studio3D({
         rightSpot.intensity = 15 + smoothedVoice * 16;
         leftBeamMat.color.set('#FFB800');
         rightBeamMat.color.set('#FFE07D');
-        leftBeamMat.opacity = 0.04 + smoothedVoice * 0.045;
-        rightBeamMat.opacity = 0.04 + smoothedVoice * 0.045;
-        archNeonMat.emissive.set('#FFE07D');
-        archNeonMat.emissiveIntensity = 1.05;
+        leftBeamMat.opacity = 0.048 + smoothedVoice * 0.04;
+        rightBeamMat.opacity = 0.048 + smoothedVoice * 0.04;
       } else if (isBlitz) {
-        const pulse = 0.5 + 0.5 * Math.sin(now * 0.0085);
+        const pulse = 0.5 + 0.5 * Math.sin(tSec * 8.5);
         leftSpot.color.set('#FF2A54');
         rightSpot.color.set('#FFB800');
         leftSpot.intensity = 12 + pulse * 8 + smoothedVoice * 10;
         rightSpot.intensity = 12 + (1 - pulse) * 8 + smoothedVoice * 10;
         leftBeamMat.color.set('#FF2A54');
         rightBeamMat.color.set('#FFB800');
-        leftBeamMat.opacity = 0.036 + pulse * 0.03;
-        rightBeamMat.opacity = 0.036 + (1 - pulse) * 0.03;
-        archNeonMat.emissive.set('#FF2A54');
-        archNeonMat.emissiveIntensity = 0.65 + pulse * 0.4;
+        leftBeamMat.opacity = 0.04 + pulse * 0.03;
+        rightBeamMat.opacity = 0.04 + (1 - pulse) * 0.03;
       } else if (isHype) {
-        leftSpot.color.set('#FF7A00');
-        rightSpot.color.set('#00F5A0');
+        leftSpot.color.set('#00F5A0');
+        rightSpot.color.set('#FFB800');
         leftSpot.intensity = 11.5 + smoothedVoice * 14;
-        rightSpot.intensity = 11 + smoothedVoice * 14;
-        leftBeamMat.color.set('#FF7A00');
-        rightBeamMat.color.set('#00F5A0');
-        leftBeamMat.opacity = 0.034 + smoothedVoice * 0.04;
-        rightBeamMat.opacity = 0.034 + smoothedVoice * 0.04;
-        archNeonMat.emissive.set('#00F5A0');
-        archNeonMat.emissiveIntensity = 0.55 + smoothedVoice * 0.55;
+        rightSpot.intensity = 11.5 + smoothedVoice * 14;
+        leftBeamMat.color.set('#00F5A0');
+        rightBeamMat.color.set('#FFB800');
+        leftBeamMat.opacity = 0.038 + smoothedVoice * 0.04;
+        rightBeamMat.opacity = 0.038 + smoothedVoice * 0.04;
       } else {
         leftSpot.color.set('#FFB800');
         rightSpot.color.set('#7B2CBF');
@@ -1245,10 +1379,8 @@ export default function Studio3D({
         rightSpot.intensity = 8.5 + smoothedVoice * 14;
         leftBeamMat.color.set('#FFB800');
         rightBeamMat.color.set('#7B2CBF');
-        leftBeamMat.opacity = 0.025 + smoothedVoice * 0.035;
-        rightBeamMat.opacity = 0.022 + smoothedVoice * 0.035;
-        archNeonMat.emissive.set('#FFB800');
-        archNeonMat.emissiveIntensity = 0.42 + smoothedVoice * 0.55;
+        leftBeamMat.opacity = 0.032 + smoothedVoice * 0.035;
+        rightBeamMat.opacity = 0.028 + smoothedVoice * 0.035;
       }
 
       // 2. Dynamic 24 Gold LED Bulbs Marquee Chase
@@ -1274,7 +1406,7 @@ export default function Studio3D({
         emberGeo.attributes.position.needsUpdate = true;
       }
 
-      // 3. Wheel Spin Physics & Top Pointer Flapper Clicks
+      // 3. Wheel Spin Physics & Pointer Clicks
       if (spinAnim.active) {
         spinAnim.elapsed += dt;
         const tNorm = Math.min(1, spinAnim.elapsed / spinAnim.duration);
@@ -1286,7 +1418,7 @@ export default function Studio3D({
         );
         spinAnim.currentOmega = omega;
         wheelSpinner.rotation.z = newRz;
-        wheelAnchor.rotation.y = 0.11;
+        wheelAnchor.rotation.y = 0.09;
 
         const pegIdx = Math.floor((-newRz / (Math.PI * 2)) * pegCount);
         if (pegIdx !== spinAnim.lastPegIndex) {
@@ -1303,27 +1435,30 @@ export default function Studio3D({
           stateRef.current.onWheelSpinComplete?.(spinAnim.eventId);
         }
       } else if (!isReduced) {
-        wheelAnchor.rotation.y = 0.11 + Math.sin(now * 0.00075) * 0.045;
+        wheelAnchor.rotation.y = 0.09 + Math.sin(tSec * 0.75) * 0.045;
       }
 
-      // Spring physics for top pointer
       const accel = -145 * pointerAngle - 14 * pointerVelocity;
       pointerVelocity += accel * dt;
       pointerAngle += pointerVelocity * dt;
       pointerPivot.rotation.z = pointerAngle;
 
-      // 4. 3D Beveled Tile Flip Animations
+      // 4. Spring Overshoot 3D Beveled Tile Flip Physics
       for (const tile of tileMeshes) {
-        tile.currentRotY += (tile.targetRotY - tile.currentRotY) * Math.min(1, dt * 10);
+        const springF = (tile.targetRotY - tile.currentRotY) * 85 - tile.rotVel * 11;
+        tile.rotVel += springF * dt;
+        tile.currentRotY += tile.rotVel * dt;
         tile.popZ += (0 - tile.popZ) * Math.min(1, dt * 8);
         tile.group.rotation.y = tile.currentRotY;
         tile.group.position.z = tile.popZ;
       }
 
-      // 5. 3D Black Box Animation
+      // 5. Spinning 3D Neon Black Box Cube & Inner Core Burst
       if (boxTimer > 0) {
         boxTimer -= dt;
         const progress = 1 - Math.max(0, boxTimer) / 2.6;
+        boxCoreCrystal.rotation.y += dt * 4.2;
+        boxCoreCrystal.rotation.x += dt * 2.5;
         if (progress < 0.28) {
           const p = progress / 0.28;
           blackBoxGroup.scale.setScalar(0.1 + p * 1.05);
@@ -1332,11 +1467,13 @@ export default function Studio3D({
         } else if (progress < 0.78) {
           const p = (progress - 0.28) / 0.5;
           blackBoxGroup.position.z = 2.5;
-          blackBoxGroup.rotation.y += dt * 1.5;
+          blackBoxGroup.rotation.y += dt * 1.8;
           const openAmt = Math.min(1, p * 2.2);
-          boxLidGroup.rotation.x = -openAmt * 1.45;
-          if (Math.abs(p - 0.15) < 0.03) {
-            spawnSparks(new THREE.Vector3(0, 0.2, 2.5), '#FFE07D', 30);
+          boxLidGroup.rotation.x = -openAmt * 1.48;
+          if (!boxBurstDone && p >= 0.14) {
+            boxBurstDone = true;
+            spawnShockwave(new THREE.Vector3(0, 0.1, 2.5), '#00F5A0', 5.8);
+            spawnSparks(new THREE.Vector3(0, 0.2, 2.5), '#FFE07D', 34);
           }
         } else {
           const p = (progress - 0.78) / 0.22;
@@ -1345,13 +1482,18 @@ export default function Studio3D({
         if (boxTimer <= 0) blackBoxGroup.visible = false;
       }
 
-      // 6. Sniper Shockwave Ring
-      if (sniperTimer > 0) {
-        sniperTimer -= dt;
-        const p = 1 - Math.max(0, sniperTimer) / 1.4;
-        sniperRing.scale.setScalar(0.4 + p * 8.5);
-        sniperRingMat.opacity = Math.max(0, 1 - p);
-        if (sniperTimer <= 0) sniperRing.visible = false;
+      // 6. Expanding 3D Shockwave Rings
+      for (let i = shockwaves.length - 1; i >= 0; i--) {
+        const sw = shockwaves[i];
+        sw.life -= dt;
+        const p = 1 - Math.max(0, sw.life) / sw.maxLife;
+        sw.mesh.scale.setScalar(0.35 + p * sw.maxScale);
+        sw.mesh.material.opacity = Math.max(0, (1 - p) * 0.9);
+        if (sw.life <= 0) {
+          scene.remove(sw.mesh);
+          sw.mesh.material.dispose();
+          shockwaves.splice(i, 1);
+        }
       }
 
       // 7. Sparks & Confetti
@@ -1374,7 +1516,7 @@ export default function Studio3D({
       for (let i = confetti.length - 1; i >= 0; i--) {
         const c = confetti[i];
         c.life -= dt;
-        c.mesh.position.x += c.vx * dt + Math.sin(now * 0.004 + i) * dt * 0.6;
+        c.mesh.position.x += c.vx * dt + Math.sin(tSec * 4 + i) * dt * 0.6;
         c.mesh.position.y += c.vy * dt;
         c.mesh.position.z += c.vz * dt;
         c.mesh.rotation.x += c.rx * dt;
@@ -1387,15 +1529,31 @@ export default function Studio3D({
         }
       }
 
-      // 8. Camera Shake
+      // 8. Dynamic Camera Choreography (Spin Push-In + Crane Breath + Impact Punch + Shake)
+      const camTargetZ = spinAnim.active ? BASE_CAM_Z - 1.35 : BASE_CAM_Z;
+      const camTargetY = spinAnim.active
+        ? BASE_CAM_Y + (wheelWorldY - BASE_CAM_Y) * 0.34
+        : BASE_CAM_Y;
+      const lookTargetY = spinAnim.active ? wheelWorldY * 0.38 : 0.04;
+
+      camPosZ += (camTargetZ - camPosZ) * Math.min(1, dt * 4.5);
+      camPosY += (camTargetY - camPosY) * Math.min(1, dt * 4.5);
+      camLookY += (lookTargetY - camLookY) * Math.min(1, dt * 4.5);
+      camPunchZ *= Math.exp(-dt * 7);
+
+      const breathX = !isReduced && !spinAnim.active ? Math.sin(tSec * 0.42) * 0.1 : 0;
+      const breathY = !isReduced && !spinAnim.active ? Math.cos(tSec * 0.31) * 0.05 : 0;
+
+      let shakeX = 0;
+      let shakeY = 0;
       if (cameraShake > 0.002 && !isReduced) {
-        camera.position.x = (Math.random() - 0.5) * cameraShake;
-        camera.position.y = 0.15 + (Math.random() - 0.5) * cameraShake;
+        shakeX = (Math.random() - 0.5) * cameraShake;
+        shakeY = (Math.random() - 0.5) * cameraShake;
         cameraShake *= Math.exp(-dt * 8);
-      } else {
-        camera.position.x = 0;
-        camera.position.y = 0.15;
       }
+
+      camera.position.set(breathX + shakeX, camPosY + breathY + shakeY, camPosZ - camPunchZ);
+      camera.lookAt(0, camLookY, 0);
 
       composer.render();
     }
@@ -1404,12 +1562,14 @@ export default function Studio3D({
 
     return () => {
       cancelAnimationFrame(rafId);
+      cancelAnimationFrame(rafLayout);
       ro.disconnect();
       tileCanvasMap.forEach((v) => v.tex.dispose());
       wheelTex.dispose();
       floorGlowTex.dispose();
       beamAlphaTex.dispose();
       avatarFallbackTex.dispose();
+      crownGeo.dispose();
       envRT.dispose();
       composer.dispose();
       renderer.dispose();
@@ -1417,7 +1577,11 @@ export default function Studio3D({
         container.removeChild(renderer.domElement);
       }
     };
-  }, [hostVoiceLevelRef]);
+  }, [hostVoiceLevelRef, boardSlotRef, wheelSlotRef]);
+
+  useLayoutEffect(() => {
+    apiRef.current?.updateLayout();
+  }, [layoutKey]);
 
   useEffect(() => {
     apiRef.current?.syncBoardState();

@@ -329,6 +329,30 @@ export function getPlayerTitle(score = 0) {
   return 'Зайшов подивитись';
 }
 
+export function getPlayerTitleBadge(score = 0) {
+  const s = Number(score || 0);
+  if (s >= 6000) return { emoji: '👑', label: 'Шейх' };
+  if (s >= 3000) return { emoji: '🛒', label: 'АТБ' };
+  if (s >= 1500) return { emoji: '🧠', label: 'Геній+' };
+  if (s >= 500) return { emoji: '⚡', label: 'Про' };
+  return { emoji: '👀', label: 'Гість' };
+}
+
+export const AI_MODES = [
+  { id: 'off', icon: '✋', short: 'OFF', label: 'Вручну' },
+  { id: 'copilot', icon: '🧠', short: 'ШІ-Копілот', label: 'Асистент (Co-Pilot)' },
+  { id: 'autopilot', icon: '🤖', short: 'АВТОПІЛОТ', label: 'Автопілот (AI Ведучий)' },
+];
+
+export const FUNNY_ROAST_REPLIES = [
+  'Ну все, після такого коментаря навіть 3D-барабан задумався про сенс життя!',
+  'Ого, смілива версія! З таким рівнем інтуїції тобі точно треба в журі шоу!',
+  'Чат оцінив, але на табло інша літера — тримай фокус, майстер підказок!',
+  'Це було настільки впевнено, що я майже повірив, поки не глянув у шпаргалку!',
+  'ШІ проаналізував твій комент: діагноз — 100% впевненості при 0% збігів!',
+  'Геніальний хід думки! Але наступного разу спробуй спочатку відкрити очі!',
+];
+
 export const MUSIC_PRESETS = [
   { id: 'auto', label: 'Авто-режим (динамічний)' },
   { id: 'show', label: 'Нічне Телешоу' },

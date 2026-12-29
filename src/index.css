@@ -2,8 +2,8 @@
 
 @layer base {
   :root {
-    --bg-obsidian: #05070f;
-    --bg-obsidian-elevated: #0d1224;
+    --bg-obsidian: #050711;
+    --bg-obsidian-elevated: #0d1226;
     --gold-primary: #ffb800;
     --gold-light: #ffe07d;
     --emerald-neon: #00f5a0;
@@ -11,10 +11,11 @@
     --crimson-bankrupt: #ff2a54;
     --text-primary: #f8fafc;
     --text-muted: #94a3b8;
-    --font-show: 'Dela Gothic One', 'Russo One', system-ui, sans-serif;
-    --font-tech: 'Russo One', 'Montserrat', system-ui, sans-serif;
-    --font-display: 'Russo One', 'Montserrat', system-ui, sans-serif;
-    --font-body: 'Montserrat', system-ui, -apple-system, sans-serif;
+    --font-show: 'Dela Gothic One', 'Unbounded', system-ui, sans-serif;
+    --font-score: 'Unbounded', 'Exo 2', system-ui, sans-serif;
+    --font-tech: 'Unbounded', 'Exo 2', system-ui, sans-serif;
+    --font-display: 'Unbounded', 'Exo 2', system-ui, sans-serif;
+    --font-body: 'Exo 2', system-ui, -apple-system, sans-serif;
     --target-size: 24px;
     color-scheme: dark;
   }
@@ -33,7 +34,7 @@
     background-color: var(--bg-obsidian);
     color: var(--text-primary);
     font-family: var(--font-body);
-    line-height: 1.45;
+    line-height: 1.4;
     -webkit-font-smoothing: antialiased;
     overscroll-behavior: none;
   }
@@ -59,29 +60,42 @@
   font-family: var(--font-show);
 }
 
+.font-score,
 .font-tech,
 .font-display {
-  font-family: var(--font-tech);
+  font-family: var(--font-score);
+}
+
+.font-body {
+  font-family: var(--font-body);
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Molten Gold & Crisp Stroke Show Typography */
+/* Molten Gold & Crisp 3D Shadow Show Typography */
 .show-title-gold {
   background: linear-gradient(180deg, #fff8d6 0%, #ffe07d 45%, #ffb800 88%, #d98200 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 2px 0 #1c1002) drop-shadow(0 4px 12px rgba(255, 184, 0, 0.32));
+  filter: drop-shadow(0 2px 0 #1c1002) drop-shadow(0 4px 12px rgba(255, 184, 0, 0.34));
+}
+
+.show-score-gold {
+  background: linear-gradient(180deg, #ffffff 0%, #ffe89e 55%, #ffb800 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 1px 0 #190e02) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.75));
 }
 
 .show-stamp-text {
   paint-order: stroke fill;
-  -webkit-text-stroke: 3.5px #05070f;
+  -webkit-text-stroke: 3.5px #050711;
   text-shadow:
-    0 3px 0 #05070f,
+    0 3px 0 #050711,
     0 6px 18px rgba(0, 0, 0, 0.88);
 }
 
@@ -92,7 +106,7 @@
   height: 100dvh;
   display: grid;
   place-items: center;
-  background: radial-gradient(circle at 50% 35%, #11162c 0%, #05070f 68%, #020308 100%);
+  background: radial-gradient(circle at 50% 35%, #0f152d 0%, #050711 70%, #020308 100%);
   overflow: hidden;
 }
 
@@ -114,7 +128,7 @@
     aspect-ratio: 9 / 16;
     border-radius: 28px;
     box-shadow:
-      0 0 0 1px rgba(255, 184, 0, 0.22),
+      0 0 0 1px rgba(255, 184, 0, 0.24),
       0 32px 96px rgba(0, 0, 0, 0.92),
       0 0 70px rgba(255, 184, 0, 0.08);
   }
@@ -122,11 +136,11 @@
 
 /* Gold Gradient Border Surface */
 .luxury-gold-card {
-  background: linear-gradient(160deg, rgba(13, 18, 36, 0.9), rgba(6, 9, 20, 0.92));
-  border: 1px solid rgba(255, 184, 0, 0.38);
+  background: linear-gradient(160deg, rgba(13, 18, 38, 0.88), rgba(6, 9, 20, 0.9));
+  border: 1px solid rgba(255, 184, 0, 0.36);
   box-shadow:
-    inset 0 1px 0 rgba(255, 224, 125, 0.16),
-    0 14px 36px rgba(0, 0, 0, 0.55);
+    inset 0 1px 0 rgba(255, 224, 125, 0.14),
+    0 10px 28px rgba(0, 0, 0, 0.52);
 }
 
 /* Native accessible switch styling */
@@ -141,7 +155,7 @@ input[type="checkbox"][role="switch"] {
   opacity: 1;
   transform: translateY(0) scale(1);
   transition:
-    opacity 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1),
     transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -155,7 +169,7 @@ input[type="checkbox"][role="switch"] {
 /* Meme Stamp & Roast Pop Animation */
 .meme-stamp-enter {
   opacity: 1;
-  transform: scale(1) rotate(-3deg);
+  transform: scale(1) rotate(-2.5deg);
   transition:
     opacity 0.2s ease-out,
     transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -168,7 +182,7 @@ input[type="checkbox"][role="switch"] {
   }
 }
 
-/* Top-layer modals: prevent bleed scroll chaining & animate discretely */
+/* Top-layer modals: prevent scroll chaining & animate discretely */
 dialog:modal {
   overscroll-behavior: contain;
 }
@@ -177,16 +191,16 @@ dialog::backdrop {
   overscroll-behavior: contain;
 }
 
-/* Bottom-sheet dialog for "Всі 12 мемів" */
+/* Bottom-sheet dialog for Soundboard / 33-letter Alphabet & Settings */
 dialog.meme-sheet {
   margin: auto 0 0 0;
   width: 100%;
   max-width: 100%;
-  max-height: 80dvh;
+  max-height: 84dvh;
   border: 0;
-  border-top: 1px solid rgba(255, 184, 0, 0.38);
+  border-top: 1px solid rgba(255, 184, 0, 0.4);
   border-radius: 24px 24px 0 0;
-  background: linear-gradient(180deg, #0d1224 0%, #05070f 100%);
+  background: linear-gradient(180deg, #0d1226 0%, #050711 100%);
   color: var(--text-primary);
   padding: 0;
   opacity: 0;
@@ -213,51 +227,59 @@ dialog.meme-sheet[open] {
 }
 
 dialog.meme-sheet::backdrop,
-dialog.mirror-dialog::backdrop {
-  background-color: rgba(3, 5, 12, 0);
+dialog.mirror-dialog::backdrop,
+dialog.studio-dialog::backdrop {
+  background-color: rgba(3, 5, 14, 0);
   backdrop-filter: blur(5px);
   transition-property: background-color, display, overlay;
-  transition-duration: 0.24s;
+  transition-duration: 0.22s;
   transition-behavior: allow-discrete;
 }
 
 dialog.meme-sheet[open]::backdrop,
-dialog.mirror-dialog[open]::backdrop {
-  background-color: rgba(3, 5, 12, 0.78);
+dialog.mirror-dialog[open]::backdrop,
+dialog.studio-dialog[open]::backdrop {
+  background-color: rgba(3, 5, 14, 0.8);
 
   @starting-style {
-    background-color: rgba(3, 5, 12, 0);
+    background-color: rgba(3, 5, 14, 0);
   }
 }
 
-/* Centered Live 3D Mirror Dialog inside Admin Console */
-dialog.mirror-dialog {
+/* Centered Live 3D Mirror Dialog & AI Word Modal */
+dialog.mirror-dialog,
+dialog.studio-dialog {
   margin: auto;
-  width: min(94dvw, 430px);
-  height: min(88dvh, 780px);
+  width: min(94dvw, 440px);
   max-width: 96dvw;
-  max-height: 92dvh;
+  max-height: 90dvh;
   border: 1px solid rgba(255, 184, 0, 0.45);
   border-radius: 22px;
-  background: #05070f;
+  background: #060916;
   color: var(--text-primary);
   padding: 0;
   overflow: hidden;
-  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.9), 0 0 40px rgba(255, 184, 0, 0.14);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.92), 0 0 40px rgba(255, 184, 0, 0.14);
   opacity: 0;
   transition-property: opacity, transform, display, overlay;
-  transition-duration: 0.24s;
+  transition-duration: 0.22s;
   transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   transition-behavior: allow-discrete;
 }
 
+dialog.mirror-dialog {
+  height: min(88dvh, 780px);
+}
+
 @media (prefers-reduced-motion: no-preference) {
-  dialog.mirror-dialog {
+  dialog.mirror-dialog,
+  dialog.studio-dialog {
     transform: scale(0.95);
   }
 }
 
-dialog.mirror-dialog[open] {
+dialog.mirror-dialog[open],
+dialog.studio-dialog[open] {
   opacity: 1;
   transform: scale(1);
 
@@ -271,7 +293,8 @@ dialog.mirror-dialog[open] {
   .event-banner-enter,
   .meme-stamp-enter,
   dialog.meme-sheet,
-  dialog.mirror-dialog {
+  dialog.mirror-dialog,
+  dialog.studio-dialog {
     transition-duration: 0.1s;
     transform: none;
   }
@@ -280,7 +303,8 @@ dialog.mirror-dialog[open] {
     .event-banner-enter,
     .meme-stamp-enter,
     dialog.meme-sheet[open],
-    dialog.mirror-dialog[open] {
+    dialog.mirror-dialog[open],
+    dialog.studio-dialog[open] {
       transform: none;
     }
   }
@@ -390,7 +414,7 @@ progress.like-progress::-moz-progress-bar {
 }
 
 .admin-root :where(button, select, input:not([type="checkbox"], [type="range"])) {
-  min-block-size: 38px;
+  min-block-size: 36px;
 }
 
 @media (pointer: coarse) {
