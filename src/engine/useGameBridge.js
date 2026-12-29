@@ -3,15 +3,27 @@ import { io } from 'socket.io-client';
 import { LocalDemoEngine } from './localGameEngine.js';
 import { WebRTCHostBridge, WebRTCViewerBridge } from '../audio/webrtcBridge.js';
 import { soundEngine } from '../audio/soundEngine.js';
+import { musicEngine } from '../audio/musicEngine.js';
+import { ttsBot } from '../audio/ttsBot.js';
 import {
   loadAllCustomMemes,
   saveCustomMeme,
   deleteCustomMeme,
+  loadAllLetterMemes,
+  saveLetterMeme,
+  deleteLetterMeme,
+  loadCustomMusic,
+  saveCustomMusic,
+  deleteCustomMusic,
   fileToDataUrl,
+  MAX_MEME_FILE_BYTES,
+  MAX_LETTER_FILE_BYTES,
+  MAX_MUSIC_FILE_BYTES,
 } from '../audio/memeStore.js';
 import { MEME_SLOTS } from '../data/gameConstants.js';
 
 const SETTINGS_KEY = 'bankrot_korol_3d_conn_v1';
+const AUDIO_PREFS_KEY = 'bankrot_korol_3d_audio_prefs_v3';
 
 function loadConnSettings() {
   const envUrl = import.meta.env?.VITE_BACKEND_URL || '';
@@ -41,16 +53,39 @@ function loadConnSettings() {
   };
 }
 
-export function useGameBridge(role = 'viewer') {
+function loadAudioPrefs() {
+  const defaults = { musicVolume: 0.34, memeVolume: 0.72, botVolume: 0.85, hostVolume: 1.0 };
+  try {
+    const raw = localStorage.getItem(AUDIO_PREFS_KEY);
+    if (raw) {
+      return { ...defaults, ...JSON.parse(raw) };
+    }
+  } catch {
+    // ignore
+  }
+  return defaults;
+}
+
+export function useGameBridge(role = 'viewer', options = {}) {
+  const silentMirror = Boolean(options?.silentMirror);
+
   const [conn, setConn] = useState(() => loadConnSettings());
+  const [audioPrefs, setAudioPrefs] = useState(() => loadAudioPrefs());
   const [gameState, setGameState] = useState(null);
   const [socketStatus, setSocketStatus] = useState('offline');
   const [socketError, setSocketError] = useState(null);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [hostMicLive, setHostMicLive] = useState(false);
   const [micState, setMicState] = useState({ ready: false, transmitting: false, error: null });
-  const [customMemes, setCustomMemes] = useState({}); // { [slot]: { slot, name, dataUrl, size, updatedAt } }
+  const [localMusicPreview, setLocalMusicPreview] = useState(false);
+
+  const [customMemes, setCustomMemes] = useState({});
+  const [letterMemes, setLetterMemes] = useState({});
+  const [customMusic, setCustomMusic] = useState(null);
+
   const [activeMemeTrigger, setActiveMemeTrigger] = useState(null);
+  const [activeRoastTrigger, setActiveRoastTrigger] = useState(null);
+  const [likeExplosionTs, setLikeExplosionTs] = useState(0);
 
   const hostVoiceLevelRef = useRef(0);
   const demoRef = useRef(null);
@@ -58,8 +93,10 @@ export function useGameBridge(role = 'viewer') {
   const rtcHostRef = useRef(null);
   const rtcViewerRef = useRef(null);
   const customMemesRef = useRef({});
+  const letterMemesRef = useRef({});
+  const customMusicRef = useRef(null);
 
-  // Hydrate custom MP3 memes from IndexedDB on mount
+  // Hydrate custom 12 memes, 33 letter memes, and custom BG music from IndexedDB
   useEffect(() => {
     let mounted = true;
     loadAllCustomMemes().then((map) => {
@@ -68,9 +105,43 @@ export function useGameBridge(role = 'viewer') {
       setCustomMemes(map);
       soundEngine.setCustomMemeMap(map);
     });
+    loadAllLetterMemes().then((map) => {
+      if (!mounted) return;
+      letterMemesRef.current = map;
+      setLetterMemes(map);
+      soundEngine.setCustomLetterMemesMap(map);
+    });
+    loadCustomMusic().then((track) => {
+      if (!mounted) return;
+      customMusicRef.current = track;
+      setCustomMusic(track);
+      musicEngine.setCustomTrack(track);
+    });
     return () => {
       mounted = false;
     };
+  }, []);
+
+  // Apply saved volume sliders
+  useEffect(() => {
+    if (silentMirror) return;
+    soundEngine.setVolume(audioPrefs.memeVolume);
+    musicEngine.setVolume(audioPrefs.musicVolume);
+    ttsBot.setVolume(audioPrefs.botVolume);
+    rtcHostRef.current?.setVolume(audioPrefs.hostVolume);
+  }, [audioPrefs, silentMirror]);
+
+  const updateAudioPref = useCallback((key, value) => {
+    const val = Math.max(0, Math.min(1, Number(value)));
+    setAudioPrefs((prev) => {
+      const next = { ...prev, [key]: val };
+      try {
+        localStorage.setItem(AUDIO_PREFS_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
   }, []);
 
   useEffect(() => {
@@ -105,6 +176,45 @@ export function useGameBridge(role = 'viewer') {
     setConn(next);
   }, []);
 
+  // Sync background music engine preset + play state + host voice auto-ducking
+  useEffect(() => {
+    if (silentMirror) return;
+    const settings = gameState?.settings;
+    const musicShouldPlay =
+      audioUnlocked &&
+      settings?.musicEnabled !== false &&
+      (role === 'viewer' || localMusicPreview);
+
+    if (settings?.effectiveMusicPreset) {
+      musicEngine.setPreset(settings.effectiveMusicPreset);
+    }
+    musicEngine.setEnabled(musicShouldPlay);
+  }, [
+    audioUnlocked,
+    gameState?.settings?.musicEnabled,
+    gameState?.settings?.effectiveMusicPreset,
+    localMusicPreview,
+    role,
+    silentMirror,
+  ]);
+
+  useEffect(() => {
+    if (silentMirror) return;
+    const botPreset = gameState?.settings?.botVoicePreset || 'announcer';
+    const botEnabled = gameState?.settings?.botEnabled !== false;
+    ttsBot.setPreset(botPreset);
+    ttsBot.setEnabled(botEnabled);
+  }, [gameState?.settings?.botVoicePreset, gameState?.settings?.botEnabled, silentMirror]);
+
+  // Smooth periodic host voice level feeding into music Auto-Ducking
+  useEffect(() => {
+    if (silentMirror || role !== 'viewer' || !audioUnlocked) return undefined;
+    const id = setInterval(() => {
+      musicEngine.setHostLevel(hostVoiceLevelRef.current || 0);
+    }, 90);
+    return () => clearInterval(id);
+  }, [silentMirror, role, audioUnlocked]);
+
   useEffect(() => {
     demoRef.current?.destroy();
     demoRef.current = null;
@@ -122,14 +232,73 @@ export function useGameBridge(role = 'viewer') {
         const next = { ...prev };
         if (item?.dataUrl) {
           next[s] = item;
-          saveCustomMeme(s, item);
+          if (!silentMirror) saveCustomMeme(s, item);
         } else {
           delete next[s];
-          deleteCustomMeme(s);
+          if (!silentMirror) deleteCustomMeme(s);
         }
         customMemesRef.current = next;
         return next;
       });
+    };
+
+    const applySyncedLetterSlot = (letter, item) => {
+      const up = String(letter || '').toUpperCase();
+      if (!up) return;
+      soundEngine.setCustomLetterMemeSlot(up, item);
+      setLetterMemes((prev) => {
+        const next = { ...prev };
+        if (item?.dataUrl) {
+          next[up] = item;
+          if (!silentMirror) saveLetterMeme(up, item);
+        } else {
+          delete next[up];
+          if (!silentMirror) deleteLetterMeme(up);
+        }
+        letterMemesRef.current = next;
+        return next;
+      });
+    };
+
+    const applySyncedMusicTrack = (track) => {
+      const valid = track?.dataUrl ? track : null;
+      customMusicRef.current = valid;
+      setCustomMusic(valid);
+      musicEngine.setCustomTrack(valid);
+      if (!silentMirror) {
+        if (valid) {
+          saveCustomMusic(valid);
+        } else {
+          deleteCustomMusic();
+        }
+      }
+    };
+
+    const handleLetterMemePlay = (payload) => {
+      if (!silentMirror && role === 'viewer' && payload?.letter) {
+        soundEngine.playLetterMeme(payload.letter);
+      }
+    };
+
+    const handleBotSpeak = (payload) => {
+      if (!silentMirror && role === 'viewer' && payload?.text) {
+        ttsBot.speak(payload);
+      }
+    };
+
+    const handleRoastTrigger = (payload) => {
+      if (!payload) return;
+      setActiveRoastTrigger(payload);
+      if (!silentMirror && role === 'viewer') {
+        soundEngine.playMeme(payload.memeSlot || 2);
+      }
+    };
+
+    const handleLikeExplosion = (payload) => {
+      setLikeExplosionTs(payload?.ts || Date.now());
+      if (!silentMirror && role === 'viewer') {
+        soundEngine.playMeme(8);
+      }
     };
 
     if (conn.mode === 'demo' || !conn.backendUrl) {
@@ -139,13 +308,19 @@ export function useGameBridge(role = 'viewer') {
       const engine = new LocalDemoEngine({
         role,
         onState: (snapshot) => setGameState(snapshot),
-        onSfx: (sfxId) => soundEngine.playById(sfxId),
+        onSfx: (sfxId) => {
+          if (!silentMirror) soundEngine.playById(sfxId);
+        },
         onMemeTrigger: (payload) => {
-          if (payload?.slot && role === 'viewer') {
+          if (!silentMirror && payload?.slot && role === 'viewer') {
             soundEngine.playMeme(payload.slot);
           }
           setActiveMemeTrigger(payload);
         },
+        onLetterMeme: handleLetterMemePlay,
+        onBotSpeak: handleBotSpeak,
+        onRoast: handleRoastTrigger,
+        onLikeExplosion: handleLikeExplosion,
         onMemeSync: (syncMsg) => {
           if (syncMsg?.requestAll && role === 'admin') {
             engine.broadcastAllMemes(customMemesRef.current);
@@ -155,11 +330,27 @@ export function useGameBridge(role = 'viewer') {
             applySyncedMemeSlot(syncMsg.slot, syncMsg.item);
           }
         },
+        onLetterMemeSync: (syncMsg) => {
+          if (syncMsg?.requestAll && role === 'admin') {
+            engine.broadcastAllLetterMemes(letterMemesRef.current);
+          } else if (syncMsg?.all) {
+            Object.entries(syncMsg.all).forEach(([letter, item]) => applySyncedLetterSlot(letter, item));
+          } else if (syncMsg?.letter) {
+            applySyncedLetterSlot(syncMsg.letter, syncMsg.item);
+          }
+        },
+        onMusicSync: (syncMsg) => {
+          if (syncMsg?.requestTrack && role === 'admin') {
+            engine.broadcastMusicTrack(customMusicRef.current);
+          } else if (syncMsg && 'track' in syncMsg) {
+            applySyncedMusicTrack(syncMsg.track);
+          }
+        },
       });
       demoRef.current = engine;
       setGameState(engine.getState());
 
-      if (role === 'admin') {
+      if (role === 'admin' && !silentMirror) {
         rtcHostRef.current = new WebRTCHostBridge({
           onLevel: (lvl) => {
             hostVoiceLevelRef.current = lvl;
@@ -169,7 +360,7 @@ export function useGameBridge(role = 'viewer') {
             setHostMicLive(st.transmitting);
           },
         });
-      } else {
+      } else if (!silentMirror) {
         rtcViewerRef.current = new WebRTCViewerBridge({
           onLevel: (lvl) => {
             hostVoiceLevelRef.current = lvl;
@@ -196,7 +387,7 @@ export function useGameBridge(role = 'viewer') {
     });
     socketRef.current = socket;
 
-    if (role === 'admin') {
+    if (role === 'admin' && !silentMirror) {
       rtcHostRef.current = new WebRTCHostBridge({
         socket,
         onLevel: (lvl) => {
@@ -207,7 +398,7 @@ export function useGameBridge(role = 'viewer') {
           setHostMicLive(st.transmitting);
         },
       });
-    } else {
+    } else if (!silentMirror) {
       rtcViewerRef.current = new WebRTCViewerBridge({
         socket,
         onLevel: (lvl) => {
@@ -225,12 +416,15 @@ export function useGameBridge(role = 'viewer') {
         rtcViewerRef.current?.setSocket(socket);
       } else {
         rtcHostRef.current?.setSocket(socket);
-        // Push locally stored custom MP3 memes to server so remote screen receives them
         Object.values(customMemesRef.current).forEach((item) => {
-          if (item?.slot && item?.dataUrl) {
-            socket.emit('meme:upload', item);
-          }
+          if (item?.slot && item?.dataUrl) socket.emit('meme:upload', item);
         });
+        Object.values(letterMemesRef.current).forEach((item) => {
+          if (item?.letter && item?.dataUrl) socket.emit('letter-meme:upload', item);
+        });
+        if (customMusicRef.current?.dataUrl) {
+          socket.emit('music:upload', customMusicRef.current);
+        }
       }
     });
 
@@ -248,15 +442,22 @@ export function useGameBridge(role = 'viewer') {
     });
 
     socket.on('sfx:play', ({ sfxId }) => {
-      soundEngine.playById(sfxId);
+      if (!silentMirror) soundEngine.playById(sfxId);
     });
 
     socket.on('meme:trigger', (payload) => {
       if (payload?.slot) {
-        soundEngine.playMeme(payload.slot);
+        if (!silentMirror && role === 'viewer') {
+          soundEngine.playMeme(payload.slot);
+        }
         setActiveMemeTrigger(payload);
       }
     });
+
+    socket.on('letter:meme-play', handleLetterMemePlay);
+    socket.on('bot:speak', handleBotSpeak);
+    socket.on('roast:trigger', handleRoastTrigger);
+    socket.on('like:explosion', handleLikeExplosion);
 
     socket.on('meme:sync-slot', ({ slot, item }) => {
       applySyncedMemeSlot(slot, item);
@@ -268,18 +469,36 @@ export function useGameBridge(role = 'viewer') {
       }
     });
 
+    socket.on('letter-meme:sync-slot', ({ letter, item }) => {
+      applySyncedLetterSlot(letter, item);
+    });
+
+    socket.on('letter-meme:sync-all', ({ items }) => {
+      if (items) {
+        Object.entries(items).forEach(([letter, item]) => applySyncedLetterSlot(letter, item));
+      }
+    });
+
+    socket.on('music:sync', ({ track }) => {
+      applySyncedMusicTrack(track);
+    });
+
     return () => {
       socket.disconnect();
       rtcHostRef.current?.destroy();
       rtcViewerRef.current?.destroy();
     };
-  }, [conn.mode, conn.backendUrl, role]);
+  }, [conn.mode, conn.backendUrl, role, silentMirror]);
 
   const unlockStudioAudio = useCallback(async () => {
+    if (silentMirror) return;
     await soundEngine.unlock();
+    if (soundEngine.ctx) {
+      musicEngine.attachContext(soundEngine.ctx);
+    }
     await rtcViewerRef.current?.unlockAudio();
     setAudioUnlocked(true);
-  }, []);
+  }, [silentMirror]);
 
   const toggleHostMic = useCallback(async (forceVal = null) => {
     const bridge = rtcHostRef.current;
@@ -292,17 +511,23 @@ export function useGameBridge(role = 'viewer') {
     bridge.setTransmitting(next);
   }, []);
 
-  const setHostMicVolume = useCallback((vol) => {
-    rtcHostRef.current?.setVolume(vol);
-  }, []);
+  const setHostMicVolume = useCallback(
+    (vol) => {
+      updateAudioPref('hostVolume', vol);
+    },
+    [updateAudioPref]
+  );
 
-  const setStudioSfxVolume = useCallback((vol) => {
-    soundEngine.setVolume(vol);
-  }, []);
+  const setStudioSfxVolume = useCallback(
+    (vol) => {
+      updateAudioPref('memeVolume', vol);
+    },
+    [updateAudioPref]
+  );
 
   const uploadMemeFile = useCallback(
     async (slot, file) => {
-      const dataUrl = await fileToDataUrl(file);
+      const dataUrl = await fileToDataUrl(file, MAX_MEME_FILE_BYTES);
       const entry = await saveCustomMeme(slot, {
         name: file.name,
         dataUrl,
@@ -343,6 +568,84 @@ export function useGameBridge(role = 'viewer') {
     [conn.mode]
   );
 
+  const uploadLetterMemeFile = useCallback(
+    async (letter, file) => {
+      const up = String(letter || '').toUpperCase();
+      const dataUrl = await fileToDataUrl(file, MAX_LETTER_FILE_BYTES);
+      const entry = await saveLetterMeme(up, {
+        name: file.name,
+        dataUrl,
+        size: file.size,
+      });
+      soundEngine.setCustomLetterMemeSlot(up, entry);
+      setLetterMemes((prev) => {
+        const next = { ...prev, [up]: entry };
+        letterMemesRef.current = next;
+        return next;
+      });
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('letter-meme:upload', entry);
+      } else {
+        demoRef.current?.broadcastLetterMemeSlot(up, entry);
+      }
+      return entry;
+    },
+    [conn.mode]
+  );
+
+  const removeLetterMemeFile = useCallback(
+    async (letter) => {
+      const up = String(letter || '').toUpperCase();
+      await deleteLetterMeme(up);
+      soundEngine.setCustomLetterMemeSlot(up, null);
+      setLetterMemes((prev) => {
+        const next = { ...prev };
+        delete next[up];
+        letterMemesRef.current = next;
+        return next;
+      });
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('letter-meme:delete', { letter: up });
+      } else {
+        demoRef.current?.broadcastLetterMemeSlot(up, null);
+      }
+    },
+    [conn.mode]
+  );
+
+  const uploadBgMusicFile = useCallback(
+    async (file) => {
+      const dataUrl = await fileToDataUrl(file, MAX_MUSIC_FILE_BYTES);
+      const entry = await saveCustomMusic({
+        name: file.name,
+        dataUrl,
+        size: file.size,
+      });
+      customMusicRef.current = entry;
+      setCustomMusic(entry);
+      musicEngine.setCustomTrack(entry);
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('music:upload', entry);
+      } else {
+        demoRef.current?.broadcastMusicTrack(entry);
+      }
+      return entry;
+    },
+    [conn.mode]
+  );
+
+  const removeBgMusicFile = useCallback(async () => {
+    await deleteCustomMusic();
+    customMusicRef.current = null;
+    setCustomMusic(null);
+    musicEngine.setCustomTrack(null);
+    if (conn.mode === 'live' && socketRef.current?.connected) {
+      socketRef.current.emit('music:delete');
+    } else {
+      demoRef.current?.broadcastMusicTrack(null);
+    }
+  }, [conn.mode]);
+
   const actions = {
     nextRound: () => {
       if (conn.mode === 'live' && socketRef.current?.connected) {
@@ -363,6 +666,13 @@ export function useGameBridge(role = 'viewer') {
         socketRef.current.emit('admin:reveal-hint', { which });
       } else {
         demoRef.current?.revealHint(which);
+      }
+    },
+    triggerBlitz: () => {
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('admin:trigger-blitz');
+      } else {
+        demoRef.current?.triggerBlitz();
       }
     },
     manualSpin: () => {
@@ -414,6 +724,35 @@ export function useGameBridge(role = 'viewer') {
       }
       return demoRef.current?.setCustomWord(payload);
     },
+    setLikeTarget: (target) => {
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('admin:set-like-target', { target });
+      } else {
+        demoRef.current?.setLikeTarget(target);
+      }
+    },
+    updateAudioSettings: (patch) => {
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('admin:set-audio-settings', patch);
+      } else {
+        demoRef.current?.updateAudioSettings(patch);
+      }
+    },
+    roastComment: (payload) => {
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('admin:roast-comment', payload);
+      } else {
+        demoRef.current?.roastComment(payload);
+      }
+    },
+    speakBotText: (text) => {
+      if (!String(text || '').trim()) return;
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('admin:bot-speak', { text });
+      } else {
+        demoRef.current?.speakBotText(text);
+      }
+    },
     playSfx: (sfxId) => {
       soundEngine.unlock().then(() => soundEngine.playById(sfxId));
       if (conn.mode === 'live' && socketRef.current?.connected) {
@@ -432,6 +771,15 @@ export function useGameBridge(role = 'viewer') {
         demoRef.current?.playMeme(s);
       }
     },
+    playLetterMeme: (letter) => {
+      const up = String(letter || '').toUpperCase();
+      soundEngine.unlock().then(() => soundEngine.playLetterMeme(up));
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('admin:play-letter-meme', { letter: up });
+      } else {
+        demoRef.current?.playLetterMeme(up);
+      }
+    },
     notifyWheelLanded: (eventId) => {
       if (conn.mode === 'live' && socketRef.current?.connected) {
         socketRef.current.emit('wheel:landed', { eventId });
@@ -439,11 +787,11 @@ export function useGameBridge(role = 'viewer') {
         demoRef.current?.notifyWheelLanded(eventId);
       }
     },
-    setSimulator: (running, intensity) => {
+    setSimulator: (running, intensity, profile = null) => {
       if (conn.mode === 'live' && socketRef.current?.connected) {
-        socketRef.current.emit('admin:sim-toggle', { running, intensity });
+        socketRef.current.emit('admin:sim-toggle', { running, intensity, profile });
       } else {
-        demoRef.current?.setSimulator(running, intensity);
+        demoRef.current?.setSimulator(running, intensity, false, profile);
       }
     },
     triggerTestEvent: (kind) => {
@@ -476,10 +824,22 @@ export function useGameBridge(role = 'viewer') {
     hostMicLive,
     micState,
     hostVoiceLevelRef,
+    audioPrefs,
+    updateAudioPref,
+    localMusicPreview,
+    setLocalMusicPreview,
     customMemes,
+    letterMemes,
+    customMusic,
     activeMemeTrigger,
+    activeRoastTrigger,
+    likeExplosionTs,
     uploadMemeFile,
     removeMemeFile,
+    uploadLetterMemeFile,
+    removeLetterMemeFile,
+    uploadBgMusicFile,
+    removeBgMusicFile,
     toggleHostMic,
     setHostMicVolume,
     setStudioSfxVolume,

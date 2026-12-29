@@ -1,3 +1,6 @@
+import { LETTER_MEMES_33 } from '../data/gameConstants.js';
+import { musicEngine } from './musicEngine.js';
+
 class SoundEngine {
   constructor() {
     this.ctx = null;
@@ -6,10 +9,15 @@ class SoundEngine {
     this.volume = 0.78;
     this.unlocked = false;
 
-    // Hybrid MP3 caches
+    // Hybrid MP3 caches (12 slots + 33 letters)
     this.customMemes = new Map(); // slot -> { name, dataUrl }
-    this.decodedCache = new Map(); // key (dataUrl or static url) -> AudioBuffer
-    this.staticProbeCache = new Map(); // slot -> boolean
+    this.customLetterMemes = new Map(); // letter -> { name, dataUrl }
+    this.decodedCache = new Map();
+    this.staticProbeCache = new Map();
+
+    // Active single-channel meme stopper (prevents overlapping audio mud)
+    this.activeMemeSource = null;
+    this.activeMemeHtml = null;
   }
 
   ensureContext() {
@@ -30,6 +38,8 @@ class SoundEngine {
 
       this.compressor.connect(this.masterGain);
       this.masterGain.connect(this.ctx.destination);
+
+      musicEngine.attachContext(this.ctx);
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
@@ -63,7 +73,9 @@ class SoundEngine {
 
   setCustomMemeMap(mapObj) {
     this.customMemes.clear();
-    this.decodedCache.clear();
+    for (const key of this.decodedCache.keys()) {
+      if (key.startsWith('slot:')) this.decodedCache.delete(key);
+    }
     if (!mapObj) return;
     Object.entries(mapObj).forEach(([slotKey, item]) => {
       if (item?.dataUrl) {
@@ -78,20 +90,69 @@ class SoundEngine {
       this.customMemes.delete(s);
     } else {
       this.customMemes.set(s, item);
-      // Clear cached AudioBuffer for this slot
       for (const key of this.decodedCache.keys()) {
         if (key.startsWith(`slot:${s}:`)) this.decodedCache.delete(key);
       }
     }
   }
 
-  async _playAudioUrl(cacheKey, url) {
+  setCustomLetterMemesMap(mapObj) {
+    this.customLetterMemes.clear();
+    for (const key of this.decodedCache.keys()) {
+      if (key.startsWith('letter:')) this.decodedCache.delete(key);
+    }
+    if (!mapObj) return;
+    Object.entries(mapObj).forEach(([letter, item]) => {
+      if (item?.dataUrl) {
+        this.customLetterMemes.set(String(letter).toUpperCase(), item);
+      }
+    });
+  }
+
+  setCustomLetterMemeSlot(letter, item) {
+    const l = String(letter || '').toUpperCase();
+    if (!item || !item.dataUrl) {
+      this.customLetterMemes.delete(l);
+    } else {
+      this.customLetterMemes.set(l, item);
+      for (const key of this.decodedCache.keys()) {
+        if (key.startsWith(`letter:${l}:`)) this.decodedCache.delete(key);
+      }
+    }
+  }
+
+  stopActiveMeme() {
+    if (this.activeMemeSource) {
+      try {
+        this.activeMemeSource.stop();
+        this.activeMemeSource.disconnect();
+      } catch {
+        // ignore
+      }
+      this.activeMemeSource = null;
+    }
+    if (this.activeMemeHtml) {
+      try {
+        this.activeMemeHtml.pause();
+        this.activeMemeHtml.src = '';
+      } catch {
+        // ignore
+      }
+      this.activeMemeHtml = null;
+    }
+  }
+
+  async _playAudioUrl(cacheKey, url, exclusiveMeme = false) {
     const ctx = this.ensureContext();
     if (!ctx) return false;
     if (ctx.state === 'suspended') {
       await ctx.resume().catch(() => {});
     }
     if (ctx.state !== 'running') return false;
+
+    if (exclusiveMeme) {
+      this.stopActiveMeme();
+    }
 
     try {
       let buffer = this.decodedCache.get(cacheKey);
@@ -104,17 +165,27 @@ class SoundEngine {
         buffer = await ctx.decodeAudioData(arrBuf);
         this.decodedCache.set(cacheKey, buffer);
       }
+      if (exclusiveMeme) this.stopActiveMeme();
       const src = ctx.createBufferSource();
       src.buffer = buffer;
       src.connect(this.compressor);
       src.start();
+      if (exclusiveMeme) {
+        this.activeMemeSource = src;
+        src.onended = () => {
+          if (this.activeMemeSource === src) this.activeMemeSource = null;
+        };
+      }
+      musicEngine.duckFor(Math.min(5000, Math.max(900, Math.round((buffer.duration || 1.2) * 1000))));
       return true;
     } catch {
-      // Fallback via HTML Audio element for codecs decodeAudioData dislikes
       try {
+        if (exclusiveMeme) this.stopActiveMeme();
         const audio = new Audio(url);
         audio.volume = Math.min(1, this.volume);
+        if (exclusiveMeme) this.activeMemeHtml = audio;
         await audio.play();
+        musicEngine.duckFor(1800);
         return true;
       } catch {
         return false;
@@ -124,25 +195,41 @@ class SoundEngine {
 
   async playMeme(slot) {
     const s = Number(slot);
+    this.stopActiveMeme();
+    musicEngine.duckFor(1400);
+
     const custom = this.customMemes.get(s);
     if (custom?.dataUrl) {
-      const ok = await this._playAudioUrl(`slot:${s}:${custom.updatedAt || 1}`, custom.dataUrl);
+      const ok = await this._playAudioUrl(`slot:${s}:${custom.updatedAt || 1}`, custom.dataUrl, true);
       if (ok) return;
     }
 
-    // Check static MP3 in /sounds/memes/slot-N.mp3
-    if (this.staticProbeCache.get(s) !== false) {
+    if (this.staticProbeCache.get(`slot:${s}`) !== false) {
       const staticUrl = `/sounds/memes/slot-${s}.mp3`;
-      const ok = await this._playAudioUrl(`static:${s}`, staticUrl);
+      const ok = await this._playAudioUrl(`static:slot:${s}`, staticUrl, true);
       if (ok) {
-        this.staticProbeCache.set(s, true);
+        this.staticProbeCache.set(`slot:${s}`, true);
         return;
       }
-      this.staticProbeCache.set(s, false);
+      this.staticProbeCache.set(`slot:${s}`, false);
     }
 
-    // Procedural fallback synth
     this.playMemeSynth(s);
+  }
+
+  async playLetterMeme(letter) {
+    const l = String(letter || '').toUpperCase();
+    if (!l) return;
+    this.stopActiveMeme();
+    musicEngine.duckFor(1200);
+
+    const custom = this.customLetterMemes.get(l);
+    if (custom?.dataUrl) {
+      const ok = await this._playAudioUrl(`letter:${l}:${custom.updatedAt || 1}`, custom.dataUrl, true);
+      if (ok) return;
+    }
+
+    this.playLetterMemeSynth(l);
   }
 
   _tone(freq, type, startOffset, duration, peakGain = 0.25, endFreq = null) {
@@ -194,35 +281,117 @@ class SoundEngine {
     src.stop(t0 + duration + 0.01);
   }
 
+  // Unique synthesized fallback sound for each of the 33 Ukrainian letters
+  playLetterMemeSynth(letter) {
+    const entry = LETTER_MEMES_33.find((x) => x.letter === letter);
+    const idx = entry?.idx || 1;
+    const style = idx % 8;
+    const base = 260 + ((idx * 37) % 440);
+
+    if (idx === 1) {
+      // А — Крик бабака
+      this._tone(680, 'sawtooth', 0, 0.42, 0.24, 960);
+      this._tone(960, 'sawtooth', 0.42, 0.22, 0.2, 620);
+      return;
+    }
+    if (idx === 2) {
+      // Б — Bruh
+      this._tone(165, 'sawtooth', 0, 0.42, 0.26, 78);
+      this._tone(95, 'sine', 0, 0.5, 0.34, 48);
+      return;
+    }
+    if (idx === 3) {
+      // В — Vine Boom
+      this._tone(130, 'sine', 0, 0.85, 0.52, 28);
+      this._noise(0, 0.18, 420, 'lowpass', 0.28);
+      return;
+    }
+    if (idx === 10) {
+      // З — Каса Ka-Ching
+      this._noise(0, 0.07, 3600, 'highpass', 0.2);
+      this._tone(1568, 'sine', 0.06, 0.35, 0.24);
+      this._tone(2093, 'sine', 0.11, 0.5, 0.26);
+      return;
+    }
+    if (idx === 15) {
+      // К — Кря!
+      this._tone(540, 'sawtooth', 0, 0.11, 0.22, 420);
+      this._tone(540, 'sawtooth', 0.14, 0.14, 0.22, 360);
+      return;
+    }
+    if (idx === 33) {
+      // Я — Дан-дан-даан!
+      this._tone(196, 'sawtooth', 0, 0.14, 0.24);
+      this._tone(196, 'sawtooth', 0.18, 0.14, 0.24);
+      this._tone(185, 'sawtooth', 0.36, 0.65, 0.28);
+      return;
+    }
+
+    switch (style) {
+      case 0: // Arcade chord up
+        [base, base * 1.25, base * 1.5].forEach((f, i) =>
+          this._tone(f, 'triangle', i * 0.055, 0.18, 0.2)
+        );
+        break;
+      case 1: // Funny slide up
+        this._tone(base * 0.7, 'sine', 0, 0.22, 0.24, base * 1.9);
+        break;
+      case 2: // Punchy comic blip
+        this._tone(base * 1.4, 'square', 0, 0.09, 0.14, base * 0.7);
+        this._tone(base * 1.8, 'triangle', 0.1, 0.16, 0.2);
+        break;
+      case 3: // Double bounce
+        this._tone(base, 'triangle', 0, 0.12, 0.22, base * 1.3);
+        this._tone(base * 1.5, 'triangle', 0.13, 0.2, 0.22, base * 1.9);
+        break;
+      case 4: // Dramatic drop
+        this._tone(base * 1.2, 'sawtooth', 0, 0.32, 0.2, base * 0.42);
+        break;
+      case 5: // Xbox achievement bell chime
+        this._tone(784, 'sine', 0, 0.22, 0.2);
+        this._tone(1174.66, 'sine', 0.08, 0.38, 0.22);
+        break;
+      case 6: // Staccato meme trill
+        [0, 0.06, 0.12].forEach((off, i) =>
+          this._tone(base + i * 90, 'triangle', off, 0.09, 0.2)
+        );
+        break;
+      default: // Power bass + sparkle
+        this._tone(base * 0.5, 'triangle', 0, 0.25, 0.26, 65);
+        this._tone(base * 2, 'sine', 0.04, 0.22, 0.16);
+        break;
+    }
+  }
+
   // 12 Distinct Meme Synths
   playMemeSynth(slot) {
     switch (Number(slot)) {
-      case 1: // 💀 РОЗЙОБ / БАНКРОТ — Vine Boom + glitch
+      case 1:
         this._tone(130, 'sine', 0, 0.95, 0.55, 28);
         this._tone(92, 'triangle', 0, 0.65, 0.35, 32);
         this._noise(0, 0.22, 420, 'lowpass', 0.32);
         this._tone(240, 'sawtooth', 0.14, 0.18, 0.14, 70);
         break;
-      case 2: // 🤡 ТОТАЛЬНИЙ КРІНЖ — Clown sad slide
+      case 2:
         this._tone(440, 'sawtooth', 0, 0.22, 0.18, 415);
         this._tone(415, 'sawtooth', 0.23, 0.22, 0.18, 392);
         this._tone(392, 'sawtooth', 0.46, 0.22, 0.18, 370);
         this._tone(370, 'sawtooth', 0.69, 0.62, 0.2, 195);
         break;
-      case 3: // 😂 ІСТЕРИКА — Sitcom bubbly burst
+      case 3:
         [523.25, 659.25, 783.99, 659.25, 880, 1046.5].forEach((f, idx) => {
           this._tone(f, 'triangle', idx * 0.065, 0.14, 0.22, f * 1.12);
         });
         break;
-      case 4: // 🗿 БРУХ / ПАУЗА — Deep Bruh bass drop
+      case 4:
         this._tone(165, 'sawtooth', 0, 0.45, 0.26, 78);
         this._tone(95, 'sine', 0, 0.55, 0.38, 48);
         this._noise(0, 0.12, 650, 'bandpass', 0.16);
         break;
-      case 5: // 🚨 ПОЛІЦІЯ МЕМІВ — Sharp siren
+      case 5:
         this.playSiren();
         break;
-      case 6: // 🔥 ШОК / ДРАМА — "DUN-DUN-DUUUN!"
+      case 6:
         this._tone(196, 'sawtooth', 0, 0.16, 0.26);
         this._tone(98, 'triangle', 0, 0.16, 0.3);
         this._tone(196, 'sawtooth', 0.22, 0.16, 0.26);
@@ -230,25 +399,25 @@ class SoundEngine {
         this._tone(185, 'sawtooth', 0.44, 0.95, 0.32);
         this._tone(92.5, 'sine', 0.44, 0.95, 0.36);
         break;
-      case 7: // 🥁 БА-ДУМ-ТСС
+      case 7:
         this.playRimshot();
         break;
-      case 8: // 💸 КАСА ПІШЛА — Cha-ching!
+      case 8:
         this._noise(0, 0.08, 3500, 'highpass', 0.22);
         this._tone(1567.98, 'sine', 0.07, 0.45, 0.26);
         this._tone(2093, 'sine', 0.11, 0.65, 0.28);
         this._tone(3135.96, 'sine', 0.13, 0.55, 0.16);
         break;
-      case 9: // 🎺 ЕПІЧНИЙ ФЕЙЛ — Wah-wah-waaaah
+      case 9:
         this.playBankrupt();
         break;
-      case 10: // 👑 КОРОЛЬ У ХАТІ — Royal fanfare + shimmer
+      case 10:
         this.playWinFanfare();
         break;
-      case 11: // ⚡ ХАЙП-ГОРН — Triple airhorn
+      case 11:
         this.playAirhorn();
         break;
-      case 12: // 👏 ОПЛЕСКИ СТУДІЇ
+      case 12:
         this.playApplause();
         break;
       default:
@@ -277,6 +446,7 @@ class SoundEngine {
   }
 
   playWinFanfare() {
+    musicEngine.duckFor(1300);
     const seq = [
       { f: 523.25, t: 0, d: 0.14 },
       { f: 659.25, t: 0.11, d: 0.14 },
@@ -292,6 +462,7 @@ class SoundEngine {
   }
 
   playBankrupt() {
+    musicEngine.duckFor(1100);
     this._tone(340, 'sawtooth', 0, 0.25, 0.22, 240);
     this._tone(260, 'sawtooth', 0.22, 0.28, 0.22, 180);
     this._tone(190, 'sawtooth', 0.46, 0.42, 0.24, 65);
@@ -299,6 +470,7 @@ class SoundEngine {
   }
 
   playBoxOpen() {
+    musicEngine.duckFor(1000);
     this._tone(220, 'sine', 0, 0.35, 0.18, 880);
     this._tone(440, 'triangle', 0.15, 0.28, 0.16, 1320);
     [880, 1174.66, 1567.98].forEach((f, i) => {
@@ -307,6 +479,7 @@ class SoundEngine {
   }
 
   playGodMode() {
+    musicEngine.duckFor(1600);
     this._tone(130, 'sawtooth', 0, 0.9, 0.28, 36);
     this._tone(95, 'sine', 0.02, 1.15, 0.36, 32);
     this._noise(0, 0.35, 450, 'lowpass', 0.22);
@@ -316,6 +489,7 @@ class SoundEngine {
   }
 
   playAirhorn() {
+    musicEngine.duckFor(1000);
     const freqs = [392, 493.88, 587.33];
     freqs.forEach((f) => {
       this._tone(f, 'sawtooth', 0, 0.16, 0.13);
@@ -333,6 +507,7 @@ class SoundEngine {
   }
 
   playDrumroll() {
+    musicEngine.duckFor(1300);
     for (let i = 0; i < 16; i++) {
       const t = i * 0.065;
       const gain = 0.08 + (i / 16) * 0.18;
@@ -343,6 +518,7 @@ class SoundEngine {
   }
 
   playSiren() {
+    musicEngine.duckFor(1100);
     for (let i = 0; i < 2; i++) {
       const base = i * 0.48;
       this._tone(520, 'sawtooth', base, 0.24, 0.16, 980);
@@ -357,6 +533,7 @@ class SoundEngine {
   }
 
   playApplause() {
+    musicEngine.duckFor(1400);
     for (let i = 0; i < 18; i++) {
       const t = i * 0.07 + Math.random() * 0.03;
       this._noise(t, 0.12, 1600 + Math.random() * 1400, 'bandpass', 0.14);
@@ -367,6 +544,11 @@ class SoundEngine {
     if (String(sfxId).startsWith('meme_')) {
       const slot = Number(String(sfxId).replace('meme_', ''));
       this.playMeme(slot);
+      return;
+    }
+    if (String(sfxId).startsWith('letter_')) {
+      const letter = String(sfxId).replace('letter_', '');
+      this.playLetterMeme(letter);
       return;
     }
     switch (sfxId) {

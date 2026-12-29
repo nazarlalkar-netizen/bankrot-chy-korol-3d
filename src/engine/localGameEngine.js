@@ -3,24 +3,50 @@ import {
   SIM_BOTS,
   FUNNY_WRONG_GUESSES,
   MEME_SLOTS,
+  LETTER_MEMES_33,
   getDiceBearAvatar,
 } from '../data/gameConstants.js';
 import { GameEngineCore } from './gameEngineCore.js';
 
-const CHANNEL_NAME = 'bankrot_korol_3d_sync_v1';
-const STORAGE_KEY = 'bankrot_korol_3d_demo_snapshot';
+const CHANNEL_NAME = 'bankrot_korol_3d_sync_v3';
+const STORAGE_KEY = 'bankrot_korol_3d_demo_snapshot_v3';
 
 const UKR_FREQ_LETTERS = [
   'А', 'О', 'Е', 'И', 'І', 'Н', 'Т', 'Р', 'С', 'К', 'Л', 'М', 'П', 'В', 'Д', 'Я', 'У', 'З', 'Б',
 ];
 
+const SIM_PROFILES = {
+  quiet: { intervalMs: 1850, burst: 1, label: 'Малий онлайн' },
+  normal: { intervalMs: 900, burst: 1, label: 'Нормальний онлайн' },
+  crowd: { intervalMs: 220, burst: 3, label: 'Натовп 500+' },
+};
+
 export class LocalDemoEngine {
-  constructor({ role = 'viewer', onState, onSfx, onMemeTrigger, onMemeSync }) {
+  constructor({
+    role = 'viewer',
+    onState,
+    onSfx,
+    onMemeTrigger,
+    onMemeSync,
+    onLetterMeme,
+    onLetterMemeSync,
+    onMusicSync,
+    onBotSpeak,
+    onRoast,
+    onLikeExplosion,
+  }) {
     this.role = role; // 'viewer' | 'admin'
     this.onState = onState || (() => {});
     this.onSfx = onSfx || (() => {});
     this.onMemeTrigger = onMemeTrigger || (() => {});
     this.onMemeSync = onMemeSync || (() => {});
+    this.onLetterMeme = onLetterMeme || (() => {});
+    this.onLetterMemeSync = onLetterMemeSync || (() => {});
+    this.onMusicSync = onMusicSync || (() => {});
+    this.onBotSpeak = onBotSpeak || (() => {});
+    this.onRoast = onRoast || (() => {});
+    this.onLikeExplosion = onLikeExplosion || (() => {});
+
     this.channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(CHANNEL_NAME) : null;
     this.isLeader = role === 'admin';
     this.tickTimer = null;
@@ -44,9 +70,9 @@ export class LocalDemoEngine {
       this.channel?.postMessage({ type: 'viewer:hello' });
       setTimeout(() => {
         if (!this.hasRemoteAdmin && this.core && !this.core.simStatus.running) {
-          this.setSimulator(true, 4);
+          this.setSimulator(true, 4, false, 'normal');
         }
-      }, 1400);
+      }, 1300);
     } else {
       this.channel?.postMessage({ type: 'admin:hello', state: this.core.getSnapshot(true) });
     }
@@ -64,6 +90,30 @@ export class LocalDemoEngine {
         this.onSfx(sfxId);
         if (this.role === 'admin') {
           this.channel?.postMessage({ type: 'sfx:play', sfxId });
+        }
+      },
+      onLetterMeme: (payload) => {
+        this.onLetterMeme(payload);
+        if (this.role === 'admin') {
+          this.channel?.postMessage({ type: 'letter:meme-play', payload });
+        }
+      },
+      onBotSpeak: (payload) => {
+        this.onBotSpeak(payload);
+        if (this.role === 'admin') {
+          this.channel?.postMessage({ type: 'bot:speak', payload });
+        }
+      },
+      onRoast: (payload) => {
+        this.onRoast(payload);
+        if (this.role === 'admin') {
+          this.channel?.postMessage({ type: 'roast:trigger', payload });
+        }
+      },
+      onLikeExplosion: (payload) => {
+        this.onLikeExplosion(payload);
+        if (this.role === 'admin') {
+          this.channel?.postMessage({ type: 'like:explosion', payload });
         }
       },
     });
@@ -90,7 +140,7 @@ export class LocalDemoEngine {
       const parsed = JSON.parse(e.newValue);
       if (parsed?.state) {
         this.hasRemoteAdmin = true;
-        this.setSimulator(false, 4, true);
+        this.setSimulator(false, 4, true, 'normal');
         this.remoteState = parsed.state;
         this.onState(parsed.state);
       }
@@ -103,8 +153,14 @@ export class LocalDemoEngine {
     if (!msg) return;
     if (this.role === 'admin') {
       if (msg.type === 'viewer:hello') {
-        this.channel?.postMessage({ type: 'state:sync', state: this.core.getSnapshot(true), from: 'admin' });
+        this.channel?.postMessage({
+          type: 'state:sync',
+          state: this.core.getSnapshot(true),
+          from: 'admin',
+        });
         this.onMemeSync({ requestAll: true });
+        this.onLetterMemeSync({ requestAll: true });
+        this.onMusicSync({ requestTrack: true });
       } else if (msg.type === 'wheel:landed') {
         this.core.resolveSpinEvent(msg.eventId);
       }
@@ -112,7 +168,7 @@ export class LocalDemoEngine {
       if (msg.type === 'admin:hello' || (msg.type === 'state:sync' && msg.from === 'admin')) {
         if (!this.hasRemoteAdmin) {
           this.hasRemoteAdmin = true;
-          this.setSimulator(false, 4, true);
+          this.setSimulator(false, 4, true, 'normal');
         }
         this.remoteState = msg.state;
         this.onState(msg.state);
@@ -120,10 +176,24 @@ export class LocalDemoEngine {
         this.onSfx(msg.sfxId);
       } else if (msg.type === 'meme:trigger') {
         this.onMemeTrigger(msg.payload);
+      } else if (msg.type === 'letter:meme-play') {
+        this.onLetterMeme(msg.payload);
+      } else if (msg.type === 'bot:speak') {
+        this.onBotSpeak(msg.payload);
+      } else if (msg.type === 'roast:trigger') {
+        this.onRoast(msg.payload);
+      } else if (msg.type === 'like:explosion') {
+        this.onLikeExplosion(msg.payload);
       } else if (msg.type === 'meme:sync-slot') {
         this.onMemeSync({ slot: msg.slot, item: msg.item });
       } else if (msg.type === 'meme:sync-all') {
         this.onMemeSync({ all: msg.items });
+      } else if (msg.type === 'letter-meme:sync-slot') {
+        this.onLetterMemeSync({ letter: msg.letter, item: msg.item });
+      } else if (msg.type === 'letter-meme:sync-all') {
+        this.onLetterMemeSync({ all: msg.items });
+      } else if (msg.type === 'music:sync') {
+        this.onMusicSync({ track: msg.track });
       }
     }
   }
@@ -142,6 +212,10 @@ export class LocalDemoEngine {
 
   revealHint(which) {
     this.core?.revealHint(which);
+  }
+
+  triggerBlitz() {
+    this.core?.triggerBlitzRound();
   }
 
   manualSpin() {
@@ -182,6 +256,22 @@ export class LocalDemoEngine {
     return this.core?.setCustomWord(payload);
   }
 
+  setLikeTarget(target) {
+    this.core?.setLikeTarget(target);
+  }
+
+  updateAudioSettings(patch) {
+    this.core?.updateAudioSettings(patch);
+  }
+
+  roastComment(payload) {
+    this.core?.roastComment(payload);
+  }
+
+  speakBotText(text) {
+    this.core?.speakCustomBotText(text, true);
+  }
+
   playSfx(sfxId) {
     this.onSfx(sfxId);
     this.channel?.postMessage({ type: 'sfx:play', sfxId });
@@ -194,12 +284,36 @@ export class LocalDemoEngine {
     this.channel?.postMessage({ type: 'meme:trigger', payload });
   }
 
+  playLetterMeme(letter) {
+    const up = String(letter || '').toUpperCase();
+    const meta = LETTER_MEMES_33.find((x) => x.letter === up) || LETTER_MEMES_33[0];
+    const payload = {
+      letter: meta.letter,
+      memeTitle: meta.memeTitle,
+      ts: Date.now(),
+    };
+    this.onLetterMeme(payload);
+    this.channel?.postMessage({ type: 'letter:meme-play', payload });
+  }
+
   broadcastMemeSlot(slot, item) {
     this.channel?.postMessage({ type: 'meme:sync-slot', slot, item });
   }
 
   broadcastAllMemes(items) {
     this.channel?.postMessage({ type: 'meme:sync-all', items });
+  }
+
+  broadcastLetterMemeSlot(letter, item) {
+    this.channel?.postMessage({ type: 'letter-meme:sync-slot', letter, item });
+  }
+
+  broadcastAllLetterMemes(items) {
+    this.channel?.postMessage({ type: 'letter-meme:sync-all', items });
+  }
+
+  broadcastMusicTrack(track) {
+    this.channel?.postMessage({ type: 'music:sync', track });
   }
 
   notifyWheelLanded(eventId) {
@@ -210,25 +324,45 @@ export class LocalDemoEngine {
     }
   }
 
-  setSimulator(running, intensity = 5, silent = false) {
+  setSimulator(running, intensity = 5, silent = false, profile = null) {
     if (!this.core) return;
-    this.core.simStatus = { running: Boolean(running), intensity: Number(intensity) || 5 };
+    const prevProfile = this.core.simStatus?.profile || 'normal';
+    const activeProfile = profile && SIM_PROFILES[profile] ? profile : prevProfile;
+    const numIntensity = Number(intensity) || 5;
+    this.core.simStatus = {
+      running: Boolean(running),
+      intensity: numIntensity,
+      profile: activeProfile,
+    };
+
     if (this.simTimer) {
       clearInterval(this.simTimer);
       this.simTimer = null;
     }
+
     if (running) {
-      const intervalMs = Math.max(380, 2200 - intensity * 175);
+      const preset = SIM_PROFILES[activeProfile] || SIM_PROFILES.normal;
+      const intervalMs =
+        activeProfile === 'crowd'
+          ? preset.intervalMs
+          : activeProfile === 'quiet'
+            ? preset.intervalMs
+            : Math.max(380, 2100 - numIntensity * 170);
+
       this.simTimer = setInterval(() => {
-        this._emitSimulatedMessage();
+        const count = activeProfile === 'crowd' ? 1 + Math.floor(Math.random() * preset.burst) : 1;
+        for (let i = 0; i < count; i += 1) {
+          this._emitSimulatedMessage(activeProfile);
+        }
       }, intervalMs);
     }
+
     if (!silent) {
       this.core.emitChange();
     }
   }
 
-  _emitSimulatedMessage() {
+  _emitSimulatedMessage(profile = 'normal') {
     if (!this.core) return;
     const bot = SIM_BOTS[Math.floor(Math.random() * SIM_BOTS.length)];
     const user = {
@@ -237,12 +371,18 @@ export class LocalDemoEngine {
       avatar: getDiceBearAvatar(bot.uniqueId),
     };
 
+    // Simulate TikTok tap-likes alongside messages
+    if (Math.random() < (profile === 'crowd' ? 0.85 : 0.45)) {
+      const likeCount = profile === 'crowd' ? 10 + Math.floor(Math.random() * 25) : 3 + Math.floor(Math.random() * 9);
+      this.core.handleLike(user, likeCount);
+    }
+
     const roll = Math.random();
-    if (roll < 0.66) {
+    if (roll < 0.65) {
       const wordChars = Array.from(this.core.currentWord?.word || '');
       const hiddenChars = wordChars.filter((c, i) => !this.core.revealedMask[i]);
       let ch;
-      if (hiddenChars.length && Math.random() < 0.52) {
+      if (hiddenChars.length && Math.random() < 0.54) {
         ch = hiddenChars[Math.floor(Math.random() * hiddenChars.length)];
       } else {
         ch = UKR_FREQ_LETTERS[Math.floor(Math.random() * UKR_FREQ_LETTERS.length)];
@@ -259,7 +399,7 @@ export class LocalDemoEngine {
       });
     } else {
       const openCount = this.core.revealedMask.filter(Boolean).length;
-      if (openCount >= Math.ceil(this.core.revealedMask.length * 0.45)) {
+      if (openCount >= Math.ceil(this.core.revealedMask.length * 0.48)) {
         this.core.handleChatMessage(user, this.core.currentWord.word);
       } else {
         const guess = FUNNY_WRONG_GUESSES[Math.floor(Math.random() * FUNNY_WRONG_GUESSES.length)];
@@ -278,12 +418,20 @@ export class LocalDemoEngine {
     };
     if (kind === 'rose') {
       this.core.handleGift(user, { giftName: 'Троянда 🌹', diamondCount: 1 });
+    } else if (kind === 'combo') {
+      for (let i = 0; i < 5; i += 1) {
+        this.core.handleGift(user, { giftName: 'Троянда 🌹', diamondCount: 1, comboCount: 1 });
+      }
     } else if (kind === 'box') {
       this.core.handleGift(user, { giftName: 'Неонова Скринька 📦', diamondCount: 49 });
     } else if (kind === 'sniper') {
       this.core.handleGift(user, { giftName: 'Снайпер-Промінь 🎯', diamondCount: 199 });
     } else if (kind === 'galaxy') {
       this.core.handleGift(user, { giftName: 'Галактика 🌌', diamondCount: 1000 });
+    } else if (kind === 'like100') {
+      this.core.handleLike(user, Math.max(150, this.core.likeMeter.target));
+    } else if (kind === 'blitz') {
+      this.core.triggerBlitzRound();
     } else if (kind === 'win') {
       this.core.handleChatMessage(user, this.core.currentWord.word);
     }

@@ -11,8 +11,10 @@
     --crimson-bankrupt: #ff2a54;
     --text-primary: #f8fafc;
     --text-muted: #94a3b8;
-    --font-display: 'Unbounded', 'Manrope', system-ui, sans-serif;
-    --font-body: 'Manrope', system-ui, -apple-system, sans-serif;
+    --font-show: 'Dela Gothic One', 'Russo One', system-ui, sans-serif;
+    --font-tech: 'Russo One', 'Montserrat', system-ui, sans-serif;
+    --font-display: 'Russo One', 'Montserrat', system-ui, sans-serif;
+    --font-body: 'Montserrat', system-ui, -apple-system, sans-serif;
     --target-size: 24px;
     color-scheme: dark;
   }
@@ -53,12 +55,34 @@
   }
 }
 
+.font-show {
+  font-family: var(--font-show);
+}
+
+.font-tech,
 .font-display {
-  font-family: var(--font-display);
+  font-family: var(--font-tech);
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Molten Gold & Crisp Stroke Show Typography */
+.show-title-gold {
+  background: linear-gradient(180deg, #fff8d6 0%, #ffe07d 45%, #ffb800 88%, #d98200 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 0 #1c1002) drop-shadow(0 4px 12px rgba(255, 184, 0, 0.32));
+}
+
+.show-stamp-text {
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3.5px #05070f;
+  text-shadow:
+    0 3px 0 #05070f,
+    0 6px 18px rgba(0, 0, 0, 0.88);
 }
 
 /* 9:16 Luxury Broadcast Stage */
@@ -90,8 +114,8 @@
     aspect-ratio: 9 / 16;
     border-radius: 28px;
     box-shadow:
-      0 0 0 1px rgba(255, 184, 0, 0.2),
-      0 32px 96px rgba(0, 0, 0, 0.9),
+      0 0 0 1px rgba(255, 184, 0, 0.22),
+      0 32px 96px rgba(0, 0, 0, 0.92),
       0 0 70px rgba(255, 184, 0, 0.08);
   }
 }
@@ -128,30 +152,39 @@ input[type="checkbox"][role="switch"] {
   }
 }
 
-/* Meme Stamp Pop Animation */
+/* Meme Stamp & Roast Pop Animation */
 .meme-stamp-enter {
   opacity: 1;
-  transform: scale(1) rotate(-4deg);
+  transform: scale(1) rotate(-3deg);
   transition:
     opacity 0.2s ease-out,
-    transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
+    transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 @starting-style {
   .meme-stamp-enter {
     opacity: 0;
-    transform: scale(0.45) rotate(-12deg);
+    transform: scale(0.45) rotate(-10deg);
   }
 }
 
-/* Top-layer bottom-sheet dialog for "Всі 12 мемів" */
+/* Top-layer modals: prevent bleed scroll chaining & animate discretely */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overscroll-behavior: contain;
+}
+
+/* Bottom-sheet dialog for "Всі 12 мемів" */
 dialog.meme-sheet {
   margin: auto 0 0 0;
   width: 100%;
   max-width: 100%;
-  max-height: 78dvh;
+  max-height: 80dvh;
   border: 0;
-  border-top: 1px solid rgba(255, 184, 0, 0.35);
+  border-top: 1px solid rgba(255, 184, 0, 0.38);
   border-radius: 24px 24px 0 0;
   background: linear-gradient(180deg, #0d1224 0%, #05070f 100%);
   color: var(--text-primary);
@@ -179,26 +212,66 @@ dialog.meme-sheet[open] {
   }
 }
 
-dialog.meme-sheet::backdrop {
+dialog.meme-sheet::backdrop,
+dialog.mirror-dialog::backdrop {
   background-color: rgba(3, 5, 12, 0);
-  backdrop-filter: blur(4px);
+  backdrop-filter: blur(5px);
   transition-property: background-color, display, overlay;
   transition-duration: 0.24s;
   transition-behavior: allow-discrete;
 }
 
-dialog.meme-sheet[open]::backdrop {
-  background-color: rgba(3, 5, 12, 0.72);
+dialog.meme-sheet[open]::backdrop,
+dialog.mirror-dialog[open]::backdrop {
+  background-color: rgba(3, 5, 12, 0.78);
 
   @starting-style {
     background-color: rgba(3, 5, 12, 0);
   }
 }
 
+/* Centered Live 3D Mirror Dialog inside Admin Console */
+dialog.mirror-dialog {
+  margin: auto;
+  width: min(94dvw, 430px);
+  height: min(88dvh, 780px);
+  max-width: 96dvw;
+  max-height: 92dvh;
+  border: 1px solid rgba(255, 184, 0, 0.45);
+  border-radius: 22px;
+  background: #05070f;
+  color: var(--text-primary);
+  padding: 0;
+  overflow: hidden;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.9), 0 0 40px rgba(255, 184, 0, 0.14);
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.24s;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.mirror-dialog {
+    transform: scale(0.95);
+  }
+}
+
+dialog.mirror-dialog[open] {
+  opacity: 1;
+  transform: scale(1);
+
+  @starting-style {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .event-banner-enter,
   .meme-stamp-enter,
-  dialog.meme-sheet {
+  dialog.meme-sheet,
+  dialog.mirror-dialog {
     transition-duration: 0.1s;
     transform: none;
   }
@@ -206,7 +279,8 @@ dialog.meme-sheet[open]::backdrop {
   @starting-style {
     .event-banner-enter,
     .meme-stamp-enter,
-    dialog.meme-sheet[open] {
+    dialog.meme-sheet[open],
+    dialog.mirror-dialog[open] {
       transform: none;
     }
   }
@@ -229,12 +303,42 @@ dialog.meme-sheet[open]::backdrop {
   }
 }
 
-/* Luxury Gold/Emerald Progress Bar */
+.hype-frame-pulse {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: hypePulse 1.4s ease-in-out infinite;
+  }
+}
+
+@keyframes hypePulse {
+  0%, 100% {
+    box-shadow: inset 0 0 28px rgba(255, 120, 0, 0.28);
+  }
+  50% {
+    box-shadow: inset 0 0 54px rgba(255, 184, 0, 0.5);
+  }
+}
+
+.blitz-frame-pulse {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: blitzPulse 1s ease-in-out infinite;
+  }
+}
+
+@keyframes blitzPulse {
+  0%, 100% {
+    box-shadow: inset 0 0 32px rgba(255, 42, 84, 0.35);
+  }
+  50% {
+    box-shadow: inset 0 0 60px rgba(255, 184, 0, 0.45);
+  }
+}
+
+/* Luxury Gold/Emerald Letter Wave Progress Bar */
 progress.wave-progress {
   appearance: none;
   -webkit-appearance: none;
   width: 100%;
-  height: 6px;
+  height: 5px;
   border-radius: 999px;
   overflow: hidden;
   border: 0;
@@ -254,6 +358,34 @@ progress.wave-progress::-webkit-progress-value {
 
 progress.wave-progress::-moz-progress-bar {
   background: linear-gradient(90deg, #ffb800, #00f5a0);
+  border-radius: 999px;
+}
+
+/* Crimson-Gold Like Charge Progress Bar */
+progress.like-progress {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 0;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+progress.like-progress::-webkit-progress-bar {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+}
+
+progress.like-progress::-webkit-progress-value {
+  background: linear-gradient(90deg, #ff2a54, #ffb800, #ffe07d);
+  border-radius: 999px;
+  transition: width 0.25s ease-out;
+}
+
+progress.like-progress::-moz-progress-bar {
+  background: linear-gradient(90deg, #ff2a54, #ffb800, #ffe07d);
   border-radius: 999px;
 }
 

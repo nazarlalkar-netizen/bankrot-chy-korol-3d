@@ -4,9 +4,9 @@ export const WHEEL_SECTORS = [
     label: '+300 БАЛІВ',
     shortLabel: '+300',
     icon: '💎',
-    color: '#11182B',
+    color: '#0D152B',
     accent: '#00F5A0',
-    textColor: '#EAF2FC',
+    textColor: '#F1F5F9',
     type: 'points',
     value: 300,
   },
@@ -15,9 +15,9 @@ export const WHEEL_SECTORS = [
     label: 'БАНКРОТ 💀',
     shortLabel: 'БАНКРОТ',
     icon: '💀',
-    color: '#4F081D',
+    color: '#610722',
     accent: '#FF2A54',
-    textColor: '#FFE5EC',
+    textColor: '#FFE4E6',
     type: 'bankrupt',
   },
   {
@@ -25,9 +25,9 @@ export const WHEEL_SECTORS = [
     label: '+500 БАЛІВ',
     shortLabel: '+500',
     icon: '⚡',
-    color: '#161D33',
+    color: '#18213D',
     accent: '#FFB800',
-    textColor: '#FFF5D6',
+    textColor: '#FEF3C7',
     type: 'points',
     value: 500,
   },
@@ -36,9 +36,9 @@ export const WHEEL_SECTORS = [
     label: 'ВІДКРИТИ ЛІТЕРУ 🔓',
     shortLabel: 'ЛІТЕРА',
     icon: '🔓',
-    color: '#063B2E',
+    color: '#054434',
     accent: '#00F5A0',
-    textColor: '#D8FFF0',
+    textColor: '#DCFCE7',
     type: 'open_letter',
   },
   {
@@ -46,9 +46,9 @@ export const WHEEL_SECTORS = [
     label: 'ДЖЕКПОТ +1500 👑',
     shortLabel: 'ДЖЕКПОТ',
     icon: '👑',
-    color: '#694100',
+    color: '#784A00',
     accent: '#FFE07D',
-    textColor: '#FFF6D8',
+    textColor: '#FEF9C3',
     type: 'jackpot',
     value: 1500,
   },
@@ -57,7 +57,7 @@ export const WHEEL_SECTORS = [
     label: 'ГОП-СТОП 🦝',
     shortLabel: 'ГОП-СТОП',
     icon: '🦝',
-    color: '#2B0D4F',
+    color: '#34115C',
     accent: '#C084FC',
     textColor: '#F3E8FF',
     type: 'gop_stop',
@@ -67,9 +67,9 @@ export const WHEEL_SECTORS = [
     label: 'x2 БАЛІВ ⚡',
     shortLabel: 'x2 БАЛІВ',
     icon: '✖️',
-    color: '#151B2E',
+    color: '#161F36',
     accent: '#FFB800',
-    textColor: '#FFF2CC',
+    textColor: '#FEF08A',
     type: 'double',
   },
   {
@@ -77,9 +77,9 @@ export const WHEEL_SECTORS = [
     label: 'ЧОРНА СКРИНЬКА 📦',
     shortLabel: 'СКРИНЬКА',
     icon: '📦',
-    color: '#0D1324',
+    color: '#0B1124',
     accent: '#FFE07D',
-    textColor: '#EAF2FC',
+    textColor: '#E2E8F0',
     type: 'black_box',
   },
   {
@@ -87,9 +87,9 @@ export const WHEEL_SECTORS = [
     label: 'ПІДКАЗКА 🎤',
     shortLabel: 'ПІДКАЗКА',
     icon: '🎤',
-    color: '#472800',
+    color: '#522C00',
     accent: '#FFB800',
-    textColor: '#FFF4D2',
+    textColor: '#FFEDD5',
     type: 'hint',
   },
   {
@@ -97,9 +97,9 @@ export const WHEEL_SECTORS = [
     label: 'РОКІРОВКА 🔄',
     shortLabel: 'РОКІРОВКА',
     icon: '🔄',
-    color: '#093832',
+    color: '#09403A',
     accent: '#00F5A0',
-    textColor: '#D6FFF4',
+    textColor: '#CCFBF1',
     type: 'castling',
   },
   {
@@ -107,9 +107,9 @@ export const WHEEL_SECTORS = [
     label: 'ЩАСЛИВЧИК +777 🍀',
     shortLabel: '+777',
     icon: '🍀',
-    color: '#0B3A26',
+    color: '#0C432B',
     accent: '#00F5A0',
-    textColor: '#DCFFE8',
+    textColor: '#DCFCE7',
     type: 'points',
     value: 777,
   },
@@ -118,9 +118,9 @@ export const WHEEL_SECTORS = [
     label: 'ЧЕЛЕНДЖ ВЕДУЧОМУ 🔥',
     shortLabel: 'ЧЕЛЕНДЖ',
     icon: '🔥',
-    color: '#4A1806',
+    color: '#5C1B05',
     accent: '#FF6B2B',
-    textColor: '#FFEDE5',
+    textColor: '#FFE4D6',
     type: 'challenge',
   },
 ];
@@ -248,6 +248,115 @@ export const MEME_SLOTS = [
   },
 ];
 
+// Чистий 33-літерний мемний алфавіт для кожної відкритої літери
+export const LETTER_MEMES_33 = [
+  { letter: 'А', memeTitle: 'Крик бабака', idx: 1 },
+  { letter: 'Б', memeTitle: 'Bruh', idx: 2 },
+  { letter: 'В', memeTitle: 'Vine Boom', idx: 3 },
+  { letter: 'Г', memeTitle: 'Галя, у нас отмєна', idx: 4 },
+  { letter: 'Ґ', memeTitle: 'Хор Gangsta', idx: 5 },
+  { letter: 'Д', memeTitle: 'Добрий день Everybody', idx: 6 },
+  { letter: 'Е', memeTitle: 'Emotional Damage', idx: 7 },
+  { letter: 'Є', memeTitle: 'Ачівка Xbox', idx: 8 },
+  { letter: 'Ж', memeTitle: 'Сумна скрипка', idx: 9 },
+  { letter: 'З', memeTitle: 'Каса Ka-Ching', idx: 10 },
+  { letter: 'И', memeTitle: 'Хммм Minecraft', idx: 11 },
+  { letter: 'І', memeTitle: 'І шо?!', idx: 12 },
+  { letter: 'Ї', memeTitle: 'Yeehaw', idx: 13 },
+  { letter: 'Й', memeTitle: 'Йой!', idx: 14 },
+  { letter: 'К', memeTitle: 'Кря!', idx: 15 },
+  { letter: 'Л', memeTitle: 'Ля який розумний', idx: 16 },
+  { letter: 'М', memeTitle: 'Mamma Mia', idx: 17 },
+  { letter: 'Н', memeTitle: 'No God Please No', idx: 18 },
+  { letter: 'О', memeTitle: 'Опана', idx: 19 },
+  { letter: 'П', memeTitle: 'Потужно', idx: 20 },
+  { letter: 'Р', memeTitle: 'Respect+ GTA', idx: 21 },
+  { letter: 'С', memeTitle: 'SIUUU', idx: 22 },
+  { letter: 'Т', memeTitle: 'Тікай з села', idx: 23 },
+  { letter: 'У', memeTitle: 'Упс', idx: 24 },
+  { letter: 'Ф', memeTitle: 'FBI Open Up', idx: 25 },
+  { letter: 'Х', memeTitle: 'Сміх Рісітаса', idx: 26 },
+  { letter: 'Ц', memeTitle: 'Це база', idx: 27 },
+  { letter: 'Ч', memeTitle: 'Чіназес', idx: 28 },
+  { letter: 'Ш', memeTitle: 'Шо ти, голова', idx: 29 },
+  { letter: 'Щ', memeTitle: 'Джекпот', idx: 30 },
+  { letter: 'Ь', memeTitle: 'Reverb Fart', idx: 31 },
+  { letter: 'Ю', memeTitle: 'Ювелірно', idx: 32 },
+  { letter: 'Я', memeTitle: 'Дан-дан-даан!', idx: 33 },
+];
+
+export const ROAST_STAMPS = [
+  {
+    id: 'baza',
+    emoji: '🔥',
+    label: '🔥 БАЗА',
+    shortLabel: 'На екран',
+    memeSlot: 8,
+    accent: '#00F5A0',
+  },
+  {
+    id: 'clown',
+    emoji: '🤡',
+    label: '🤡 ВІРЮ, Я ПОВІРИВ',
+    shortLabel: 'Крінж',
+    memeSlot: 2,
+    accent: '#FFB800',
+  },
+  {
+    id: 'megabrain',
+    emoji: '💀',
+    label: '💀 МЕГАМОЗОК',
+    shortLabel: 'Мегамозок',
+    memeSlot: 1,
+    accent: '#FF2A54',
+  },
+  {
+    id: 'wtf',
+    emoji: '🗿',
+    label: '🗿 ШО ТИ НЕСЕШ?',
+    shortLabel: 'Шо це?',
+    memeSlot: 4,
+    accent: '#38BDF8',
+  },
+];
+
+export function getPlayerTitle(score = 0) {
+  const s = Number(score || 0);
+  if (s >= 6000) return 'Кібер-Шейх Ефіру';
+  if (s >= 3000) return 'Володар АТБ';
+  if (s >= 1500) return 'Син маминої подруги';
+  if (s >= 500) return 'Майже геній';
+  return 'Зайшов подивитись';
+}
+
+export const MUSIC_PRESETS = [
+  { id: 'auto', label: 'Авто-режим (динамічний)' },
+  { id: 'show', label: 'Нічне Телешоу' },
+  { id: 'drive', label: 'Кібер-Драйв' },
+  { id: 'tension', label: 'Напруга Фіналу' },
+];
+
+export const BOT_VOICE_PRESETS = [
+  { id: 'announcer', label: 'Пафосний Диктор', rate: 0.92, pitch: 0.78 },
+  { id: 'sarcastic', label: 'Саркастичний Бот', rate: 1.12, pitch: 1.0 },
+  { id: 'chipmunk', label: 'Турбо-Бурундук', rate: 1.26, pitch: 1.55 },
+];
+
+export const BOT_QUICK_PHRASES = [
+  { label: 'Тапайте екран!', text: 'Друзі, тапайте екран! Заряджайте барабан на безкоштовний спін!' },
+  { label: 'Троянда = колесо!', text: 'Хто кине троянду — запускає три-де Колесо Хаосу зі своєю аватаркою!' },
+  { label: 'Лишилось дві!', text: 'Увага, на табло майже все відкрито! Хто перший напише слово цілком?' },
+  { label: 'Чат, не спимо!', text: 'Чат, ви там заснули? Пишіть бодай одну літеру, навіть один голос відкриває плитку!' },
+];
+
+export const BOT_PROVOKE_LINES = [
+  'Так, чат притих... Загадка настільки складна, чи всі пішли робити бутерброди? Пишіть літери!',
+  'Нагадую: за одну правильну літеру вже можна піднятися в ТОП-3 ефіру!',
+  'Хто занесе першу букву в чат прямо зараз — забирає повагу студії й бали!',
+  'Не бійтесь помилятись — смішні неправильні версії тут тільки прискорюють шоу!',
+  'Тапайте по екрану, заряджайте шкалу лайків на 100 відсотків — барабан чекає!',
+];
+
 export const HOST_CHALLENGES = [
   '20 сек коментуй ефір у стилі шаленого футбольного коментатора!',
   'Зачитай поточну загадку жорстким репом під біт чату!',
@@ -270,14 +379,14 @@ export const HOST_CHALLENGES = [
 export const HOST_CHEATSHEET_PHRASES = [
   'Залітай у чат! Пиши ОДНУ українську літеру — першому +150 балів за кожну відкриту плитку!',
   'Знаєш усе слово? Пиши його цілком у чат і забирай одразу +1000 балів і 3D-салют!',
+  'Тапай по екрану, заряджай Шкалу Лайків на 100% — відкриємо літеру або крутимо барабан для всіх!',
   'Троянда або Серце запускає 3D-Колесо Хаосу з твоєю аватаркою прямо в центрі студії!',
   'Обережно: на барабані є кривавий БАНКРОТ — спалює половину балів, або 30% у лідера, якщо ти на нулі!',
   'Хто виб’є ГОП-СТОП — забирає 35% балів прямо з кишені ТОП-1 ефіру!',
   'Галактика вмикає золотий режим «КОРОЛЬ ЕФІРУ»: +5000 балів і замовлення наступного слова!',
-  'Натискай тапи по екрану, щоб заряджати атмосферу, поки хвиля літер добігає кінця!',
-  'Сектор ЧЕЛЕНДЖ змусить мене виконати завдання просто зараз — крутіть барабан!',
-  'Снайпер-удар відкриває одразу 2 літери й дає +2000 балів на старті!',
-  'Загадки чисто на кмітливість та угар — тут Google не допоможе, пишіть свої версії в чат!',
+  'Кожен 5-й раунд — БЛІЦ-РАУНД 45 секунд із подвійними балами x2 за кожну дію!',
+  'Вгадай два слова підряд — запалюй вогняний вінстрік біля своєї аватарки в ТОП-3!',
+  'Найсмішніші версії з чату ми виводимо прямо на великий 3D-екран зі штампом!',
   'У кого вже є Щит Анти-Банкрот із Чорної скриньки? Сьогодні він може врятувати корону!',
   'РОКІРОВКА міняє місцями перше та друге місце! Ніхто в ТОП-3 не може розслаблятись!',
 ];
@@ -326,7 +435,7 @@ export const SIM_BOTS = [
 export const FUNNY_WRONG_GUESSES = [
   'Пакетик',
   'Скуф',
-  'Трамвай',
+  'Капібара',
   'Кіт тигидик',
   'Зарплата',
   'Понеділок',
@@ -342,8 +451,11 @@ export const FUNNY_WRONG_GUESSES = [
   'Крінж',
   'Борщ',
   'Душніла',
-  'АТБ-пакет',
+  'Супермаркет',
   'Олівєшка',
+  'Редфлег',
+  'Сирники',
+  'Колобок',
 ];
 
 export function getDiceBearAvatar(seed) {

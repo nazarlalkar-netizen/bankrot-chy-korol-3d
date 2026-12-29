@@ -74,22 +74,27 @@ function drawWheelCanvas(canvas) {
     ctx.lineWidth = 6;
     ctx.stroke();
 
-    // Crisp high-contrast radial typography (keep below 0.85 luminance so bloom never blurs text)
+    // Crisp high-contrast radial typography (Russo One + dark stroke outline, keep ivory < 0.85 luminance)
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(midAngle);
     ctx.textBaseline = 'middle';
 
-    // Label strictly in outer band with generous right margin
+    // Label strictly in outer band with generous padding & dark outline stroke
     ctx.textAlign = 'right';
-    ctx.fillStyle = '#E6EDF7';
-    ctx.font = '900 58px "Unbounded", "Manrope", sans-serif';
-    ctx.fillText(sec.shortLabel, outerR - 72, 0);
+    ctx.font = '68px "Russo One", "Montserrat", sans-serif';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#05070F';
+    ctx.lineWidth = 15;
+    const labelMaxWidth = outerR - innerR - 205;
+    ctx.strokeText(sec.shortLabel, outerR - 54, 0, labelMaxWidth);
+    ctx.fillStyle = sec.textColor || '#E8EFFA';
+    ctx.fillText(sec.shortLabel, outerR - 54, 0, labelMaxWidth);
 
     // Icon strictly in inner dedicated track (zero overlap with text!)
     ctx.textAlign = 'center';
-    ctx.font = '56px sans-serif';
-    ctx.fillText(sec.icon, innerR + 115, 2);
+    ctx.font = '54px sans-serif';
+    ctx.fillText(sec.icon, innerR + 96, 2);
     ctx.restore();
   });
 
@@ -157,11 +162,15 @@ function drawTileCanvas(canvas, letter, revealed, goldMode = false) {
     ctx.fillRect(36, 36, size - 72, size - 72);
 
     // Razor-sharp off-white ivory (#E6ECF5 keeps linear RGB < 0.85 bloom threshold!)
-    ctx.fillStyle = '#E6ECF5';
-    ctx.font = '900 288px "Unbounded", "Manrope", sans-serif';
+    ctx.font = '280px "Dela Gothic One", "Russo One", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(letter || '', size / 2, size / 2 + 12);
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = '#04060E';
+    ctx.lineWidth = 20;
+    ctx.strokeText(letter || '', size / 2, size / 2 + 6);
+    ctx.fillStyle = '#E6ECF5';
+    ctx.fillText(letter || '', size / 2, size / 2 + 6);
   }
 }
 
@@ -225,7 +234,7 @@ function createFallbackAvatarTexture(label = '3D') {
   ctx.stroke();
 
   ctx.fillStyle = '#FFE07D';
-  ctx.font = '900 84px "Unbounded", sans-serif';
+  ctx.font = '84px "Russo One", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(label, 128, 134);
@@ -243,6 +252,9 @@ export default function Studio3D({
   spinnerAvatarUrl = '',
   spinnerNickname = '',
   godMode = false,
+  blitzActive = false,
+  hypeActive = false,
+  likeExplosionTs = 0,
   reducedMotion = false,
   onWheelSpinComplete,
 }) {
@@ -252,6 +264,8 @@ export default function Studio3D({
     activeEvent,
     activeMemeTrigger,
     godMode,
+    blitzActive,
+    hypeActive,
     reducedMotion,
     spinnerAvatarUrl,
     spinnerNickname,
@@ -264,6 +278,8 @@ export default function Studio3D({
       activeEvent,
       activeMemeTrigger,
       godMode,
+      blitzActive,
+      hypeActive,
       reducedMotion,
       spinnerAvatarUrl,
       spinnerNickname,
@@ -274,6 +290,8 @@ export default function Studio3D({
     activeEvent,
     activeMemeTrigger,
     godMode,
+    blitzActive,
+    hypeActive,
     reducedMotion,
     spinnerAvatarUrl,
     spinnerNickname,
@@ -317,9 +335,9 @@ export default function Studio3D({
     const renderPass = new RenderPass(scene, camera);
     const bloomPass = new UnrealBloomPass(
       new THREE.Vector2(container.clientWidth || 360, container.clientHeight || 640),
-      0.34,
-      0.24,
-      0.92
+      0.36,
+      0.35,
+      0.90
     );
     const outputPass = new OutputPass();
     composer.addPass(renderPass);
@@ -373,11 +391,11 @@ export default function Studio3D({
     rightBeam.rotation.z = 0.32;
     scene.add(rightBeam);
 
-    // Monumental Illuminated Studio Arch behind the wheel
+    // Deep Recessed Illuminated Studio Arch behind the wheel
     const archGroup = new THREE.Group();
-    archGroup.position.set(0, -0.85, -3.2);
+    archGroup.position.set(0, -0.85, -4.4);
     const archOuter = new THREE.Mesh(
-      new THREE.TorusGeometry(3.55, 0.14, 18, 84),
+      new THREE.TorusGeometry(3.85, 0.08, 16, 84),
       new THREE.MeshStandardMaterial({
         color: '#171E36',
         metalness: 0.92,
@@ -389,12 +407,12 @@ export default function Studio3D({
     const archNeonMat = new THREE.MeshStandardMaterial({
       color: '#FFB800',
       emissive: '#FFB800',
-      emissiveIntensity: 1.1,
-      roughness: 0.2,
+      emissiveIntensity: 0.45,
+      roughness: 0.25,
       metalness: 0.8,
     });
-    const archNeon = new THREE.Mesh(new THREE.TorusGeometry(3.42, 0.018, 12, 84), archNeonMat);
-    archNeon.position.z = 0.09;
+    const archNeon = new THREE.Mesh(new THREE.TorusGeometry(3.76, 0.012, 10, 84), archNeonMat);
+    archNeon.position.z = 0.06;
     archGroup.add(archNeon);
     scene.add(archGroup);
 
@@ -1126,11 +1144,19 @@ export default function Studio3D({
       }
     }
 
+    function triggerLikeExplosion() {
+      cameraShake = 0.22;
+      goldFlashTimer = 1.6;
+      spawnSparks(new THREE.Vector3(0, wheelWorldY, 0.7), '#FFE07D', 26);
+      spawnSparks(new THREE.Vector3(0, wheelWorldY, 0.7), '#FF2A54', 14);
+    }
+
     apiRef.current = {
       syncBoardState,
       updateSpinnerAvatar,
       triggerEventVisuals,
       triggerMemeVisuals,
+      triggerLikeExplosion,
     };
 
     updateLayout();
@@ -1154,6 +1180,8 @@ export default function Studio3D({
         stateRef.current.godMode ||
         stateRef.current.activeEvent?.type === 'GOD_MODE' ||
         goldFlashTimer > 0;
+      const isBlitz = Boolean(stateRef.current.blitzActive);
+      const isHype = Boolean(stateRef.current.hypeActive);
       const isReduced = stateRef.current.reducedMotion;
 
       if (goldFlashTimer > 0) goldFlashTimer = Math.max(0, goldFlashTimer - dt);
@@ -1174,19 +1202,42 @@ export default function Studio3D({
         rightSpot.intensity = 22;
         leftBeamMat.color.set(redPhase ? '#FF2A54' : '#3B82F6');
         rightBeamMat.color.set(redPhase ? '#3B82F6' : '#FF2A54');
-        leftBeamMat.opacity = 0.065;
-        rightBeamMat.opacity = 0.065;
+        leftBeamMat.opacity = 0.06;
+        rightBeamMat.opacity = 0.06;
       } else if (isGold) {
         leftSpot.color.set('#FFB800');
         rightSpot.color.set('#FFE07D');
-        leftSpot.intensity = 16 + smoothedVoice * 18;
-        rightSpot.intensity = 16 + smoothedVoice * 18;
+        leftSpot.intensity = 15 + smoothedVoice * 16;
+        rightSpot.intensity = 15 + smoothedVoice * 16;
         leftBeamMat.color.set('#FFB800');
         rightBeamMat.color.set('#FFE07D');
-        leftBeamMat.opacity = 0.045 + smoothedVoice * 0.05;
-        rightBeamMat.opacity = 0.045 + smoothedVoice * 0.05;
+        leftBeamMat.opacity = 0.04 + smoothedVoice * 0.045;
+        rightBeamMat.opacity = 0.04 + smoothedVoice * 0.045;
         archNeonMat.emissive.set('#FFE07D');
-        archNeonMat.emissiveIntensity = 1.65;
+        archNeonMat.emissiveIntensity = 1.05;
+      } else if (isBlitz) {
+        const pulse = 0.5 + 0.5 * Math.sin(now * 0.0085);
+        leftSpot.color.set('#FF2A54');
+        rightSpot.color.set('#FFB800');
+        leftSpot.intensity = 12 + pulse * 8 + smoothedVoice * 10;
+        rightSpot.intensity = 12 + (1 - pulse) * 8 + smoothedVoice * 10;
+        leftBeamMat.color.set('#FF2A54');
+        rightBeamMat.color.set('#FFB800');
+        leftBeamMat.opacity = 0.036 + pulse * 0.03;
+        rightBeamMat.opacity = 0.036 + (1 - pulse) * 0.03;
+        archNeonMat.emissive.set('#FF2A54');
+        archNeonMat.emissiveIntensity = 0.65 + pulse * 0.4;
+      } else if (isHype) {
+        leftSpot.color.set('#FF7A00');
+        rightSpot.color.set('#00F5A0');
+        leftSpot.intensity = 11.5 + smoothedVoice * 14;
+        rightSpot.intensity = 11 + smoothedVoice * 14;
+        leftBeamMat.color.set('#FF7A00');
+        rightBeamMat.color.set('#00F5A0');
+        leftBeamMat.opacity = 0.034 + smoothedVoice * 0.04;
+        rightBeamMat.opacity = 0.034 + smoothedVoice * 0.04;
+        archNeonMat.emissive.set('#00F5A0');
+        archNeonMat.emissiveIntensity = 0.55 + smoothedVoice * 0.55;
       } else {
         leftSpot.color.set('#FFB800');
         rightSpot.color.set('#7B2CBF');
@@ -1194,10 +1245,10 @@ export default function Studio3D({
         rightSpot.intensity = 8.5 + smoothedVoice * 14;
         leftBeamMat.color.set('#FFB800');
         rightBeamMat.color.set('#7B2CBF');
-        leftBeamMat.opacity = 0.028 + smoothedVoice * 0.04;
-        rightBeamMat.opacity = 0.024 + smoothedVoice * 0.04;
+        leftBeamMat.opacity = 0.025 + smoothedVoice * 0.035;
+        rightBeamMat.opacity = 0.022 + smoothedVoice * 0.035;
         archNeonMat.emissive.set('#FFB800');
-        archNeonMat.emissiveIntensity = 1.05 + smoothedVoice * 0.9;
+        archNeonMat.emissiveIntensity = 0.42 + smoothedVoice * 0.55;
       }
 
       // 2. Dynamic 24 Gold LED Bulbs Marquee Chase
@@ -1387,6 +1438,12 @@ export default function Studio3D({
       apiRef.current?.triggerMemeVisuals(activeMemeTrigger);
     }
   }, [activeMemeTrigger]);
+
+  useEffect(() => {
+    if (likeExplosionTs > 0) {
+      apiRef.current?.triggerLikeExplosion();
+    }
+  }, [likeExplosionTs]);
 
   return (
     <div

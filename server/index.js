@@ -61,8 +61,11 @@ app.get('/health', (_req, res) => {
     ok: true,
     service: 'bankrot-chy-korol-3d-server',
     uptime: Math.round(process.uptime()),
+    words: WORDS.length,
     tiktok: engine.tiktokStatus,
     round: engine.roundNumber,
+    cpm: engine.cpm,
+    trafficMode: engine.trafficMode,
   });
 });
 
@@ -105,7 +108,7 @@ app.get('/avatar', async (req, res) => {
 
 const server = http.createServer(app);
 const io = new SocketIOServer(server, {
-  maxHttpBufferSize: 4 * 1024 * 1024, // Supports custom MP3 meme sync up to 1.5MB base64
+  maxHttpBufferSize: 8 * 1024 * 1024, // Supports custom MP3 meme, letter-alphabet, and bg music sync
   cors: {
     origin: ALLOWED_ORIGIN === '*' ? true : ALLOWED_ORIGIN.split(','),
     methods: ['GET', 'POST'],
@@ -113,6 +116,8 @@ const io = new SocketIOServer(server, {
 });
 
 const customMemesMap = new Map(); // slot -> { slot, name, dataUrl, size, updatedAt }
+const customLetterMemesMap = new Map(); // letter -> { letter, name, dataUrl, size, updatedAt }
+let customBgMusic = null; // { id: 'bg_custom', name, dataUrl, size, updatedAt } | null
 
 const engine = new GameEngineCore(WORDS, {
   onChange: (adminSnapshot, instance) => {
@@ -120,7 +125,19 @@ const engine = new GameEngineCore(WORDS, {
     io.to('viewers').emit('state:sync', instance.getSnapshot(false));
   },
   onSfx: (sfxId) => {
-    io.emit('sfx:play', { sfxId });
+    io.to('viewers').emit('sfx:play', { sfxId });
+  },
+  onLetterMeme: (letter) => {
+    io.to('viewers').emit('letter:meme-play', { letter, ts: Date.now() });
+  },
+  onBotSpeak: (payload) => {
+    io.to('viewers').emit('bot:speak', payload);
+  },
+  onRoast: (payload) => {
+    io.to('viewers').emit('roast:trigger', payload);
+  },
+  onLikeExplosion: () => {
+    io.to('viewers').emit('like:explosion', { ts: Date.now() });
   },
 });
 
@@ -128,61 +145,84 @@ setInterval(() => {
   engine.tickSecond();
 }, 1000);
 
-// Optional Rehearsal Simulator on Server
+// Optional Rehearsal Simulator on Server (Quiet / Normal / Crowd 500+ CPM)
 let simTimer = null;
 const UKR_FREQ_LETTERS = [
   'А', 'О', 'Е', 'И', 'І', 'Н', 'Т', 'Р', 'С', 'К', 'Л', 'М', 'П', 'В', 'Д', 'Я', 'У', 'З', 'Б',
 ];
 
-function setServerSimulator(running, intensity = 5) {
-  engine.simStatus = { running: Boolean(running), intensity: Number(intensity) || 5 };
+function emitOneSimPacket(profile) {
+  const bot = SIM_BOTS[Math.floor(Math.random() * SIM_BOTS.length)];
+  const user = {
+    uniqueId: bot.uniqueId,
+    nickname: bot.nickname,
+    avatar: getDiceBearAvatar(bot.uniqueId),
+  };
+  const roll = Math.random();
+  if (roll < 0.54) {
+    const chars = Array.from(engine.currentWord?.word || '');
+    const hidden = chars.filter((c, i) => !engine.revealedMask[i]);
+    const ch =
+      hidden.length && Math.random() < 0.5
+        ? hidden[Math.floor(Math.random() * hidden.length)]
+        : UKR_FREQ_LETTERS[Math.floor(Math.random() * UKR_FREQ_LETTERS.length)];
+    engine.handleChatMessage(user, ch);
+  } else if (roll < 0.76) {
+    engine.handleChatMessage(
+      user,
+      FUNNY_WRONG_GUESSES[Math.floor(Math.random() * FUNNY_WRONG_GUESSES.length)]
+    );
+  } else if (roll < 0.91) {
+    engine.handleLike(user, profile === 'crowd' ? 35 : 15);
+  } else if (roll < 0.97) {
+    const tier2 = Math.random() < 0.25;
+    engine.handleGift(user, {
+      giftName: tier2 ? 'Капелюх 🎩' : 'Троянда 🌹',
+      diamondCount: tier2 ? 29 : 1,
+      comboCount: profile === 'crowd' ? 3 : 1,
+    });
+  } else {
+    const openCount = engine.revealedMask.filter(Boolean).length;
+    if (openCount >= Math.ceil(engine.revealedMask.length * 0.45)) {
+      engine.handleChatMessage(user, engine.currentWord.word);
+    } else {
+      engine.handleChatMessage(
+        user,
+        FUNNY_WRONG_GUESSES[Math.floor(Math.random() * FUNNY_WRONG_GUESSES.length)]
+      );
+    }
+  }
+}
+
+function setServerSimulator(running, intensity = 5, profile = null) {
+  const nextProfile = profile || engine.simStatus.profile || 'normal';
+  engine.simStatus = {
+    running: Boolean(running),
+    intensity: Number(intensity) || 5,
+    profile: nextProfile,
+  };
   if (simTimer) {
     clearInterval(simTimer);
     simTimer = null;
   }
   if (running) {
-    const ms = Math.max(380, 2200 - engine.simStatus.intensity * 175);
+    const ms =
+      nextProfile === 'crowd'
+        ? 220
+        : nextProfile === 'quiet'
+          ? 5200
+          : Math.max(420, 2200 - engine.simStatus.intensity * 175);
+
     simTimer = setInterval(() => {
-      const bot = SIM_BOTS[Math.floor(Math.random() * SIM_BOTS.length)];
-      const user = {
-        uniqueId: bot.uniqueId,
-        nickname: bot.nickname,
-        avatar: getDiceBearAvatar(bot.uniqueId),
-      };
-      const roll = Math.random();
-      if (roll < 0.66) {
-        const chars = Array.from(engine.currentWord?.word || '');
-        const hidden = chars.filter((c, i) => !engine.revealedMask[i]);
-        const ch =
-          hidden.length && Math.random() < 0.52
-            ? hidden[Math.floor(Math.random() * hidden.length)]
-            : UKR_FREQ_LETTERS[Math.floor(Math.random() * UKR_FREQ_LETTERS.length)];
-        engine.handleChatMessage(user, ch);
-      } else if (roll < 0.88) {
-        engine.handleChatMessage(
-          user,
-          FUNNY_WRONG_GUESSES[Math.floor(Math.random() * FUNNY_WRONG_GUESSES.length)]
-        );
-      } else if (roll < 0.96) {
-        const tier2 = Math.random() < 0.25;
-        engine.handleGift(user, {
-          giftName: tier2 ? 'Капелюх 🎩' : 'Троянда 🌹',
-          diamondCount: tier2 ? 29 : 1,
-        });
+      if (nextProfile === 'crowd') {
+        emitOneSimPacket('crowd');
+        emitOneSimPacket('crowd');
       } else {
-        const openCount = engine.revealedMask.filter(Boolean).length;
-        if (openCount >= Math.ceil(engine.revealedMask.length * 0.45)) {
-          engine.handleChatMessage(user, engine.currentWord.word);
-        } else {
-          engine.handleChatMessage(
-            user,
-            FUNNY_WRONG_GUESSES[Math.floor(Math.random() * FUNNY_WRONG_GUESSES.length)]
-          );
-        }
+        emitOneSimPacket(nextProfile);
       }
     }, ms);
   }
-  engine.emitChange();
+  engine.emitChange(true);
 }
 
 // =========================================================
@@ -225,7 +265,7 @@ async function disconnectTikTok() {
     viewerCount: 0,
     error: null,
   };
-  engine.emitChange();
+  engine.emitChange(true);
 }
 
 async function connectTikTok(rawUsername) {
@@ -239,7 +279,7 @@ async function connectTikTok(rawUsername) {
     viewerCount: 0,
     error: null,
   };
-  engine.emitChange();
+  engine.emitChange(true);
 
   const conn = new TikTokLiveConnection(cleanUser, {
     processInitialData: false,
@@ -260,7 +300,7 @@ async function connectTikTok(rawUsername) {
       nickname: 'TikTok LIVE',
       text: `Підключено до @${cleanUser}!`,
     });
-    engine.emitChange();
+    engine.emitChange(true);
   });
 
   conn.on(ControlEvent.DISCONNECTED, () => {
@@ -271,25 +311,25 @@ async function connectTikTok(rawUsername) {
         viewerCount: 0,
         error: null,
       };
-      engine.emitChange();
+      engine.emitChange(true);
     }
   });
 
   conn.on(ControlEvent.ERROR, (err) => {
     engine.tiktokStatus.error = err?.info || err?.message || 'Помилка стріму';
-    engine.emitChange();
+    engine.emitChange(true);
   });
 
   conn.on(WebcastEvent.STREAM_END, () => {
     engine.tiktokStatus.state = 'disconnected';
     engine._addFeed({ type: 'system', nickname: 'TikTok LIVE', text: 'Стрім завершено.' });
-    engine.emitChange();
+    engine.emitChange(true);
   });
 
   conn.on(WebcastEvent.ROOM_USER, (data) => {
     if (typeof data?.viewerCount === 'number') {
       engine.tiktokStatus.viewerCount = data.viewerCount;
-      engine.emitChange();
+      engine.emitChange(false);
     }
   });
 
@@ -304,9 +344,7 @@ async function connectTikTok(rawUsername) {
   conn.on(WebcastEvent.LIKE, (data) => {
     const user = extractUser(data);
     const count = Number(data?.likeCount || 1);
-    const p = engine._ensurePlayer(user);
-    p.score += Math.min(25, Math.max(1, Math.round(count / 5)));
-    engine.emitChange();
+    engine.handleLike(user, count);
   });
 
   conn.on(WebcastEvent.GIFT, (data) => {
@@ -337,6 +375,7 @@ async function connectTikTok(rawUsername) {
     engine.handleGift(user, {
       giftName,
       diamondCount: unitDiamonds * repeatCount,
+      comboCount: repeatCount,
     });
   });
 
@@ -349,7 +388,7 @@ async function connectTikTok(rawUsername) {
       viewerCount: 0,
       error: err?.message || 'Не вдалося підключитись (можливо, канал не в ефірі)',
     };
-    engine.emitChange();
+    engine.emitChange(true);
   }
 }
 
@@ -364,8 +403,17 @@ io.on('connection', (socket) => {
     socket.data.role = isAdmin ? 'admin' : 'viewer';
     socket.join(isAdmin ? 'admins' : 'viewers');
     socket.emit('state:sync', engine.getSnapshot(isAdmin));
+
     if (customMemesMap.size > 0) {
       socket.emit('meme:sync-all', { items: Object.fromEntries(customMemesMap.entries()) });
+    }
+    if (customLetterMemesMap.size > 0) {
+      socket.emit('letter-meme:sync-all', {
+        items: Object.fromEntries(customLetterMemesMap.entries()),
+      });
+    }
+    if (customBgMusic) {
+      socket.emit('music:sync', { track: customBgMusic });
     }
     if (!isAdmin && hostMicActive) {
       socket.emit('rtc:host-ready');
@@ -376,6 +424,7 @@ io.on('connection', (socket) => {
   socket.on('admin:next-round', () => engine.nextRound());
   socket.on('admin:reveal-letter', () => engine.revealRandomLetter(1));
   socket.on('admin:reveal-hint', ({ which }) => engine.revealHint(which));
+  socket.on('admin:trigger-blitz', () => engine.triggerBlitzRound());
   socket.on('admin:manual-spin', () => {
     const bot = SIM_BOTS[Math.floor(Math.random() * SIM_BOTS.length)];
     engine.enqueueSpin({
@@ -397,10 +446,20 @@ io.on('connection', (socket) => {
   socket.on('admin:category-filter', ({ category }) => engine.setCategoryFilter(category));
   socket.on('admin:reset-leaderboard', () => engine.resetLeaderboard());
   socket.on('admin:custom-word', (payload) => engine.setCustomWord(payload));
-  socket.on('admin:play-sfx', ({ sfxId }) => io.emit('sfx:play', { sfxId }));
+  socket.on('admin:set-like-target', ({ target }) => engine.setLikeTarget(target));
+  socket.on('admin:set-audio-settings', (patch) => engine.updateAudioSettings(patch));
+  socket.on('admin:roast-comment', (payload) => engine.roastComment(payload));
+  socket.on('admin:bot-speak', ({ text }) => engine.speakCustomBotText(text, true));
+
+  socket.on('admin:play-sfx', ({ sfxId }) => io.to('viewers').emit('sfx:play', { sfxId }));
   socket.on('admin:play-meme', ({ slot, meme }) => {
     io.to('viewers').emit('meme:trigger', { slot: Number(slot), meme, ts: Date.now() });
   });
+  socket.on('admin:play-letter-meme', ({ letter }) => {
+    io.to('viewers').emit('letter:meme-play', { letter, ts: Date.now() });
+  });
+
+  // 12 Meme Slots MP3 sync
   socket.on('meme:upload', (item) => {
     const slot = Number(item?.slot);
     if (!slot || slot < 1 || slot > 12 || typeof item?.dataUrl !== 'string') return;
@@ -420,7 +479,49 @@ io.on('connection', (socket) => {
     customMemesMap.delete(s);
     socket.broadcast.emit('meme:sync-slot', { slot: s, item: null });
   });
-  socket.on('admin:sim-toggle', ({ running, intensity }) => setServerSimulator(running, intensity));
+
+  // 33-Letter Meme Alphabet MP3 sync
+  socket.on('letter-meme:upload', (item) => {
+    const letter = String(item?.letter || '').toUpperCase();
+    if (!letter || letter.length !== 1 || typeof item?.dataUrl !== 'string') return;
+    if (item.dataUrl.length > 1.8 * 1024 * 1024) return;
+    const saved = {
+      letter,
+      name: String(item.name || `${letter}.mp3`).slice(0, 64),
+      dataUrl: item.dataUrl,
+      size: Number(item.size || item.dataUrl.length),
+      updatedAt: Date.now(),
+    };
+    customLetterMemesMap.set(letter, saved);
+    socket.broadcast.emit('letter-meme:sync-slot', { letter, item: saved });
+  });
+  socket.on('letter-meme:delete', ({ letter }) => {
+    const l = String(letter || '').toUpperCase();
+    customLetterMemesMap.delete(l);
+    socket.broadcast.emit('letter-meme:sync-slot', { letter: l, item: null });
+  });
+
+  // Custom Background Music track sync
+  socket.on('music:upload', (item) => {
+    if (typeof item?.dataUrl !== 'string' || item.dataUrl.length > 7.5 * 1024 * 1024) return;
+    customBgMusic = {
+      id: 'bg_custom',
+      name: String(item.name || 'custom-bg.mp3').slice(0, 64),
+      dataUrl: item.dataUrl,
+      size: Number(item.size || item.dataUrl.length),
+      updatedAt: Date.now(),
+    };
+    socket.broadcast.emit('music:sync', { track: customBgMusic });
+  });
+  socket.on('music:delete', () => {
+    customBgMusic = null;
+    socket.broadcast.emit('music:sync', { track: null });
+  });
+
+  // Simulator controls
+  socket.on('admin:sim-toggle', ({ running, intensity, profile }) =>
+    setServerSimulator(running, intensity, profile)
+  );
   socket.on('admin:test-event', ({ kind }) => {
     const bot = SIM_BOTS[Math.floor(Math.random() * SIM_BOTS.length)];
     const user = {
@@ -428,14 +529,24 @@ io.on('connection', (socket) => {
       nickname: bot.nickname,
       avatar: getDiceBearAvatar(bot.uniqueId),
     };
-    if (kind === 'rose') engine.handleGift(user, { giftName: 'Троянда 🌹', diamondCount: 1 });
-    else if (kind === 'box')
-      engine.handleGift(user, { giftName: 'Неонова Скринька 📦', diamondCount: 49 });
-    else if (kind === 'sniper')
+    if (kind === 'rose') {
+      engine.handleGift(user, { giftName: 'Троянда 🌹', diamondCount: 1, instant: true });
+    } else if (kind === 'combo') {
+      engine.handleGift(user, { giftName: 'Комбо-Серце 💝', diamondCount: 15, comboCount: 15 });
+    } else if (kind === 'box') {
+      engine.handleGift(user, { giftName: 'Неонова Скринька 📦', diamondCount: 49, instant: true });
+    } else if (kind === 'sniper') {
       engine.handleGift(user, { giftName: 'Снайпер-Промінь 🎯', diamondCount: 199 });
-    else if (kind === 'galaxy')
+    } else if (kind === 'galaxy') {
       engine.handleGift(user, { giftName: 'Галактика 🌌', diamondCount: 1000 });
-    else if (kind === 'win') engine.handleChatMessage(user, engine.currentWord.word);
+    } else if (kind === 'like100') {
+      const need = Math.max(150, engine._getLikeTarget() - engine.likeMeter.current);
+      engine.handleLike(user, need);
+    } else if (kind === 'blitz') {
+      engine.triggerBlitzRound();
+    } else if (kind === 'win') {
+      engine.handleChatMessage(user, engine.currentWord.word);
+    }
   });
 
   socket.on('wheel:landed', ({ eventId }) => engine.resolveSpinEvent(eventId));
@@ -444,7 +555,7 @@ io.on('connection', (socket) => {
   socket.on('tiktok:connect', ({ username }) => connectTikTok(username));
   socket.on('tiktok:disconnect', () => disconnectTikTok());
 
-  // WebRTC Signaling Relay
+  // WebRTC Signaling Relay (untouched)
   socket.on('rtc:host-ready', () => {
     hostMicActive = true;
     io.to('viewers').emit('rtc:host-ready');
