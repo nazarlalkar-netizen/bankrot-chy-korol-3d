@@ -10,7 +10,7 @@ export default function App() {
   return (
     <Suspense
       fallback={
-        <div className="grid min-h-[100dvh] place-items-center bg-[#050612] text-xs font-bold tracking-widest text-cyan-300">
+        <div className="font-display grid min-h-[100dvh] place-items-center bg-[#05070f] text-xs font-extrabold tracking-widest text-amber-300">
           ЗАВАНТАЖЕННЯ СТУДІЇ 3D…
         </div>
       }

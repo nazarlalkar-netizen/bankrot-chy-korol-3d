@@ -2,14 +2,13 @@
 
 @layer base {
   :root {
-    --bg-studio: #050612;
-    --bg-panel: rgba(10, 14, 34, 0.78);
-    --bg-panel-solid: #0a0e22;
-    --neon-cyan: #00f0ff;
-    --neon-magenta: #ff2e93;
-    --neon-gold: #fbbf24;
-    --neon-emerald: #10b981;
-    --neon-crimson: #ff1e56;
+    --bg-obsidian: #05070f;
+    --bg-obsidian-elevated: #0d1224;
+    --gold-primary: #ffb800;
+    --gold-light: #ffe07d;
+    --emerald-neon: #00f5a0;
+    --royal-violet: #7b2cbf;
+    --crimson-bankrupt: #ff2a54;
     --text-primary: #f8fafc;
     --text-muted: #94a3b8;
     --font-display: 'Unbounded', 'Manrope', system-ui, sans-serif;
@@ -29,9 +28,10 @@
     margin: 0;
     padding: 0;
     min-block-size: 100dvh;
-    background-color: var(--bg-studio);
+    background-color: var(--bg-obsidian);
     color: var(--text-primary);
     font-family: var(--font-body);
+    line-height: 1.45;
     -webkit-font-smoothing: antialiased;
     overscroll-behavior: none;
   }
@@ -48,7 +48,7 @@
   }
 
   :where(a:any-link, button, input, select, textarea, [role="tab"]):focus-visible {
-    outline: 2px solid var(--neon-cyan);
+    outline: 2px solid var(--gold-primary);
     outline-offset: 2px;
   }
 }
@@ -61,14 +61,14 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 9:16 TikTok Broadcast Stage */
+/* 9:16 Luxury Broadcast Stage */
 .broadcast-viewport {
   position: relative;
   width: 100dvw;
   height: 100dvh;
   display: grid;
   place-items: center;
-  background: radial-gradient(circle at 50% 35%, #0c1028 0%, #050612 68%, #020308 100%);
+  background: radial-gradient(circle at 50% 35%, #11162c 0%, #05070f 68%, #020308 100%);
   overflow: hidden;
 }
 
@@ -79,28 +79,36 @@
   max-width: 100dvw;
   max-height: 100dvh;
   overflow: hidden;
-  background-color: var(--bg-studio);
+  background-color: var(--bg-obsidian);
   isolation: isolate;
 }
 
-/* On wider / desktop viewports, render crisp centered 9:16 frame */
 @media (min-aspect-ratio: 10 / 16) {
   .stage-9-16 {
     width: auto;
     height: min(100dvh, 960px);
     aspect-ratio: 9 / 16;
-    border-radius: 26px;
+    border-radius: 28px;
     box-shadow:
-      0 0 0 1px rgba(255, 255, 255, 0.08),
-      0 30px 90px rgba(0, 0, 0, 0.85),
-      0 0 70px rgba(0, 240, 255, 0.08);
+      0 0 0 1px rgba(255, 184, 0, 0.2),
+      0 32px 96px rgba(0, 0, 0, 0.9),
+      0 0 70px rgba(255, 184, 0, 0.08);
   }
 }
 
-/* Native accessible switch styling + fallback */
+/* Gold Gradient Border Surface */
+.luxury-gold-card {
+  background: linear-gradient(160deg, rgba(13, 18, 36, 0.9), rgba(6, 9, 20, 0.92));
+  border: 1px solid rgba(255, 184, 0, 0.38);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 224, 125, 0.16),
+    0 14px 36px rgba(0, 0, 0, 0.55);
+}
+
+/* Native accessible switch styling */
 input[type="checkbox"][switch],
 input[type="checkbox"][role="switch"] {
-  accent-color: var(--neon-cyan);
+  accent-color: var(--gold-primary);
   cursor: pointer;
 }
 
@@ -109,34 +117,104 @@ input[type="checkbox"][role="switch"] {
   opacity: 1;
   transform: translateY(0) scale(1);
   transition:
-    opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @starting-style {
   .event-banner-enter {
     opacity: 0;
-    transform: translateY(12px) scale(0.95);
+    transform: translateY(10px) scale(0.94);
+  }
+}
+
+/* Meme Stamp Pop Animation */
+.meme-stamp-enter {
+  opacity: 1;
+  transform: scale(1) rotate(-4deg);
+  transition:
+    opacity 0.2s ease-out,
+    transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@starting-style {
+  .meme-stamp-enter {
+    opacity: 0;
+    transform: scale(0.45) rotate(-12deg);
+  }
+}
+
+/* Top-layer bottom-sheet dialog for "Всі 12 мемів" */
+dialog.meme-sheet {
+  margin: auto 0 0 0;
+  width: 100%;
+  max-width: 100%;
+  max-height: 78dvh;
+  border: 0;
+  border-top: 1px solid rgba(255, 184, 0, 0.35);
+  border-radius: 24px 24px 0 0;
+  background: linear-gradient(180deg, #0d1224 0%, #05070f 100%);
+  color: var(--text-primary);
+  padding: 0;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.24s;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.meme-sheet {
+    transform: translateY(28px);
+  }
+}
+
+dialog.meme-sheet[open] {
+  opacity: 1;
+  transform: translateY(0);
+
+  @starting-style {
+    opacity: 0;
+    transform: translateY(28px);
+  }
+}
+
+dialog.meme-sheet::backdrop {
+  background-color: rgba(3, 5, 12, 0);
+  backdrop-filter: blur(4px);
+  transition-property: background-color, display, overlay;
+  transition-duration: 0.24s;
+  transition-behavior: allow-discrete;
+}
+
+dialog.meme-sheet[open]::backdrop {
+  background-color: rgba(3, 5, 12, 0.72);
+
+  @starting-style {
+    background-color: rgba(3, 5, 12, 0);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .event-banner-enter {
+  .event-banner-enter,
+  .meme-stamp-enter,
+  dialog.meme-sheet {
     transition-duration: 0.1s;
     transform: none;
   }
 
   @starting-style {
-    .event-banner-enter {
+    .event-banner-enter,
+    .meme-stamp-enter,
+    dialog.meme-sheet[open] {
       transform: none;
     }
   }
 }
 
-/* Subtle pulsing host mic halo */
 .mic-pulse {
   @media (prefers-reduced-motion: no-preference) {
-    animation: micPulse 1.4s ease-in-out infinite;
+    animation: micPulse 1.3s ease-in-out infinite;
   }
 }
 
@@ -147,11 +225,11 @@ input[type="checkbox"][role="switch"] {
   }
   50% {
     opacity: 1;
-    transform: scale(1.18);
+    transform: scale(1.22);
   }
 }
 
-/* Wave progress bar */
+/* Luxury Gold/Emerald Progress Bar */
 progress.wave-progress {
   appearance: none;
   -webkit-appearance: none;
@@ -169,27 +247,31 @@ progress.wave-progress::-webkit-progress-bar {
 }
 
 progress.wave-progress::-webkit-progress-value {
-  background: linear-gradient(90deg, #00f0ff, #ff2e93);
+  background: linear-gradient(90deg, #ffb800, #00f5a0);
   border-radius: 999px;
   transition: width 0.25s linear;
 }
 
 progress.wave-progress::-moz-progress-bar {
-  background: linear-gradient(90deg, #00f0ff, #ff2e93);
+  background: linear-gradient(90deg, #ffb800, #00f5a0);
   border-radius: 999px;
 }
 
-/* Touch targets on mobile admin */
 .admin-root :where(button, select, input:not([type="checkbox"], [type="range"])) {
-  min-block-size: var(--target-size);
+  min-block-size: 38px;
 }
 
-/* Thin subtle scrollbar inside admin logs */
+@media (pointer: coarse) {
+  .admin-root :where(button, select, input:not([type="checkbox"], [type="range"])) {
+    min-block-size: 42px;
+  }
+}
+
 .subtle-scroll::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+  width: 4px;
+  height: 4px;
 }
 .subtle-scroll::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.3);
+  background: rgba(255, 184, 0, 0.3);
   border-radius: 999px;
 }

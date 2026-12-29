@@ -105,11 +105,14 @@ app.get('/avatar', async (req, res) => {
 
 const server = http.createServer(app);
 const io = new SocketIOServer(server, {
+  maxHttpBufferSize: 4 * 1024 * 1024, // Supports custom MP3 meme sync up to 1.5MB base64
   cors: {
     origin: ALLOWED_ORIGIN === '*' ? true : ALLOWED_ORIGIN.split(','),
     methods: ['GET', 'POST'],
   },
 });
+
+const customMemesMap = new Map(); // slot -> { slot, name, dataUrl, size, updatedAt }
 
 const engine = new GameEngineCore(WORDS, {
   onChange: (adminSnapshot, instance) => {
@@ -361,6 +364,9 @@ io.on('connection', (socket) => {
     socket.data.role = isAdmin ? 'admin' : 'viewer';
     socket.join(isAdmin ? 'admins' : 'viewers');
     socket.emit('state:sync', engine.getSnapshot(isAdmin));
+    if (customMemesMap.size > 0) {
+      socket.emit('meme:sync-all', { items: Object.fromEntries(customMemesMap.entries()) });
+    }
     if (!isAdmin && hostMicActive) {
       socket.emit('rtc:host-ready');
     }
@@ -392,6 +398,28 @@ io.on('connection', (socket) => {
   socket.on('admin:reset-leaderboard', () => engine.resetLeaderboard());
   socket.on('admin:custom-word', (payload) => engine.setCustomWord(payload));
   socket.on('admin:play-sfx', ({ sfxId }) => io.emit('sfx:play', { sfxId }));
+  socket.on('admin:play-meme', ({ slot, meme }) => {
+    io.to('viewers').emit('meme:trigger', { slot: Number(slot), meme, ts: Date.now() });
+  });
+  socket.on('meme:upload', (item) => {
+    const slot = Number(item?.slot);
+    if (!slot || slot < 1 || slot > 12 || typeof item?.dataUrl !== 'string') return;
+    if (item.dataUrl.length > 2.4 * 1024 * 1024) return;
+    const saved = {
+      slot,
+      name: String(item.name || `slot-${slot}.mp3`).slice(0, 64),
+      dataUrl: item.dataUrl,
+      size: Number(item.size || item.dataUrl.length),
+      updatedAt: Date.now(),
+    };
+    customMemesMap.set(slot, saved);
+    socket.broadcast.emit('meme:sync-slot', { slot, item: saved });
+  });
+  socket.on('meme:delete', ({ slot }) => {
+    const s = Number(slot);
+    customMemesMap.delete(s);
+    socket.broadcast.emit('meme:sync-slot', { slot: s, item: null });
+  });
   socket.on('admin:sim-toggle', ({ running, intensity }) => setServerSimulator(running, intensity));
   socket.on('admin:test-event', ({ kind }) => {
     const bot = SIM_BOTS[Math.floor(Math.random() * SIM_BOTS.length)];

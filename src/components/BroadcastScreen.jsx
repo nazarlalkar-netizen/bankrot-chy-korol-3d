@@ -1,16 +1,27 @@
 import { useEffect, useState } from 'react';
-import { Crown, Mic, Shield, Sparkles, Volume2, ExternalLink } from 'lucide-react';
+import {
+  Crown,
+  Mic,
+  Volume2,
+  Sparkles,
+  Pause,
+  Shield,
+  Package,
+  Crosshair,
+  Flame,
+  Trophy,
+} from 'lucide-react';
 import Studio3D from './Studio3D.jsx';
 import { useGameBridge } from '../engine/useGameBridge.js';
-import { resolveAvatarUrl, getDiceBearAvatar } from '../data/gameConstants.js';
+import { resolveAvatarUrl } from '../data/gameConstants.js';
 
-function truncateNick(name, max = 10) {
-  const s = String(name || 'Гість').trim();
-  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
+function formatScore(val) {
+  return Number(val || 0).toLocaleString('uk-UA');
 }
 
-function formatScore(num) {
-  return new Intl.NumberFormat('uk-UA').format(Math.max(0, Math.round(num || 0)));
+function truncateNick(nick, max = 10) {
+  const s = String(nick || 'Глядач');
+  return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
 
 export default function BroadcastScreen() {
@@ -21,86 +32,72 @@ export default function BroadcastScreen() {
     unlockStudioAudio,
     hostMicLive,
     hostVoiceLevelRef,
+    activeMemeTrigger,
     actions,
   } = useGameBridge('viewer');
 
   const [reducedMotion, setReducedMotion] = useState(false);
-  const [letterOpenerToast, setLetterOpenerToast] = useState(null);
-  const [challengeRemaining, setChallengeRemaining] = useState(12);
+  const [visibleOpener, setVisibleOpener] = useState(null);
+  const [visibleMemeStamp, setVisibleMemeStamp] = useState(null);
 
   useEffect(() => {
-    document.title = 'БАНКРОТ ЧИ КОРОЛЬ 3D — Прямий Ефір';
     const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    if (mq) {
-      setReducedMotion(mq.matches);
-      const onChange = (e) => setReducedMotion(e.matches);
-      mq.addEventListener?.('change', onChange);
-      return () => mq.removeEventListener?.('change', onChange);
-    }
-    return undefined;
+    if (!mq) return;
+    setReducedMotion(mq.matches);
+    const onChange = (e) => setReducedMotion(e.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
   }, []);
 
-  // Show 1.8s opener badge when a letter wave hits or misses
-  const lastWaveTs = gameState?.letterWave?.lastResult?.ts;
+  // 1.8s opener badge when a letter wave reveals tile(s)
+  const lastResultTs = gameState?.letterWave?.lastResult?.ts;
   useEffect(() => {
     const res = gameState?.letterWave?.lastResult;
-    if (!res) return undefined;
-    setLetterOpenerToast(res);
-    const t = setTimeout(() => setLetterOpenerToast(null), 1850);
-    return () => clearTimeout(t);
-  }, [lastWaveTs, gameState?.letterWave?.lastResult]);
+    if (!res?.ts || !res?.found) return;
+    setVisibleOpener(res);
+    const timer = setTimeout(() => setVisibleOpener(null), 1800);
+    return () => clearTimeout(timer);
+  }, [lastResultTs]);
 
-  // Challenge countdown tick
-  const activeEvent = gameState?.activeEvent || null;
+  // 1.5s center meme stamp triggered from Admin soundboard
   useEffect(() => {
-    if (!activeEvent || activeEvent.type !== 'HOST_CHALLENGE') return undefined;
-    const update = () => {
-      const rem = Math.max(0, Math.ceil((activeEvent.endsAt - Date.now()) / 1000));
-      setChallengeRemaining(rem);
-    };
-    update();
-    const id = setInterval(update, 250);
-    return () => clearInterval(id);
-  }, [activeEvent]);
+    if (!activeMemeTrigger?.ts || !activeMemeTrigger?.meme) return;
+    setVisibleMemeStamp(activeMemeTrigger);
+    const timer = setTimeout(() => setVisibleMemeStamp(null), 1500);
+    return () => clearTimeout(timer);
+  }, [activeMemeTrigger?.ts]);
 
-  const backendBase = conn.mode === 'live' ? conn.backendUrl : '';
   const round = gameState?.round;
   const leaderboard = gameState?.leaderboard || [];
-  const top3 = [leaderboard[0] || null, leaderboard[1] || null, leaderboard[2] || null];
-  const wave = gameState?.letterWave;
+  const letterWave = gameState?.letterWave;
+  const activeEvent = gameState?.activeEvent;
   const isGodMode = Boolean(gameState?.kingOfStream) || activeEvent?.type === 'GOD_MODE';
-  const cameraSlot = Boolean(gameState?.settings?.cameraSlotEnabled);
+  const cameraSlotEnabled = Boolean(gameState?.settings?.cameraSlotEnabled);
 
-  const spinnerAvatar = resolveAvatarUrl(
-    gameState?.currentSpinner?.avatar || getDiceBearAvatar('wheel_star'),
-    backendBase
-  );
+  const rawSpinnerAvatar =
+    activeEvent?.type === 'SPIN'
+      ? activeEvent.payload?.spinner?.avatar
+      : activeEvent?.type === 'BLACK_BOX'
+        ? activeEvent.payload?.player?.avatar
+        : gameState?.currentSpinner?.avatar || leaderboard[0]?.avatar || '';
 
-  const hasBigDimEvent =
+  const spinnerAvatar = resolveAvatarUrl(rawSpinnerAvatar, conn.backendUrl);
+
+  const top3 = [leaderboard[0] || null, leaderboard[1] || null, leaderboard[2] || null];
+  const waveDuration = Math.max(1, letterWave?.duration || 15);
+  const waveLeft = Math.max(0, letterWave?.secondsLeft ?? 15);
+  const hasOverlayModal =
     activeEvent &&
-    ['BLACK_BOX', 'SNIPER', 'GOD_MODE', 'ROUND_WIN', 'HOST_CHALLENGE'].includes(activeEvent.type);
+    ['BLACK_BOX', 'SNIPER', 'GOD_MODE', 'HOST_CHALLENGE', 'ROUND_WIN'].includes(activeEvent.type);
 
   return (
-    <main className="broadcast-viewport">
-      {/* Desktop helper bar strictly outside the 9:16 TikTok frame */}
-      <div className="hidden lg:flex fixed right-6 top-6 z-40 items-center gap-2">
-        <a
-          href="/admin"
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-2 rounded-full border border-cyan-400/35 bg-[#0a0f26]/90 px-4 py-2 text-xs font-bold text-cyan-200 backdrop-blur-md transition hover:border-cyan-300 hover:bg-cyan-950/60"
-        >
-          <span>Пульт ведучого (/admin)</span>
-          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-        </a>
-      </div>
-
-      {/* 9:16 Broadcast Stage */}
-      <div className="stage-9-16">
-        {/* Three.js 3D Studio Layer */}
+    <main className="broadcast-viewport select-none">
+      <div className="stage-9-16 relative text-slate-100">
+        {/* Full-bleed 3D Luxury PBR Studio */}
         <Studio3D
           revealedLetters={round?.revealedLetters || []}
           activeEvent={activeEvent}
+          activeMemeTrigger={activeMemeTrigger}
           hostVoiceLevelRef={hostVoiceLevelRef}
           spinnerAvatarUrl={spinnerAvatar}
           spinnerNickname={gameState?.currentSpinner?.nickname || ''}
@@ -109,108 +106,131 @@ export default function BroadcastScreen() {
           onWheelSpinComplete={(eventId) => actions.notifyWheelLanded(eventId)}
         />
 
-        {/* Soft Dimming Layer during major 3D events */}
-        <div
-          className={`pointer-events-none absolute inset-0 z-10 transition-opacity duration-300 ${
-            hasBigDimEvent ? 'bg-[#03040c]/55 opacity-100' : 'opacity-0'
-          }`}
-          aria-hidden="true"
-        />
+        {/* Gentle dim backdrop only during center modal events */}
+        {hasOverlayModal && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-10 bg-[#04060e]/50 backdrop-blur-[2px] transition-opacity duration-300"
+          />
+        )}
+
+        {/* King of Stream subtle golden screen aura */}
+        {isGodMode && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-10 rounded-[inherit] border-2 border-amber-400/75 shadow-[inset_0_0_55px_rgba(255,184,0,0.3)]"
+          />
+        )}
 
         {/* =======================================================
-            ZONE 1: 0% - 11% TOP SAFE ZONE (TikTok Top Bar Safe)
+            0% - 11%: TOP TIKTOK SAFE ZONE
            ======================================================= */}
         <header
-          className="pointer-events-none absolute inset-x-0 top-0 z-20 flex h-[11%] items-end justify-between px-3.5 pb-1.5"
-          style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+          style={{ top: 0, height: '11%' }}
+          className="pointer-events-none absolute inset-x-0 z-20 flex items-end justify-between px-3 pb-1.5"
         >
-          <div
-            className={`flex items-center gap-2 transition-transform duration-300 ${
-              cameraSlot ? 'translate-x-0' : ''
-            }`}
-          >
-            <div className="flex items-center gap-1.5 rounded-full border border-cyan-400/25 bg-[#070b1e]/75 px-2.5 py-1 backdrop-blur-md">
-              <Sparkles className="h-3 w-3 text-amber-400" aria-hidden="true" />
-              <span className="font-display text-[10px] font-black tracking-wider text-white">
-                БАНКРОТ ЧИ КОРОЛЬ <span className="text-cyan-300">3D</span>
-              </span>
-            </div>
+          <div className="flex items-center gap-1.5">
+            <span className="font-display rounded-full border border-amber-400/35 bg-[#090d1b]/80 px-2.5 py-0.5 text-[9px] font-extrabold tracking-widest text-amber-300 shadow-sm backdrop-blur-md">
+              БАНКРОТ ЧИ КОРОЛЬ
+            </span>
           </div>
 
-          {/* Host Mic Indicator — shifts smoothly left when TikTok Camera PiP slot is active */}
           <div
-            className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 backdrop-blur-md transition-all duration-300 ${
-              cameraSlot ? '-translate-x-24' : 'translate-x-0'
-            } ${
-              hostMicLive
-                ? 'border-emerald-400/50 bg-emerald-950/75 text-emerald-200'
-                : 'border-white/10 bg-[#070b1e]/65 text-slate-400'
+            className={`pointer-events-auto flex items-center gap-1.5 transition-all duration-300 ${
+              cameraSlotEnabled ? 'mr-[27%]' : ''
             }`}
           >
-            <span
-              className={`h-2 w-2 rounded-full ${
-                hostMicLive ? 'bg-emerald-400 mic-pulse' : 'bg-slate-500'
-              }`}
-            />
-            <Mic className="h-3 w-3" aria-hidden="true" />
-            <span className="text-[10px] font-bold tracking-wide">
-              {hostMicLive ? 'ВЕДУЧИЙ LIVE' : 'ЕФІР'}
-            </span>
+            {hostMicLive && (
+              <span className="flex items-center gap-1 rounded-full border border-emerald-400/45 bg-emerald-950/75 px-2 py-0.5 text-[9px] font-extrabold text-emerald-200 backdrop-blur-md">
+                <Mic className="mic-pulse h-2.5 w-2.5 text-emerald-400" aria-hidden="true" />
+                <span>ГОЛОС</span>
+              </span>
+            )}
+            {!audioUnlocked && (
+              <button
+                type="button"
+                onClick={unlockStudioAudio}
+                className="flex items-center gap-1 rounded-full border border-amber-300/60 bg-amber-500/90 px-2.5 py-1 text-[10px] font-black text-slate-950 shadow-lg shadow-amber-500/25 transition hover:bg-amber-300 active:scale-95"
+              >
+                <Volume2 className="h-3 w-3" aria-hidden="true" />
+                <span>Увімкнути звук</span>
+              </button>
+            )}
           </div>
         </header>
 
         {/* =======================================================
-            ZONE 2: 11% - 19% TOP-3 PEDESTAL + CATEGORY
+            11% - 19%: TOP-3 П'ЄДЕСТАЛ ЕФІРУ + КАТЕГОРІЯ
            ======================================================= */}
         <section
-          aria-label="Рейтинг ТОП-3 ефіру"
-          className="pointer-events-none absolute inset-x-0 top-[11%] z-20 flex h-[8%] flex-col justify-between px-3"
+          aria-label="Лідери ефіру"
+          style={{ top: '11%', height: '8%' }}
+          className="pointer-events-none absolute inset-x-0 z-20 flex flex-col justify-center px-2.5"
         >
-          <div className="grid grid-cols-3 gap-1.5">
+          <div className="grid grid-cols-3 items-center gap-1.5">
             {top3.map((player, idx) => {
               const rank = idx + 1;
-              const borderClass =
-                rank === 1
-                  ? 'border-amber-400/65 bg-amber-950/35 shadow-[0_0_16px_rgba(251,191,36,0.2)]'
-                  : rank === 2
-                    ? 'border-cyan-400/45 bg-[#0a132e]/75'
-                    : 'border-pink-500/40 bg-[#1a0b26]/75';
-              const badgeColor =
-                rank === 1 ? 'text-amber-300' : rank === 2 ? 'text-cyan-300' : 'text-pink-300';
+              const isFirst = rank === 1;
+              const isSecond = rank === 2;
+              const cardBorder = isFirst
+                ? 'border-amber-400/65 bg-gradient-to-b from-amber-950/65 to-[#090d1b]/90 -translate-y-0.5 shadow-[0_6px_18px_rgba(255,184,0,0.18)]'
+                : isSecond
+                  ? 'border-slate-300/40 bg-[#0b1022]/85'
+                  : 'border-orange-500/40 bg-[#120d17]/85';
+              const rankBadge = isFirst
+                ? 'bg-amber-400 text-slate-950'
+                : isSecond
+                  ? 'bg-slate-200 text-slate-950'
+                  : 'bg-orange-400 text-slate-950';
 
               return (
                 <div
                   key={rank}
-                  className={`flex items-center gap-1.5 rounded-xl border px-2 py-1 backdrop-blur-md ${borderClass}`}
+                  className={`flex items-center gap-1.5 rounded-xl border px-1.5 py-1 backdrop-blur-md transition-transform ${cardBorder}`}
                 >
                   <div className="relative shrink-0">
                     <img
-                      src={
-                        player
-                          ? resolveAvatarUrl(player.avatar, backendBase)
-                          : getDiceBearAvatar(`top_${rank}`)
-                      }
+                      src={resolveAvatarUrl(player?.avatar, conn.backendUrl)}
                       alt=""
-                      className="h-6 w-6 rounded-full border border-white/25 object-cover bg-slate-900"
+                      className={`h-7 w-7 rounded-full object-cover ${
+                        isFirst
+                          ? 'ring-2 ring-amber-400'
+                          : isSecond
+                            ? 'ring-1 ring-slate-300'
+                            : 'ring-1 ring-orange-400'
+                      }`}
                     />
-                    {rank === 1 && (
+                    {isFirst ? (
                       <Crown
-                        className="absolute -top-2 -right-1 h-3.5 w-3.5 text-amber-400 drop-shadow"
+                        className="absolute -top-2 left-1/2 h-3.5 w-3.5 -translate-x-1/2 fill-amber-400 text-amber-200 drop-shadow"
                         aria-hidden="true"
                       />
-                    )}
-                    {player?.hasShield && (
-                      <Shield
-                        className="absolute -bottom-1 -right-1 h-3 w-3 text-cyan-300"
-                        aria-hidden="true"
-                      />
+                    ) : (
+                      <span
+                        className={`font-display absolute -bottom-1 -right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full text-[8px] font-black ${rankBadge}`}
+                      >
+                        {rank}
+                      </span>
                     )}
                   </div>
+
                   <div className="min-w-0 flex-1 leading-tight">
-                    <div className={`truncate text-[10px] font-extrabold ${badgeColor}`}>
-                      {player ? truncateNick(player.nickname, 10) : `Місце #${rank}`}
+                    <div className="flex items-center gap-0.5 truncate text-[10px] font-extrabold text-slate-100">
+                      <span className="truncate">
+                        {player ? truncateNick(player.nickname, 10) : 'Вільне'}
+                      </span>
+                      {player?.hasShield && (
+                        <Shield
+                          className="h-2.5 w-2.5 shrink-0 fill-emerald-400/30 text-emerald-300"
+                          aria-label="Щит"
+                        />
+                      )}
                     </div>
-                    <div className="tabular-nums text-[10px] font-bold text-white/90">
+                    <div
+                      className={`font-display tabular-nums text-[11px] font-black ${
+                        isFirst ? 'text-amber-300' : isSecond ? 'text-slate-200' : 'text-orange-300'
+                      }`}
+                    >
                       {player ? formatScore(player.score) : '0'}
                     </div>
                   </div>
@@ -218,159 +238,213 @@ export default function BroadcastScreen() {
               );
             })}
           </div>
-
-          <div className="flex items-center justify-center gap-1.5">
-            <span className="rounded-full border border-cyan-400/30 bg-[#080d22]/85 px-2.5 py-0.5 text-[9.5px] font-extrabold uppercase tracking-widest text-cyan-300">
-              {round?.category || 'УКР ПОБУТ І ЖИЗА'}
-            </span>
-            {round?.donorName ? (
-              <span className="rounded-full border border-amber-400/45 bg-amber-950/75 px-2 py-0.5 text-[9.5px] font-extrabold text-amber-300">
-                👑 Від {truncateNick(round.donorName, 12)}
-              </span>
-            ) : null}
-          </div>
         </section>
 
         {/* =======================================================
-            ZONE 3: 19% - 44% CLUE CARD (Top half; 3D Board sits in bottom half)
+            19% - 44%: ЗОНА ЗАГАДКИ ТА ПІДКАЗОК (3D ТАБЛО ПІД НЕЮ)
            ======================================================= */}
         <section
           aria-label="Загадка раунду"
-          className="pointer-events-none absolute inset-x-0 top-[20.2%] z-20 flex h-[23.8%] flex-col items-center justify-between px-3.5"
+          style={{ top: '19%', height: '25%' }}
+          className="pointer-events-none absolute inset-x-0 z-20 flex flex-col items-center px-3 pt-0.5"
         >
-          <div className="w-full rounded-2xl border border-cyan-400/30 bg-[#070b1e]/82 px-3.5 py-2 text-center shadow-[0_10px_30px_rgba(0,0,0,0.45)] backdrop-blur-md">
-            <p className="line-clamp-3 text-[13px] font-bold leading-snug text-white sm:text-[14px]">
-              {round?.clue || 'Завантаження загадки...'}
-            </p>
-            {(round?.hint1Visible || round?.hint2Visible) && (
-              <p className="mt-1 truncate text-[11px] font-semibold text-amber-300">
-                💡 {round?.hint2Visible ? round.hint2 : round?.hint1}
-              </p>
+          {/* Thin category & round badge */}
+          <div className="mb-1 flex items-center gap-1.5">
+            <span className="font-display rounded-full border border-amber-400/40 bg-[#0d1224]/90 px-2.5 py-0.5 text-[9px] font-extrabold tracking-wider text-amber-300">
+              {round?.category || 'УКР ЖИЗА 100%'}
+            </span>
+            <span className="font-display tabular-nums rounded-full border border-white/10 bg-[#0d1224]/80 px-2 py-0.5 text-[9px] font-bold text-slate-300">
+              #{round?.roundNumber || 1}
+            </span>
+            {round?.donorName && (
+              <span className="rounded-full border border-amber-300/60 bg-amber-500/20 px-2 py-0.5 text-[9px] font-extrabold text-amber-200">
+                👑 від @{truncateNick(round.donorName, 12)}
+              </span>
             )}
           </div>
 
-          {/* 1.8s Letter Opener Toast floating cleanly above 3D tiles */}
-          {letterOpenerToast && (
-            <div className="event-banner-enter flex items-center gap-2 rounded-full border border-white/20 bg-[#080d24]/92 px-3 py-1 shadow-lg backdrop-blur-md">
-              <img
-                src={resolveAvatarUrl(letterOpenerToast.openerAvatar, backendBase)}
-                alt=""
-                className="h-5 w-5 rounded-full object-cover"
-              />
-              <span className="text-[11px] font-bold text-white">
-                {truncateNick(letterOpenerToast.openerName, 12)}
-              </span>
-              {letterOpenerToast.found ? (
-                <span className="text-[11px] font-black text-emerald-300">
-                  «{letterOpenerToast.letter}» +{letterOpenerToast.points}
+          {/* Luxury Obsidian & Gold Clue Card */}
+          <div className="luxury-gold-card w-full rounded-2xl px-3.5 py-2 text-center backdrop-blur-md">
+            <p className="line-clamp-3 text-[13px] font-extrabold leading-snug text-slate-50 sm:text-[14px]">
+              {round?.clue || 'Готуємо нову загадку…'}
+            </p>
+          </div>
+
+          {/* Hints if opened by Wheel or Host */}
+          {(round?.hint1Visible || round?.hint2Visible) && (
+            <div className="event-banner-enter mt-1 flex flex-wrap justify-center gap-1">
+              {round?.hint1Visible && round?.hint1 && (
+                <span className="rounded-full border border-emerald-400/45 bg-emerald-950/85 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-200 shadow backdrop-blur-md">
+                  💡 {round.hint1}
                 </span>
-              ) : (
-                <span className="text-[11px] font-black text-rose-400">
-                  Немає «{letterOpenerToast.letter}»
+              )}
+              {round?.hint2Visible && round?.hint2 && (
+                <span className="rounded-full border border-amber-400/50 bg-amber-950/85 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-200 shadow backdrop-blur-md">
+                  🔥 {round.hint2}
                 </span>
               )}
             </div>
           )}
-        </section>
 
-        {/* =======================================================
-            ZONE 4: 44% - 71% 3D WHEEL ZONE (Wheel renders in WebGL; subtle status toast)
-           ======================================================= */}
-        <section
-          aria-label="Колесо Хаосу"
-          className="pointer-events-none absolute inset-x-0 top-[44%] z-20 flex h-[27%] flex-col items-center justify-end pb-1 px-4"
-        >
-          {activeEvent?.type === 'SPIN' && (
-            <div className="event-banner-enter flex items-center gap-2 rounded-full border border-amber-400/50 bg-[#090e26]/90 px-3 py-1 shadow-[0_0_24px_rgba(251,191,36,0.25)] backdrop-blur-md">
+          {/* 1.8s Opener Chip floating neatly above the 3D tiles */}
+          {visibleOpener && (
+            <div className="event-banner-enter mt-auto mb-0.5 flex items-center gap-1.5 rounded-full border border-emerald-400/55 bg-[#071916]/90 px-2.5 py-1 shadow-lg backdrop-blur-md">
               <img
-                src={spinnerAvatar}
+                src={resolveAvatarUrl(visibleOpener.openerAvatar, conn.backendUrl)}
                 alt=""
-                className="h-5 w-5 rounded-full border border-amber-300 object-cover"
+                className="h-5 w-5 rounded-full object-cover ring-1 ring-emerald-400"
               />
-              <span className="text-[11px] font-extrabold text-amber-200">
-                {activeEvent.payload?.resultBanner
-                  ? activeEvent.payload.resultBanner
-                  : `${truncateNick(activeEvent.payload?.spinner?.nickname, 12)} крутить Колесо!`}
+              <span className="text-[11px] font-extrabold text-emerald-200">
+                {truncateNick(visibleOpener.openerName, 12)} відкрив «{visibleOpener.letter}» ×
+                {visibleOpener.count}{' '}
+                <span className="text-amber-300">(+{visibleOpener.points})</span>
               </span>
             </div>
           )}
         </section>
 
         {/* =======================================================
-            ZONE 5: 71% - 77% COMPACT LETTER WAVE BAR
+            44% - 71%: КОЛЕСО ХАОСУ (СВІТЛА ДОРІЖКА, ЧЕРГА)
+           ======================================================= */}
+        <div
+          style={{ top: '44%', height: '27%' }}
+          className="pointer-events-none absolute inset-x-0 z-20 flex flex-col justify-between px-3 py-1"
+        >
+          <div className="flex items-start justify-between">
+            {gameState?.currentSpinner && (
+              <span className="flex items-center gap-1 rounded-full border border-amber-400/35 bg-[#090d1b]/80 px-2 py-0.5 text-[10px] font-bold text-amber-200 backdrop-blur-md">
+                <span>🎡</span>
+                <span className="truncate max-w-[110px]">{gameState.currentSpinner.nickname}</span>
+              </span>
+            )}
+            {(gameState?.queueLength || 0) > 0 && (
+              <span className="font-display tabular-nums ml-auto rounded-full border border-white/15 bg-[#090d1b]/80 px-2 py-0.5 text-[10px] font-extrabold text-slate-200 backdrop-blur-md">
+                Черга: {gameState.queueLength}
+              </span>
+            )}
+          </div>
+
+          {activeEvent?.type === 'SPIN' && activeEvent.payload?.resultBanner && (
+            <div className="event-banner-enter mx-auto mb-0.5 rounded-xl border border-amber-400/60 bg-[#0b1022]/95 px-3 py-1.5 text-center shadow-xl backdrop-blur-md">
+              <span className="font-display text-[11px] font-black text-amber-300">
+                {activeEvent.payload.resultBanner}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* =======================================================
+            71% - 77%: КОМПАКТНА СМУГА «ХВИЛЯ ЛІТЕР»
            ======================================================= */}
         <section
           aria-label="Хвиля літер"
-          className="pointer-events-none absolute inset-x-0 top-[71%] z-20 flex h-[6%] items-center px-3"
+          style={{ top: '71%', height: '6%' }}
+          className="pointer-events-none absolute inset-x-0 z-20 flex items-center px-3"
         >
-          <div className="flex w-full items-center justify-between gap-2.5 rounded-xl border border-white/12 bg-[#070b1e]/82 px-3 py-1.5 backdrop-blur-md">
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <div className="flex items-center justify-between text-[10px] font-extrabold tracking-wider">
-                <span className="text-cyan-300">ХВИЛЯ ЛІТЕР</span>
-                <span className="tabular-nums text-white/90">
-                  {wave?.paused ? 'ПАУЗА' : `${wave?.secondsLeft ?? 15}с`}
+          <div className="luxury-gold-card flex w-full items-center gap-2.5 rounded-xl px-3 py-1.5 backdrop-blur-md">
+            <div className="min-w-0 flex-1">
+              <div className="mb-1 flex items-center justify-between text-[10px] font-extrabold">
+                <span className="font-display flex items-center gap-1 tracking-wide text-amber-300">
+                  {letterWave?.paused ? (
+                    <>
+                      <Pause className="h-3 w-3 text-rose-400" aria-hidden="true" />
+                      <span className="text-rose-300">ПАУЗА</span>
+                    </>
+                  ) : (
+                    <span>ХВИЛЯ ЛІТЕР</span>
+                  )}
                 </span>
+                <span className="font-display tabular-nums text-emerald-300">{waveLeft}с</span>
               </div>
               <progress
-                className="wave-progress"
-                value={wave?.secondsLeft ?? 15}
-                max={wave?.duration ?? 15}
-                aria-label="Таймер хвилі літер"
+                className="wave-progress block"
+                max={waveDuration}
+                value={waveLeft}
+                aria-label={`Залишилось ${waveLeft} секунд`}
               />
             </div>
 
             <div className="flex shrink-0 items-center gap-1">
-              {(wave?.topLetters || []).length > 0 ? (
-                wave.topLetters.map((item) => (
+              {(letterWave?.topLetters || []).length > 0 ? (
+                letterWave.topLetters.map((item, idx) => (
                   <span
                     key={item.letter}
-                    className="inline-flex items-center gap-0.5 rounded-lg border border-cyan-400/35 bg-cyan-950/60 px-2 py-0.5 text-[11px] font-black text-white"
+                    className={`font-display tabular-nums flex items-center gap-0.5 rounded-lg border px-1.5 py-0.5 text-[10px] font-black ${
+                      idx === 0
+                        ? 'border-emerald-400/60 bg-emerald-950/75 text-emerald-200'
+                        : 'border-amber-400/35 bg-[#121830] text-amber-200'
+                    }`}
                   >
-                    {item.letter}
-                    <span className="text-[9px] font-bold text-cyan-300">×{item.count}</span>
+                    <span>{item.letter}</span>
+                    <span className="text-[8px] opacity-75">×{item.count}</span>
                   </span>
                 ))
               ) : (
-                <span className="text-[10px] font-semibold text-slate-400">Чекаємо літери…</span>
+                <span className="text-[10px] font-bold text-slate-400">Пиши літеру…</span>
               )}
             </div>
           </div>
         </section>
 
         {/* =======================================================
-            ZONE 6: 77% - 100% BOTTOM SAFE ZONE (TikTok Comments)
+            77% - 100%: НИЖНЯ SAFE ZONE ПІД КОМЕНТАРІ TIKTOK
            ======================================================= */}
         <footer
-          className="absolute inset-x-0 top-[77%] bottom-0 z-20 flex flex-col items-center justify-between px-4 pt-2"
-          style={{ paddingBottom: 'max(0.9rem, env(safe-area-inset-bottom, 0px))' }}
+          style={{ top: '77%', height: '23%' }}
+          className="pointer-events-none absolute inset-x-0 z-20 flex flex-col items-center justify-start px-3 pt-1.5"
         >
-          <p className="pointer-events-none text-center text-[10.5px] font-bold tracking-wide text-cyan-200/80">
+          <p className="w-full truncate rounded-full border border-amber-400/20 bg-[#05070f]/80 px-3 py-1 text-center text-[10px] font-bold tracking-wide text-amber-200/90 backdrop-blur-sm">
             Пиши літеру або слово в чат • Подарунок = Крутити 3D-Барабан
           </p>
-
-          {!audioUnlocked && (
-            <button
-              type="button"
-              onClick={unlockStudioAudio}
-              className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-cyan-400/60 bg-[#0b1332]/90 px-4 py-2 text-xs font-extrabold text-cyan-100 shadow-[0_0_25px_rgba(0,240,255,0.28)] backdrop-blur-md transition hover:bg-cyan-950 active:scale-95"
-            >
-              <Volume2 className="h-4 w-4 text-cyan-300" aria-hidden="true" />
-              <span>Увімкнути звук студії</span>
-            </button>
-          )}
         </footer>
 
         {/* =======================================================
-            SEQUENTIAL BIG EVENT OVERLAYS (STRICTLY 1 AT A TIME)
+            1.5-СЕКУНДНИЙ ЦЕНТРАЛЬНИЙ МЕМ-ШТАМП
            ======================================================= */}
-        {activeEvent && activeEvent.type !== 'SPIN' && (
-          <div className="pointer-events-none absolute inset-x-4 top-[48%] z-30 flex -translate-y-1/2 justify-center">
+        {visibleMemeStamp && (
+          <div
+            aria-live="polite"
+            className="pointer-events-none absolute inset-0 z-40 grid place-items-center px-4"
+          >
+            <div
+              className="meme-stamp-enter rounded-2xl border-2 bg-[#070a16]/92 px-5 py-3 text-center shadow-2xl backdrop-blur-md"
+              style={{
+                borderColor: visibleMemeStamp.meme.accent,
+                boxShadow: `0 0 38px ${visibleMemeStamp.meme.accent}55, inset 0 0 20px ${visibleMemeStamp.meme.accent}25`,
+              }}
+            >
+              <div
+                className="font-display text-lg font-black tracking-tight sm:text-xl"
+                style={{ color: visibleMemeStamp.meme.accent }}
+              >
+                {visibleMemeStamp.meme.stamp}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* =======================================================
+            ПОСЛІДОВНІ СПЕЦПОДІЇ З ЧЕРГИ (STRICT 1-AT-A-TIME)
+           ======================================================= */}
+        {hasOverlayModal && (
+          <div className="pointer-events-none absolute inset-x-4 top-[42%] z-30 -translate-y-1/2">
             {activeEvent.type === 'BLACK_BOX' && (
-              <div className="event-banner-enter w-full max-w-[300px] rounded-2xl border border-cyan-400/60 bg-[#060c24]/92 p-3.5 text-center shadow-[0_0_40px_rgba(0,240,255,0.35)] backdrop-blur-xl">
-                <div className="text-[11px] font-black uppercase tracking-widest text-cyan-300">
-                  📦 ЧОРНА СКРИНЬКА
+              <div className="event-banner-enter luxury-gold-card rounded-3xl p-4 text-center shadow-2xl">
+                <div className="mb-2 flex items-center justify-center gap-2">
+                  <Package className="h-5 w-5 text-amber-300" aria-hidden="true" />
+                  <span className="font-display text-xs font-black tracking-widest text-amber-300">
+                    ЧОРНА СКРИНЬКА
+                  </span>
                 </div>
-                <div className="mt-1 font-display text-sm font-black text-white">
+                <img
+                  src={resolveAvatarUrl(activeEvent.payload?.player?.avatar, conn.backendUrl)}
+                  alt=""
+                  className="mx-auto mb-2 h-14 w-14 rounded-full object-cover ring-2 ring-amber-400"
+                />
+                <div className="text-xs font-bold text-slate-300">
+                  {activeEvent.payload?.player?.nickname}
+                </div>
+                <div className="font-display mt-1 text-base font-black text-amber-200">
                   {activeEvent.payload?.effectTitle}
                 </div>
                 <div className="mt-1 text-xs font-semibold text-slate-200">
@@ -380,75 +454,87 @@ export default function BroadcastScreen() {
             )}
 
             {activeEvent.type === 'SNIPER' && (
-              <div className="event-banner-enter w-full max-w-[300px] rounded-2xl border border-purple-400/70 bg-[#1a0836]/92 p-3.5 text-center shadow-[0_0_45px_rgba(192,132,252,0.45)] backdrop-blur-xl">
-                <div className="flex items-center justify-center gap-2">
-                  <img
-                    src={resolveAvatarUrl(activeEvent.payload?.player?.avatar, backendBase)}
-                    alt=""
-                    className="h-8 w-8 rounded-full border-2 border-purple-300 object-cover"
-                  />
-                  <span className="font-display text-xs font-black text-purple-200">
-                    🎯 СНАЙПЕР-УДАР!
+              <div className="event-banner-enter rounded-3xl border border-purple-400/70 bg-gradient-to-b from-purple-950/95 to-[#090d1b]/95 p-4 text-center shadow-[0_0_50px_rgba(123,44,191,0.5)] backdrop-blur-md">
+                <div className="mb-2 flex items-center justify-center gap-2">
+                  <Crosshair className="h-5 w-5 text-purple-300" aria-hidden="true" />
+                  <span className="font-display text-xs font-black tracking-widest text-purple-200">
+                    СНАЙПЕР-УДАР!
                   </span>
                 </div>
-                <div className="mt-1.5 text-sm font-extrabold text-white">
+                <img
+                  src={resolveAvatarUrl(activeEvent.payload?.player?.avatar, conn.backendUrl)}
+                  alt=""
+                  className="mx-auto mb-2 h-14 w-14 rounded-full object-cover ring-2 ring-purple-400"
+                />
+                <div className="font-display text-sm font-black text-white">
                   {activeEvent.payload?.player?.nickname}
                 </div>
-                <div className="text-xs font-bold text-purple-200">
-                  Відкрито 2 літери • +2 000 балів!
+                <div className="mt-1 text-xs font-extrabold text-emerald-300">
+                  +2 літери на табло та +{formatScore(activeEvent.payload?.points)} балів!
                 </div>
               </div>
             )}
 
             {activeEvent.type === 'GOD_MODE' && (
-              <div className="event-banner-enter w-full max-w-[310px] rounded-2xl border-2 border-amber-400 bg-gradient-to-b from-[#332004]/95 to-[#140c02]/95 p-4 text-center shadow-[0_0_55px_rgba(251,191,36,0.5)] backdrop-blur-xl">
-                <Crown className="mx-auto h-7 w-7 text-amber-300" aria-hidden="true" />
-                <img
-                  src={resolveAvatarUrl(activeEvent.payload?.player?.avatar, backendBase)}
-                  alt=""
-                  className="mx-auto mt-1.5 h-14 w-14 rounded-full border-2 border-amber-300 object-cover shadow-lg"
-                />
-                <div className="mt-2 font-display text-sm font-black tracking-wide text-amber-300">
-                  КОРОЛЬ ЕФІРУ! +5 000
+              <div className="event-banner-enter rounded-3xl border-2 border-amber-300 bg-gradient-to-b from-amber-900/95 via-[#171104]/95 to-[#080a14]/95 p-5 text-center shadow-[0_0_65px_rgba(255,184,0,0.55)] backdrop-blur-md">
+                <div className="mb-2 flex items-center justify-center gap-1.5 text-amber-300">
+                  <Crown className="h-6 w-6 fill-amber-400" aria-hidden="true" />
+                  <span className="font-display text-sm font-black tracking-wider">
+                    КОРОЛЬ ЕФІРУ!
+                  </span>
                 </div>
-                <div className="mt-0.5 text-sm font-extrabold text-white">
+                <img
+                  src={resolveAvatarUrl(activeEvent.payload?.player?.avatar, conn.backendUrl)}
+                  alt=""
+                  className="mx-auto mb-2 h-16 w-16 rounded-full object-cover ring-4 ring-amber-300 shadow-lg"
+                />
+                <div className="font-display text-base font-black text-amber-200">
                   {activeEvent.payload?.player?.nickname}
                 </div>
-                <div className="mt-1.5 inline-block rounded-full bg-amber-400/20 px-3 py-0.5 text-[11px] font-black text-amber-200">
-                  ЗАМОВЛЯЄ НАСТУПНЕ СЛОВО
+                <div className="font-display mt-1 text-xs font-extrabold text-emerald-300">
+                  +{formatScore(activeEvent.payload?.points)} БАЛІВ • ЗАМОВЛЯЄ НАСТУПНЕ СЛОВО
                 </div>
               </div>
             )}
 
             {activeEvent.type === 'HOST_CHALLENGE' && (
-              <div className="event-banner-enter w-full max-w-[310px] rounded-2xl border border-orange-400/75 bg-[#260e05]/92 p-4 text-center shadow-[0_0_40px_rgba(251,146,60,0.4)] backdrop-blur-xl">
-                <div className="flex items-center justify-between text-[11px] font-black uppercase tracking-wider text-orange-300">
-                  <span>🔥 ЧЕЛЕНДЖ ВЕДУЧОМУ</span>
-                  <span className="tabular-nums">{challengeRemaining}с</span>
+              <div className="event-banner-enter rounded-3xl border-2 border-rose-500/80 bg-gradient-to-b from-rose-950/95 to-[#120710]/95 p-4 text-center shadow-[0_0_50px_rgba(255,42,84,0.45)] backdrop-blur-md">
+                <div className="mb-1.5 flex items-center justify-center gap-1.5 text-amber-300">
+                  <Flame className="h-5 w-5 text-rose-400" aria-hidden="true" />
+                  <span className="font-display text-xs font-black tracking-wider">
+                    ЧЕЛЕНДЖ ВЕДУЧОМУ
+                  </span>
                 </div>
-                <p className="mt-2 text-sm font-extrabold leading-snug text-white">
+                <p className="text-sm font-black leading-snug text-white">
                   {activeEvent.payload?.challengeText}
                 </p>
+                <div className="mt-2 text-[11px] font-bold text-rose-200">
+                  Виклик від: {activeEvent.payload?.by}
+                </div>
               </div>
             )}
 
             {activeEvent.type === 'ROUND_WIN' && (
-              <div className="event-banner-enter w-full max-w-[310px] rounded-2xl border-2 border-emerald-400/80 bg-[#041f1c]/92 p-4 text-center shadow-[0_0_55px_rgba(16,185,129,0.45)] backdrop-blur-xl">
-                <div className="font-display text-xs font-black uppercase tracking-widest text-emerald-300">
-                  🏆 СЛОВО ВГАДАНО!
+              <div className="event-banner-enter rounded-3xl border-2 border-emerald-400/85 bg-gradient-to-b from-emerald-950/95 via-[#071815]/95 to-[#060913]/95 p-5 text-center shadow-[0_0_65px_rgba(0,245,160,0.4)] backdrop-blur-md">
+                <div className="mb-2 flex items-center justify-center gap-1.5 text-emerald-300">
+                  <Trophy className="h-5 w-5 text-amber-300" aria-hidden="true" />
+                  <span className="font-display text-xs font-black tracking-widest">
+                    СЛОВО ВГАДАНО!
+                  </span>
+                  <Sparkles className="h-4 w-4 text-amber-300" aria-hidden="true" />
                 </div>
                 <img
-                  src={resolveAvatarUrl(activeEvent.payload?.winner?.avatar, backendBase)}
+                  src={resolveAvatarUrl(activeEvent.payload?.winner?.avatar, conn.backendUrl)}
                   alt=""
-                  className="mx-auto mt-2 h-16 w-16 rounded-full border-2 border-emerald-300 object-cover"
+                  className="mx-auto mb-2 h-16 w-16 rounded-full object-cover ring-4 ring-emerald-400 shadow-lg"
                 />
-                <div className="mt-1.5 text-base font-black text-white">
+                <div className="font-display text-sm font-black text-white">
                   {activeEvent.payload?.winner?.nickname}
                 </div>
-                <div className="mt-1 font-display text-lg font-black tracking-wider text-amber-300">
+                <div className="font-display mt-2 rounded-xl border border-amber-400/45 bg-amber-500/15 px-3 py-1.5 text-lg font-black tracking-widest text-amber-300">
                   {activeEvent.payload?.word}
                 </div>
-                <div className="mt-1 text-xs font-extrabold text-emerald-200">
+                <div className="mt-2 text-xs font-extrabold text-emerald-300">
                   +{formatScore(activeEvent.payload?.points)} балів у рейтинг!
                 </div>
               </div>

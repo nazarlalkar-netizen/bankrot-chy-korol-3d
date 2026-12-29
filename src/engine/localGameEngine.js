@@ -2,6 +2,7 @@ import { WORDS } from '../data/words.js';
 import {
   SIM_BOTS,
   FUNNY_WRONG_GUESSES,
+  MEME_SLOTS,
   getDiceBearAvatar,
 } from '../data/gameConstants.js';
 import { GameEngineCore } from './gameEngineCore.js';
@@ -14,22 +15,20 @@ const UKR_FREQ_LETTERS = [
 ];
 
 export class LocalDemoEngine {
-  constructor({ role = 'viewer', onState, onSfx }) {
+  constructor({ role = 'viewer', onState, onSfx, onMemeTrigger, onMemeSync }) {
     this.role = role; // 'viewer' | 'admin'
     this.onState = onState || (() => {});
     this.onSfx = onSfx || (() => {});
+    this.onMemeTrigger = onMemeTrigger || (() => {});
+    this.onMemeSync = onMemeSync || (() => {});
     this.channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(CHANNEL_NAME) : null;
     this.isLeader = role === 'admin';
     this.tickTimer = null;
     this.simTimer = null;
     this.remoteState = null;
 
-    if (this.isLeader) {
-      this._initLeaderEngine();
-    } else {
-      // Viewer starts with a local engine fallback in case admin tab isn't open yet,
-      // and yields to admin tab whenever an admin broadcast arrives!
-      this._initLeaderEngine();
+    this._initLeaderEngine();
+    if (this.role === 'viewer') {
       this.hasRemoteAdmin = false;
     }
 
@@ -43,7 +42,6 @@ export class LocalDemoEngine {
 
     if (this.role === 'viewer') {
       this.channel?.postMessage({ type: 'viewer:hello' });
-      // Auto-start mild demo chat on standalone '/' if no admin has taken control after 1.5s
       setTimeout(() => {
         if (!this.hasRemoteAdmin && this.core && !this.core.simStatus.running) {
           this.setSimulator(true, 4);
@@ -106,6 +104,7 @@ export class LocalDemoEngine {
     if (this.role === 'admin') {
       if (msg.type === 'viewer:hello') {
         this.channel?.postMessage({ type: 'state:sync', state: this.core.getSnapshot(true), from: 'admin' });
+        this.onMemeSync({ requestAll: true });
       } else if (msg.type === 'wheel:landed') {
         this.core.resolveSpinEvent(msg.eventId);
       }
@@ -119,6 +118,12 @@ export class LocalDemoEngine {
         this.onState(msg.state);
       } else if (msg.type === 'sfx:play') {
         this.onSfx(msg.sfxId);
+      } else if (msg.type === 'meme:trigger') {
+        this.onMemeTrigger(msg.payload);
+      } else if (msg.type === 'meme:sync-slot') {
+        this.onMemeSync({ slot: msg.slot, item: msg.item });
+      } else if (msg.type === 'meme:sync-all') {
+        this.onMemeSync({ all: msg.items });
       }
     }
   }
@@ -127,7 +132,6 @@ export class LocalDemoEngine {
     return this.remoteState || this.core?.getSnapshot(true);
   }
 
-  // Host / Admin Actions
   nextRound() {
     this.core?.nextRound();
   }
@@ -183,6 +187,21 @@ export class LocalDemoEngine {
     this.channel?.postMessage({ type: 'sfx:play', sfxId });
   }
 
+  playMeme(slot) {
+    const meme = MEME_SLOTS.find((m) => m.slot === Number(slot)) || MEME_SLOTS[0];
+    const payload = { slot: meme.slot, meme, ts: Date.now() };
+    this.onMemeTrigger(payload);
+    this.channel?.postMessage({ type: 'meme:trigger', payload });
+  }
+
+  broadcastMemeSlot(slot, item) {
+    this.channel?.postMessage({ type: 'meme:sync-slot', slot, item });
+  }
+
+  broadcastAllMemes(items) {
+    this.channel?.postMessage({ type: 'meme:sync-all', items });
+  }
+
   notifyWheelLanded(eventId) {
     if (this.hasRemoteAdmin && this.role === 'viewer') {
       this.channel?.postMessage({ type: 'wheel:landed', eventId });
@@ -191,7 +210,6 @@ export class LocalDemoEngine {
     }
   }
 
-  // Simulator controls
   setSimulator(running, intensity = 5, silent = false) {
     if (!this.core) return;
     this.core.simStatus = { running: Boolean(running), intensity: Number(intensity) || 5 };
@@ -221,7 +239,6 @@ export class LocalDemoEngine {
 
     const roll = Math.random();
     if (roll < 0.66) {
-      // Single letter (biased 55% toward letters in current word to make wave lively)
       const wordChars = Array.from(this.core.currentWord?.word || '');
       const hiddenChars = wordChars.filter((c, i) => !this.core.revealedMask[i]);
       let ch;
@@ -232,18 +249,15 @@ export class LocalDemoEngine {
       }
       this.core.handleChatMessage(user, ch);
     } else if (roll < 0.88) {
-      // Funny wrong guess
       const guess = FUNNY_WRONG_GUESSES[Math.floor(Math.random() * FUNNY_WRONG_GUESSES.length)];
       this.core.handleChatMessage(user, guess);
     } else if (roll < 0.96) {
-      // Gift tier 1 or 2
       const isTier2 = Math.random() < 0.25;
       this.core.handleGift(user, {
         giftName: isTier2 ? 'Капелюх 🎩' : 'Троянда 🌹',
         diamondCount: isTier2 ? 29 : 1,
       });
     } else {
-      // Rare smart chat guess when >= 45% letters revealed
       const openCount = this.core.revealedMask.filter(Boolean).length;
       if (openCount >= Math.ceil(this.core.revealedMask.length * 0.45)) {
         this.core.handleChatMessage(user, this.core.currentWord.word);

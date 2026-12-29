@@ -3,6 +3,13 @@ import { io } from 'socket.io-client';
 import { LocalDemoEngine } from './localGameEngine.js';
 import { WebRTCHostBridge, WebRTCViewerBridge } from '../audio/webrtcBridge.js';
 import { soundEngine } from '../audio/soundEngine.js';
+import {
+  loadAllCustomMemes,
+  saveCustomMeme,
+  deleteCustomMeme,
+  fileToDataUrl,
+} from '../audio/memeStore.js';
+import { MEME_SLOTS } from '../data/gameConstants.js';
 
 const SETTINGS_KEY = 'bankrot_korol_3d_conn_v1';
 
@@ -37,19 +44,35 @@ function loadConnSettings() {
 export function useGameBridge(role = 'viewer') {
   const [conn, setConn] = useState(() => loadConnSettings());
   const [gameState, setGameState] = useState(null);
-  const [socketStatus, setSocketStatus] = useState('offline'); // 'offline' | 'connecting' | 'connected' | 'error'
+  const [socketStatus, setSocketStatus] = useState('offline');
   const [socketError, setSocketError] = useState(null);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [hostMicLive, setHostMicLive] = useState(false);
   const [micState, setMicState] = useState({ ready: false, transmitting: false, error: null });
+  const [customMemes, setCustomMemes] = useState({}); // { [slot]: { slot, name, dataUrl, size, updatedAt } }
+  const [activeMemeTrigger, setActiveMemeTrigger] = useState(null);
 
   const hostVoiceLevelRef = useRef(0);
   const demoRef = useRef(null);
   const socketRef = useRef(null);
   const rtcHostRef = useRef(null);
   const rtcViewerRef = useRef(null);
+  const customMemesRef = useRef({});
 
-  // Sync connection mode changes across tabs
+  // Hydrate custom MP3 memes from IndexedDB on mount
+  useEffect(() => {
+    let mounted = true;
+    loadAllCustomMemes().then((map) => {
+      if (!mounted) return;
+      customMemesRef.current = map;
+      setCustomMemes(map);
+      soundEngine.setCustomMemeMap(map);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   useEffect(() => {
     const onStorage = (e) => {
       if (e.key === SETTINGS_KEY && e.newValue) {
@@ -82,9 +105,7 @@ export function useGameBridge(role = 'viewer') {
     setConn(next);
   }, []);
 
-  // Initialize Demo OR Live Socket.IO + WebRTC bridge
   useEffect(() => {
-    // Tear down previous transports
     demoRef.current?.destroy();
     demoRef.current = null;
     socketRef.current?.disconnect();
@@ -94,6 +115,23 @@ export function useGameBridge(role = 'viewer') {
     rtcViewerRef.current?.destroy();
     rtcViewerRef.current = null;
 
+    const applySyncedMemeSlot = (slot, item) => {
+      const s = Number(slot);
+      soundEngine.setCustomMemeSlot(s, item);
+      setCustomMemes((prev) => {
+        const next = { ...prev };
+        if (item?.dataUrl) {
+          next[s] = item;
+          saveCustomMeme(s, item);
+        } else {
+          delete next[s];
+          deleteCustomMeme(s);
+        }
+        customMemesRef.current = next;
+        return next;
+      });
+    };
+
     if (conn.mode === 'demo' || !conn.backendUrl) {
       setSocketStatus('demo');
       setSocketError(null);
@@ -102,6 +140,21 @@ export function useGameBridge(role = 'viewer') {
         role,
         onState: (snapshot) => setGameState(snapshot),
         onSfx: (sfxId) => soundEngine.playById(sfxId),
+        onMemeTrigger: (payload) => {
+          if (payload?.slot && role === 'viewer') {
+            soundEngine.playMeme(payload.slot);
+          }
+          setActiveMemeTrigger(payload);
+        },
+        onMemeSync: (syncMsg) => {
+          if (syncMsg?.requestAll && role === 'admin') {
+            engine.broadcastAllMemes(customMemesRef.current);
+          } else if (syncMsg?.all) {
+            Object.entries(syncMsg.all).forEach(([slot, item]) => applySyncedMemeSlot(slot, item));
+          } else if (syncMsg?.slot) {
+            applySyncedMemeSlot(syncMsg.slot, syncMsg.item);
+          }
+        },
       });
       demoRef.current = engine;
       setGameState(engine.getState());
@@ -172,6 +225,12 @@ export function useGameBridge(role = 'viewer') {
         rtcViewerRef.current?.setSocket(socket);
       } else {
         rtcHostRef.current?.setSocket(socket);
+        // Push locally stored custom MP3 memes to server so remote screen receives them
+        Object.values(customMemesRef.current).forEach((item) => {
+          if (item?.slot && item?.dataUrl) {
+            socket.emit('meme:upload', item);
+          }
+        });
       }
     });
 
@@ -192,6 +251,23 @@ export function useGameBridge(role = 'viewer') {
       soundEngine.playById(sfxId);
     });
 
+    socket.on('meme:trigger', (payload) => {
+      if (payload?.slot) {
+        soundEngine.playMeme(payload.slot);
+        setActiveMemeTrigger(payload);
+      }
+    });
+
+    socket.on('meme:sync-slot', ({ slot, item }) => {
+      applySyncedMemeSlot(slot, item);
+    });
+
+    socket.on('meme:sync-all', ({ items }) => {
+      if (items) {
+        Object.entries(items).forEach(([slot, item]) => applySyncedMemeSlot(slot, item));
+      }
+    });
+
     return () => {
       socket.disconnect();
       rtcHostRef.current?.destroy();
@@ -205,7 +281,6 @@ export function useGameBridge(role = 'viewer') {
     setAudioUnlocked(true);
   }, []);
 
-  // Host microphone controls
   const toggleHostMic = useCallback(async (forceVal = null) => {
     const bridge = rtcHostRef.current;
     if (!bridge) return;
@@ -225,7 +300,49 @@ export function useGameBridge(role = 'viewer') {
     soundEngine.setVolume(vol);
   }, []);
 
-  // Action dispatchers (routed automatically to Demo OR Render Socket.IO)
+  const uploadMemeFile = useCallback(
+    async (slot, file) => {
+      const dataUrl = await fileToDataUrl(file);
+      const entry = await saveCustomMeme(slot, {
+        name: file.name,
+        dataUrl,
+        size: file.size,
+      });
+      soundEngine.setCustomMemeSlot(slot, entry);
+      setCustomMemes((prev) => {
+        const next = { ...prev, [slot]: entry };
+        customMemesRef.current = next;
+        return next;
+      });
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('meme:upload', entry);
+      } else {
+        demoRef.current?.broadcastMemeSlot(slot, entry);
+      }
+      return entry;
+    },
+    [conn.mode]
+  );
+
+  const removeMemeFile = useCallback(
+    async (slot) => {
+      await deleteCustomMeme(slot);
+      soundEngine.setCustomMemeSlot(slot, null);
+      setCustomMemes((prev) => {
+        const next = { ...prev };
+        delete next[slot];
+        customMemesRef.current = next;
+        return next;
+      });
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('meme:delete', { slot });
+      } else {
+        demoRef.current?.broadcastMemeSlot(slot, null);
+      }
+    },
+    [conn.mode]
+  );
+
   const actions = {
     nextRound: () => {
       if (conn.mode === 'live' && socketRef.current?.connected) {
@@ -305,6 +422,16 @@ export function useGameBridge(role = 'viewer') {
         demoRef.current?.playSfx(sfxId);
       }
     },
+    playMeme: (slot) => {
+      const s = Number(slot);
+      const meme = MEME_SLOTS.find((m) => m.slot === s) || MEME_SLOTS[0];
+      soundEngine.unlock().then(() => soundEngine.playMeme(s));
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('admin:play-meme', { slot: s, meme });
+      } else {
+        demoRef.current?.playMeme(s);
+      }
+    },
     notifyWheelLanded: (eventId) => {
       if (conn.mode === 'live' && socketRef.current?.connected) {
         socketRef.current.emit('wheel:landed', { eventId });
@@ -349,6 +476,10 @@ export function useGameBridge(role = 'viewer') {
     hostMicLive,
     micState,
     hostVoiceLevelRef,
+    customMemes,
+    activeMemeTrigger,
+    uploadMemeFile,
+    removeMemeFile,
     toggleHostMic,
     setHostMicVolume,
     setStudioSfxVolume,
