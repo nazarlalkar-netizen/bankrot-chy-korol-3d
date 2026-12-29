@@ -3,10 +3,13 @@ import {
   HOST_CHALLENGES,
   ROAST_STAMPS,
   BOT_PROVOKE_LINES,
+  DEFAULT_GAME_RULES,
+  DEFAULT_SCORING,
+  SIM_BOTS,
   getPlayerTitle,
   getPlayerTitleBadge,
   normalizeWordGuess,
-  normalizeSingleLetter,
+  parseChatAttempt,
   getDiceBearAvatar,
 } from './gameConstants.js';
 import { scoreCommentForRoast } from './aiDirector.js';
@@ -17,6 +20,8 @@ const RECENT_EVENTS_LIMIT = 50;
 const COMBO_WINDOW_MS = 3000;
 const QUIET_CPM_THRESHOLD = 12;
 const CROWD_CPM_THRESHOLD = 40;
+
+const SIM_BOT_IDS = new Set(SIM_BOTS.map((b) => String(b.uniqueId).toLowerCase()));
 
 function shuffleArray(items) {
   const arr = [...items];
@@ -48,10 +53,25 @@ function persistSeenWordIds(set) {
   }
 }
 
+function clampInt(val, min, max, fallback) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+
 export class GameEngineCore {
   constructor(
     wordsList,
-    { onChange, onSfx, onLetterMeme, onMemeAuto, onBotSpeak, onRoast, onLikeExplosion } = {}
+    {
+      onChange,
+      onSfx,
+      onLetterMeme,
+      onMemeAuto,
+      onBotSpeak,
+      onRoast,
+      onLikeExplosion,
+      onGiftAlert,
+    } = {}
   ) {
     this.allWords = wordsList;
     this.onChange = onChange || (() => {});
@@ -61,6 +81,7 @@ export class GameEngineCore {
     this.onBotSpeak = onBotSpeak || (() => {});
     this.onRoast = onRoast || (() => {});
     this.onLikeExplosion = onLikeExplosion || (() => {});
+    this.onGiftAlert = onGiftAlert || (() => {});
 
     this.activeCategoryFilter = 'ALL';
     this.seenWordIds = loadSeenWordIds();
@@ -68,22 +89,29 @@ export class GameEngineCore {
     this.roundNumber = 0;
     this.currentWord = null;
     this.revealedMask = [];
+    this.usedLetters = new Set();
+    this.usedWrongLetters = new Set();
     this.hint1Visible = false;
     this.hint2Visible = false;
     this.donorName = '';
     this.roundStatus = 'playing'; // 'playing' | 'won'
+    this.roundWonAt = 0;
 
     this.players = new Map(); // uniqueId -> { uniqueId, nickname, avatar, score, hasShield, isKing, streak }
+    this.playerWordAttempts = new Map(); // uniqueId -> attempts used in current round
+    this.playerLetterAttempts = new Map(); // uniqueId -> attempts used in current round
+    this.playerCooldowns = new Map(); // uniqueId -> last letter timestamp
     this.lastWinnerId = null;
 
     this.letterWave = {
-      secondsLeft: 15,
-      duration: 15,
+      secondsLeft: DEFAULT_GAME_RULES.waveDurationSec,
+      duration: DEFAULT_GAME_RULES.waveDurationSec,
       paused: false,
       counts: new Map(), // letter -> { count, firstVoter }
-      voters: new Set(),
+      voters: new Map(), // uniqueId -> Set<letter>
       lastResult: null,
     };
+    this.lastWaveTickAt = Date.now();
 
     // Adaptive CPM & Retention states
     this.commentTimestamps = [];
@@ -115,11 +143,15 @@ export class GameEngineCore {
     };
 
     this.activeRoast = null;
-    this.giftComboBuffers = new Map(); // uniqueId -> { user, diamonds, count, giftName, timer }
+    this.activeGiftAlert = null;
+    this.giftComboBuffers = new Map(); // uniqueId -> { user, unitDiamonds, repeatCount, diamondCount, giftName, timer }
 
     this.eventQueue = [];
     this.activeEvent = null;
     this.activeEventSpinResolved = false;
+    this.isSpinning = false;
+    this.blackBoxActive = false;
+    this.spinStartedAt = 0;
 
     this.currentSpinner = null;
     this.kingOfStream = null;
@@ -127,7 +159,7 @@ export class GameEngineCore {
 
     this.settings = {
       cameraSlotEnabled: false,
-      autoNextRound: true,
+      autoNextRound: DEFAULT_GAME_RULES.autoNextRound,
       letterMemesEnabled: true,
       musicEnabled: true,
       musicPreset: 'auto', // 'auto' | 'show' | 'drive' | 'tension'
@@ -145,6 +177,8 @@ export class GameEngineCore {
         bankrupt: true,
         quiet: true,
       },
+      gameRules: { ...DEFAULT_GAME_RULES },
+      scoring: { ...DEFAULT_SCORING },
     };
 
     this.simStatus = {
@@ -154,10 +188,15 @@ export class GameEngineCore {
     };
 
     this.tiktokStatus = {
-      state: 'disconnected',
+      state: 'disconnected', // 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'error'
       username: '',
       viewerCount: 0,
       error: null,
+      lastTikTokEventAt: 0,
+      commentsCount: 0,
+      giftsCount: 0,
+      likesCount: 0,
+      reconnectAttempt: 0,
     };
 
     this.nextRoundTimer = null;
@@ -207,14 +246,16 @@ export class GameEngineCore {
   }
 
   _addFeed(item) {
-    this.recentEvents.unshift({
+    const entry = {
       id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       ts: Date.now(),
       ...item,
-    });
+    };
+    this.recentEvents.unshift(entry);
     if (this.recentEvents.length > RECENT_EVENTS_LIMIT) {
       this.recentEvents.length = RECENT_EVENTS_LIMIT;
     }
+    return entry;
   }
 
   _getSortedLeaderboard() {
@@ -237,6 +278,13 @@ export class GameEngineCore {
     return 1;
   }
 
+  _getEffectiveLetterMode() {
+    const mode = this.settings.gameRules?.letterScoringMode || 'auto';
+    if (mode === 'instant') return 'instant';
+    if (mode === 'wave') return 'wave';
+    return this.cpm < 15 ? 'instant' : 'wave';
+  }
+
   _getLikeTarget() {
     if (this.likeMeter.customTarget && Number(this.likeMeter.customTarget) >= 50) {
       return Number(this.likeMeter.customTarget);
@@ -253,12 +301,13 @@ export class GameEngineCore {
     }
     this.cpm = this.commentTimestamps.length;
 
+    const configuredDuration = clampInt(this.settings.gameRules?.waveDurationSec, 5, 25, 12);
+    this.letterWave.duration = configuredDuration;
+
     if (this.cpm < QUIET_CPM_THRESHOLD) {
       this.trafficMode = 'quiet';
-      this.letterWave.duration = 10;
     } else if (this.cpm >= CROWD_CPM_THRESHOLD) {
       this.trafficMode = 'crowd';
-      this.letterWave.duration = 15;
       if (now >= this.hypeCooldownUntil && !this._isHypeActive(now)) {
         this.hypeUntil = now + 30000;
         this.hypeCooldownUntil = now + 50000;
@@ -271,7 +320,6 @@ export class GameEngineCore {
       }
     } else {
       this.trafficMode = 'normal';
-      this.letterWave.duration = 15;
     }
 
     if (this.letterWave.secondsLeft > this.letterWave.duration) {
@@ -332,6 +380,16 @@ export class GameEngineCore {
       clearTimeout(this.nextRoundTimer);
       this.nextRoundTimer = null;
     }
+
+    // Clear ROUND_WIN modal cleanly if advancing early
+    if (this.activeEvent?.type === 'ROUND_WIN') {
+      this.activeEvent = null;
+      this.activeEventSpinResolved = false;
+      this.isSpinning = false;
+      this.blackBoxActive = false;
+      this.spinStartedAt = 0;
+    }
+
     this.roundNumber += 1;
     if (customWordObj) {
       this.currentWord = customWordObj;
@@ -348,9 +406,16 @@ export class GameEngineCore {
 
     const chars = Array.from(this.currentWord.word);
     this.revealedMask = chars.map(() => false);
+    this.usedLetters.clear();
+    this.usedWrongLetters.clear();
+    this.playerWordAttempts.clear();
+    this.playerLetterAttempts.clear();
+    this.playerCooldowns.clear();
+
     this.hint1Visible = false;
     this.hint2Visible = false;
     this.roundStatus = 'playing';
+    this.roundWonAt = 0;
 
     // Adaptive Blitz round every 5th round or forced by host
     const allowAutoBlitz = this.settings.aiConfig?.autoBlitzEvery5 !== false;
@@ -374,10 +439,14 @@ export class GameEngineCore {
       });
     }
 
-    this.letterWave.secondsLeft = this.letterWave.duration;
+    const dur = clampInt(this.settings.gameRules?.waveDurationSec, 5, 25, 12);
+    this.letterWave.duration = dur;
+    this.letterWave.secondsLeft = dur;
+    this.letterWave.paused = false;
     this.letterWave.counts.clear();
     this.letterWave.voters.clear();
     this.letterWave.lastResult = null;
+    this.lastWaveTickAt = Date.now();
     this.emitChange(true);
   }
 
@@ -432,6 +501,8 @@ export class GameEngineCore {
 
   resetLeaderboard() {
     this.players.clear();
+    this.playerWordAttempts.clear();
+    this.playerLetterAttempts.clear();
     this.lastWinnerId = null;
     this.kingOfStream = null;
     this.currentSpinner = null;
@@ -439,8 +510,137 @@ export class GameEngineCore {
     this.emitChange(true);
   }
 
+  clearDemoBotsIfOnlyBots() {
+    if (this.players.size === 0) return false;
+    const onlyBots = Array.from(this.players.keys()).every((id) => SIM_BOT_IDS.has(id));
+    if (!onlyBots) return false;
+
+    this.players.clear();
+    this.lastWinnerId = null;
+    this.kingOfStream = null;
+    this.currentSpinner = null;
+    this.recentEvents = this.recentEvents.filter((ev) => ev.type === 'system').slice(0, 10);
+    this._addFeed({
+      type: 'system',
+      nickname: 'LIVE Захист',
+      text: 'Демо-ботів очищено перед живим ефіром TikTok LIVE!',
+    });
+    this.emitChange(true);
+    return true;
+  }
+
+  unlockRound() {
+    if (this.nextRoundTimer) {
+      clearTimeout(this.nextRoundTimer);
+      this.nextRoundTimer = null;
+    }
+    this.activeEvent = null;
+    this.eventQueue = [];
+    this.activeEventSpinResolved = false;
+    this.isSpinning = false;
+    this.blackBoxActive = false;
+    this.spinStartedAt = 0;
+    this.activeRoast = null;
+    this.activeGiftAlert = null;
+    this.letterWave.paused = false;
+    this.letterWave.voters.clear();
+    this.letterWave.secondsLeft = this.letterWave.duration;
+    this.lastWaveTickAt = Date.now();
+
+    if (this.roundStatus !== 'playing' || !this.currentWord || this.revealedMask.every(Boolean)) {
+      this._addFeed({
+        type: 'system',
+        nickname: '🩺 Фікс',
+        text: '🔓 Раунд розблоковано: запущено нове слово!',
+      });
+      this._startNewRound(null, false);
+      return;
+    }
+
+    this.roundStatus = 'playing';
+    this._addFeed({
+      type: 'system',
+      nickname: '🩺 Фікс',
+      text: '🔓 Раунд розблоковано: прийом літер та слів відновлено!',
+    });
+    this.emitChange(true);
+  }
+
+  runWatchdog() {
+    const now = Date.now();
+    let recovered = false;
+
+    if (this.isSpinning && this.activeEvent?.type === 'SPIN' && this.spinStartedAt && now - this.spinStartedAt > 12000) {
+      try {
+        this.resolveSpinEvent(this.activeEvent.id);
+      } catch {
+        // ignore resolve fallback error
+      }
+      this.activeEvent = null;
+      this.activeEventSpinResolved = false;
+      this.isSpinning = false;
+      this.spinStartedAt = 0;
+      this._activateNextEvent();
+      this._addFeed({
+        type: 'system',
+        nickname: '🩺 Watchdog',
+        text: 'Авто-фікс: завислий спін (>12с) завершено, чергу відновлено.',
+      });
+      recovered = true;
+    } else if (this.isSpinning && (!this.activeEvent || this.activeEvent.type !== 'SPIN')) {
+      this.isSpinning = false;
+      this.spinStartedAt = 0;
+      recovered = true;
+    }
+
+    if (this.activeEvent && this.activeEvent.type !== 'SPIN' && now >= (this.activeEvent.endsAt || 0) + 4000) {
+      const finished = this.activeEvent;
+      this.activeEvent = null;
+      this.activeEventSpinResolved = false;
+      this.blackBoxActive = false;
+      if (finished.type === 'ROUND_WIN' && this.settings.gameRules?.autoNextRound) {
+        this._startNewRound(null, false);
+      } else {
+        this._activateNextEvent();
+      }
+      recovered = true;
+    }
+
+    const delayMs = clampInt(this.settings.gameRules?.autoNextDelaySec, 2, 15, 5) * 1000;
+    if (
+      this.roundStatus === 'won' &&
+      this.settings.gameRules?.autoNextRound &&
+      !this.activeEvent &&
+      this.roundWonAt &&
+      now - this.roundWonAt > delayMs + 2500
+    ) {
+      this._startNewRound(null, false);
+      recovered = true;
+    }
+
+    if (
+      this.roundStatus === 'playing' &&
+      !this.letterWave.paused &&
+      this._getEffectiveLetterMode() === 'wave' &&
+      now - this.lastWaveTickAt > 4000
+    ) {
+      this.lastWaveTickAt = now;
+      this.letterWave.secondsLeft = Math.max(0, this.letterWave.secondsLeft - 1);
+      if (this.letterWave.secondsLeft <= 0) {
+        this._resolveLetterWave();
+      } else {
+        recovered = true;
+      }
+    }
+
+    if (recovered) {
+      this.emitChange(true);
+    }
+  }
+
   togglePauseTimer(forceVal) {
     this.letterWave.paused = typeof forceVal === 'boolean' ? forceVal : !this.letterWave.paused;
+    this.lastWaveTickAt = Date.now();
     this.emitChange(true);
   }
 
@@ -452,6 +652,91 @@ export class GameEngineCore {
   setLikeTarget(target) {
     const n = Number(target);
     this.likeMeter.customTarget = Number.isFinite(n) && n >= 50 ? Math.round(n) : null;
+    this.emitChange(true);
+  }
+
+  updateGameRules(patch = {}) {
+    if (!patch || typeof patch !== 'object') return;
+    const prev = this.settings.gameRules || { ...DEFAULT_GAME_RULES };
+    const next = {
+      letterScoringMode: ['instant', 'wave', 'auto'].includes(patch.letterScoringMode)
+        ? patch.letterScoringMode
+        : prev.letterScoringMode,
+      wordAttemptsLimit: [0, 1, 2, 3, 5].includes(Number(patch.wordAttemptsLimit))
+        ? Number(patch.wordAttemptsLimit)
+        : clampInt(patch.wordAttemptsLimit ?? prev.wordAttemptsLimit, 0, 20, prev.wordAttemptsLimit),
+      letterAttemptsLimit: clampInt(
+        patch.letterAttemptsLimit ?? prev.letterAttemptsLimit,
+        0,
+        33,
+        prev.letterAttemptsLimit
+      ),
+      letterCooldownSec: clampInt(
+        patch.letterCooldownSec ?? prev.letterCooldownSec,
+        0,
+        30,
+        prev.letterCooldownSec
+      ),
+      waveDurationSec: clampInt(
+        patch.waveDurationSec ?? prev.waveDurationSec,
+        5,
+        25,
+        prev.waveDurationSec
+      ),
+      autoNextRound:
+        typeof patch.autoNextRound === 'boolean' ? patch.autoNextRound : prev.autoNextRound,
+      autoNextDelaySec: clampInt(
+        patch.autoNextDelaySec ?? prev.autoNextDelaySec,
+        3,
+        15,
+        prev.autoNextDelaySec
+      ),
+    };
+    this.settings.gameRules = next;
+    this.settings.autoNextRound = next.autoNextRound;
+    this.letterWave.duration = next.waveDurationSec;
+    if (this.letterWave.secondsLeft > next.waveDurationSec) {
+      this.letterWave.secondsLeft = next.waveDurationSec;
+    }
+    this.emitChange(true);
+  }
+
+  updateScoringSettings(patch = {}) {
+    if (!patch || typeof patch !== 'object') return;
+    const prev = this.settings.scoring || { ...DEFAULT_SCORING };
+    this.settings.scoring = {
+      pointsPerLetter: clampInt(
+        patch.pointsPerLetter ?? prev.pointsPerLetter,
+        0,
+        5000,
+        prev.pointsPerLetter
+      ),
+      pointsPerWord: clampInt(
+        patch.pointsPerWord ?? prev.pointsPerWord,
+        0,
+        25000,
+        prev.pointsPerWord
+      ),
+      pointsPerDiamond: clampInt(
+        patch.pointsPerDiamond ?? prev.pointsPerDiamond,
+        0,
+        5000,
+        prev.pointsPerDiamond
+      ),
+      giftBaseBonus: clampInt(
+        patch.giftBaseBonus ?? prev.giftBaseBonus,
+        0,
+        5000,
+        prev.giftBaseBonus
+      ),
+      giftActionMode: ['points_banner_spin', 'points_banner_only'].includes(patch.giftActionMode)
+        ? patch.giftActionMode
+        : prev.giftActionMode,
+      giftAlertsEnabled:
+        typeof patch.giftAlertsEnabled === 'boolean'
+          ? patch.giftAlertsEnabled
+          : prev.giftAlertsEnabled,
+    };
     this.emitChange(true);
   }
 
@@ -567,7 +852,11 @@ export class GameEngineCore {
       if (!remaining.length) break;
       const pickIdx = remaining[Math.floor(Math.random() * remaining.length)];
       const ch = chars[pickIdx];
-      this.revealedMask[pickIdx] = true;
+      // Reveal all identical copies of that letter on board cleanly
+      for (let i = 0; i < chars.length; i++) {
+        if (chars[i] === ch) this.revealedMask[i] = true;
+      }
+      this.usedLetters.add(ch);
       openedLetters.push(ch);
     }
     if (openedLetters.length) {
@@ -591,16 +880,21 @@ export class GameEngineCore {
         nickname: 'Глядачі Чату',
         avatar: getDiceBearAvatar('chat'),
       };
-      this._winRound(winner, 1000);
+      const wordPts = clampInt(this.settings.scoring?.pointsPerWord, 0, 25000, 300);
+      this._winRound(winner, wordPts);
       return true;
     }
     return false;
   }
 
-  _winRound(player, basePoints = 1000) {
+  _winRound(player, basePoints = null) {
     if (this.roundStatus === 'won') return;
+    const ptsPerWord =
+      basePoints !== null
+        ? basePoints
+        : clampInt(this.settings.scoring?.pointsPerWord, 0, 25000, 300);
     const mult = this._getScoreMultiplier();
-    const bonusPoints = basePoints * mult;
+    const bonusPoints = ptsPerWord * mult;
     const p = this._ensurePlayer(player);
     p.score += bonusPoints;
 
@@ -613,9 +907,11 @@ export class GameEngineCore {
     }
 
     this.roundStatus = 'won';
+    this.roundWonAt = Date.now();
     this.blitzActive = false;
     this.revealedMask = this.revealedMask.map(() => true);
 
+    const delayMs = clampInt(this.settings.gameRules?.autoNextDelaySec, 3, 15, 5) * 1000;
     const streakNote = p.streak >= 2 ? ` • 🔥${p.streak} підряд!` : '';
     this._addFeed({
       type: 'system',
@@ -627,7 +923,7 @@ export class GameEngineCore {
     this.enqueueEvent({
       type: 'ROUND_WIN',
       vip: true,
-      durationMs: 5200,
+      durationMs: delayMs,
       payload: {
         winner: {
           uniqueId: p.uniqueId,
@@ -641,11 +937,90 @@ export class GameEngineCore {
       },
     });
 
+    // Guaranteed fallback transition timer if autoNextRound is on
+    if (this.nextRoundTimer) {
+      clearTimeout(this.nextRoundTimer);
+      this.nextRoundTimer = null;
+    }
+    if (this.settings.gameRules?.autoNextRound) {
+      this.nextRoundTimer = setTimeout(() => {
+        this.nextRoundTimer = null;
+        if (this.roundStatus === 'won' && !this.activeEvent) {
+          this._startNewRound(null, false);
+        }
+      }, delayMs + 800);
+    }
+
     this._triggerBotEvent(
       'win',
       `Браво, ${p.nickname}! Слово ${this.currentWord.word} розгадано! Плюс ${bonusPoints} балів у рейтинг!`
     );
     this.emitChange(true);
+  }
+
+  _applyLetterToBoard(letter, player) {
+    const chars = Array.from(this.currentWord.word);
+    let opened = 0;
+    for (let i = 0; i < chars.length; i++) {
+      if (chars[i] === letter && !this.revealedMask[i]) {
+        this.revealedMask[i] = true;
+        opened += 1;
+      }
+    }
+
+    this.usedLetters.add(letter);
+    const mult = this._getScoreMultiplier();
+    const ptsPerLetter = clampInt(this.settings.scoring?.pointsPerLetter, 0, 5000, 50);
+
+    if (opened > 0) {
+      this.roundStagnationSec = 0;
+      this.wrongStreak = 0;
+      const pts = opened * ptsPerLetter * mult;
+      player.score += pts;
+      this.letterWave.lastResult = {
+        letter,
+        found: true,
+        count: opened,
+        points: pts,
+        openerName: player.nickname,
+        openerAvatar: player.avatar,
+        ts: Date.now(),
+      };
+      if (this.settings.letterMemesEnabled) {
+        this.onLetterMeme(letter);
+      } else {
+        this.onSfx('letter');
+      }
+      this._addFeed({
+        type: 'system',
+        nickname: player.nickname,
+        avatar: player.avatar,
+        text: `Відкрив літеру «${letter}» ×${opened} (+${pts})!`,
+      });
+      const won = this._checkAllLettersRevealed(player);
+      if (!won && this.settings.aiMode === 'autopilot') {
+        this._speakAutopilotThrottled(`Є літера ${letter}! ${player.nickname} забирає ${pts} балів!`, 8500);
+      }
+      return { found: true, opened, pts };
+    }
+
+    this.usedWrongLetters.add(letter);
+    this.wrongStreak += 1;
+    this.letterWave.lastResult = {
+      letter,
+      found: false,
+      count: 0,
+      points: 0,
+      openerName: player.nickname,
+      openerAvatar: player.avatar,
+      ts: Date.now(),
+    };
+    this.onSfx('wrong');
+    if (this.wrongStreak >= 3) {
+      this.wrongStreak = 0;
+      this._triggerAiMeme(9); // Epic fail trombone on 3 misses in a row
+    }
+    return { found: false, opened: 0, pts: 0 };
   }
 
   handleChatMessage(user, rawText) {
@@ -659,7 +1034,7 @@ export class GameEngineCore {
     const player = this._ensurePlayer(user);
     const radar = scoreCommentForRoast(text, this.currentWord?.word || '');
 
-    this._addFeed({
+    const feedItem = this._addFeed({
       type: 'chat',
       uniqueId: player.uniqueId,
       nickname: player.nickname,
@@ -668,44 +1043,107 @@ export class GameEngineCore {
       aiPick: radar.isHot,
       aiScore: radar.score,
       aiBadge: radar.badge,
+      chatBadge: '',
     });
 
-    if (this.roundStatus !== 'playing') {
+    if (this.roundStatus !== 'playing' || !this.currentWord) {
       this.emitChange(false);
       return;
     }
 
-    // 1. Check single Ukrainian letter vote
-    const singleLetter = normalizeSingleLetter(text);
-    if (singleLetter) {
+    const parsed = parseChatAttempt(text);
+    const rules = this.settings.gameRules || DEFAULT_GAME_RULES;
+
+    // 1. Single Ukrainian letter (including Latin lookalikes)
+    if (parsed.type === 'letter') {
+      const letter = parsed.letter;
       const chars = Array.from(this.currentWord.word);
-      const isAlreadyAllOpen = chars.every((c, idx) => c !== singleLetter || this.revealedMask[idx]);
-      const existsInWord = chars.includes(singleLetter);
-      if (!isAlreadyAllOpen || !existsInWord) {
-        if (!this.letterWave.voters.has(player.uniqueId)) {
-          this.letterWave.voters.add(player.uniqueId);
-          const entry = this.letterWave.counts.get(singleLetter) || {
-            count: 0,
-            firstVoter: {
-              uniqueId: player.uniqueId,
-              nickname: player.nickname,
-              avatar: player.avatar,
-            },
-          };
-          entry.count += 1;
-          this.letterWave.counts.set(singleLetter, entry);
-        }
+      const isAlreadyAllOpen =
+        chars.includes(letter) && chars.every((c, idx) => c !== letter || this.revealedMask[idx]);
+      const isAlreadyTriedWrong = this.usedWrongLetters.has(letter);
+
+      if (isAlreadyAllOpen || isAlreadyTriedWrong) {
+        this.emitChange(false);
+        return;
+      }
+
+      const cooldownMs = clampInt(rules.letterCooldownSec, 0, 30, 2) * 1000;
+      const lastLetterAt = this.playerCooldowns.get(player.uniqueId) || 0;
+      if (cooldownMs > 0 && now - lastLetterAt < cooldownMs) {
+        feedItem.chatBadge = '⏳ Кулдаун';
+        this.emitChange(false);
+        return;
+      }
+
+      const letterLimit = clampInt(rules.letterAttemptsLimit, 0, 33, 0);
+      const usedLettersCount = this.playerLetterAttempts.get(player.uniqueId) || 0;
+      if (letterLimit > 0 && usedLettersCount >= letterLimit) {
+        feedItem.chatBadge = `⛔ Ліміт літер (${letterLimit})`;
+        this.emitChange(false);
+        return;
+      }
+
+      this.playerCooldowns.set(player.uniqueId, now);
+      this.playerLetterAttempts.set(player.uniqueId, usedLettersCount + 1);
+
+      const effectiveMode = this._getEffectiveLetterMode();
+      if (effectiveMode === 'instant') {
+        this._applyLetterToBoard(letter, player);
+        this.emitChange(true);
+        return;
+      }
+
+      // Wave mode: track voted letters per user without blocking other valid letters later in same wave
+      let votedSet = this.letterWave.voters.get(player.uniqueId);
+      if (!votedSet) {
+        votedSet = new Set();
+        this.letterWave.voters.set(player.uniqueId, votedSet);
+      }
+      if (!votedSet.has(letter)) {
+        votedSet.add(letter);
+        const entry = this.letterWave.counts.get(letter) || {
+          count: 0,
+          firstVoter: {
+            uniqueId: player.uniqueId,
+            nickname: player.nickname,
+            avatar: player.avatar,
+          },
+        };
+        entry.count += 1;
+        this.letterWave.counts.set(letter, entry);
       }
       this.emitChange(false);
       return;
     }
 
-    // 2. Check full word guess immediately
-    const guessNorm = normalizeWordGuess(text);
-    const targetNorm = normalizeWordGuess(this.currentWord.word);
-    if (guessNorm && guessNorm === targetNorm) {
-      this._winRound(player, 1000);
-      return;
+    // 2. Full word guess (2+ letters, ignoring spaces/hyphens/case & Latin lookalikes)
+    if (parsed.type === 'word') {
+      const wordLimit = clampInt(rules.wordAttemptsLimit, 0, 20, 0);
+      const usedWordsCount = this.playerWordAttempts.get(player.uniqueId) || 0;
+
+      if (wordLimit > 0 && usedWordsCount >= wordLimit) {
+        feedItem.chatBadge = `⛔ Ліміт слів (${usedWordsCount}/${wordLimit})`;
+        this.emitChange(false);
+        return;
+      }
+
+      const targetNorm = normalizeWordGuess(this.currentWord.word);
+      const isDirectGuessShape = parsed.wordNorm.length <= 24 && parsed.tokenCount <= 3;
+
+      if (isDirectGuessShape) {
+        const nextCount = usedWordsCount + 1;
+        this.playerWordAttempts.set(player.uniqueId, nextCount);
+        if (parsed.wordNorm === targetNorm) {
+          this._winRound(player);
+          return;
+        }
+        if (wordLimit > 0) {
+          feedItem.chatBadge = `❌ ${nextCount}/${wordLimit}`;
+        }
+      } else if (parsed.wordNorm === targetNorm) {
+        this._winRound(player);
+        return;
+      }
     }
 
     this.emitChange(false);
@@ -749,99 +1187,169 @@ export class GameEngineCore {
     this.emitChange(false);
   }
 
+  _emitGiftBannerAndPoints(player, giftName, unitDiamonds, repeatCount) {
+    const scoring = this.settings.scoring || DEFAULT_SCORING;
+    const baseBonus = clampInt(scoring.giftBaseBonus, 0, 5000, 50);
+    const perCoin = clampInt(scoring.pointsPerDiamond, 0, 5000, 25);
+    const roundMult = this._getScoreMultiplier();
+    const totalDiamonds = Math.max(1, unitDiamonds * repeatCount);
+    const giftPoints = Math.round((baseBonus + totalDiamonds * perCoin) * roundMult);
+
+    player.score += giftPoints;
+
+    if (scoring.giftAlertsEnabled !== false) {
+      const now = Date.now();
+      const alertObj = {
+        id: `gift_${now}_${Math.random().toString(36).slice(2, 6)}`,
+        uniqueId: player.uniqueId,
+        nickname: player.nickname,
+        avatar: player.avatar,
+        giftName,
+        count: repeatCount,
+        diamondCount: totalDiamonds,
+        points: giftPoints,
+        ts: now,
+        endsAt: now + 3500,
+      };
+      this.activeGiftAlert = alertObj;
+      this.onGiftAlert(alertObj);
+      this.onSfx('cash');
+    }
+
+    return { totalDiamonds, giftPoints };
+  }
+
   handleGift(user, giftInfo) {
     const player = this._ensurePlayer(user);
-    const diamonds = Math.max(1, Number(giftInfo?.diamondCount || 1));
+    const unitDiamonds = Math.max(
+      1,
+      Number(giftInfo?.unitDiamonds ?? giftInfo?.diamondCount ?? 1)
+    );
+    const repeatCount = Math.max(1, Number(giftInfo?.repeatCount ?? giftInfo?.comboCount ?? 1));
+    const totalDiamonds = Math.max(unitDiamonds, Number(giftInfo?.diamondCount || unitDiamonds * repeatCount));
     const giftName = giftInfo?.giftName || 'Подарунок';
-    const instant = Boolean(giftInfo?.instant);
+    const actionMode = this.settings.scoring?.giftActionMode || 'points_banner_spin';
 
-    // Tier 3 (Sniper) & Tier 4 (God Mode) bypass combo delay & get VIP priority!
-    if (diamonds >= 500) {
+    // Explicit demo combo aggregation only when aggregateCombo: true
+    if (giftInfo?.aggregateCombo && totalDiamonds < 100 && actionMode === 'points_banner_spin') {
+      let buf = this.giftComboBuffers.get(player.uniqueId);
+      if (buf) {
+        buf.unitDiamonds = unitDiamonds;
+        buf.diamonds += totalDiamonds;
+        buf.count += repeatCount;
+        buf.giftName = giftName;
+        buf.user = player;
+        this.emitChange(false);
+        return;
+      }
+      buf = {
+        user: player,
+        unitDiamonds,
+        diamonds: totalDiamonds,
+        count: repeatCount,
+        giftName,
+        timer: setTimeout(() => this._flushGiftCombo(player.uniqueId), COMBO_WINDOW_MS),
+      };
+      this.giftComboBuffers.set(player.uniqueId, buf);
       this._addFeed({
         type: 'gift',
         uniqueId: player.uniqueId,
         nickname: player.nickname,
         avatar: player.avatar,
         giftName,
-        diamondCount: diamonds,
+        diamondCount: totalDiamonds,
+        tier: totalDiamonds >= 16 ? 2 : 1,
+        text: `кинув ${giftName} ×${repeatCount} (${totalDiamonds}💎)… (збір комбо 3с)`,
+      });
+      this.emitChange(false);
+      return;
+    }
+
+    // Immediate guaranteed points + top banner notification for EVERY gift (even 1 Rose!)
+    const { giftPoints } = this._emitGiftBannerAndPoints(player, giftName, unitDiamonds, repeatCount);
+
+    if (actionMode === 'points_banner_only') {
+      this._addFeed({
+        type: 'gift',
+        uniqueId: player.uniqueId,
+        nickname: player.nickname,
+        avatar: player.avatar,
+        giftName,
+        diamondCount: totalDiamonds,
+        tier: totalDiamonds >= 500 ? 4 : totalDiamonds >= 100 ? 3 : totalDiamonds >= 16 ? 2 : 1,
+        text: `надіслав ${giftName} ×${repeatCount} (${totalDiamonds}💎) → +${giftPoints} балів!`,
+      });
+      this.emitChange(true);
+      return;
+    }
+
+    // Tier 4: God Mode (500+ coins)
+    if (totalDiamonds >= 500) {
+      this._addFeed({
+        type: 'gift',
+        uniqueId: player.uniqueId,
+        nickname: player.nickname,
+        avatar: player.avatar,
+        giftName,
+        diamondCount: totalDiamonds,
         tier: 4,
-        text: `кинув ${giftName} (${diamonds}💎) → вмикає КОРОЛЯ ЕФІРУ! 👑`,
+        text: `надіслав ${giftName} ×${repeatCount} (${totalDiamonds}💎) → +${giftPoints} і КОРОЛЬ ЕФІРУ! 👑`,
       });
       this.enqueueGodMode(player);
       this._triggerBotEvent(
         'gift',
-        `Увага! ${player.nickname} залетів із Галактикою! Усім на коліна, це Король ефіру!`
+        `Увага! ${player.nickname} залетів із ${giftName}! Усім на коліна, це Король ефіру!`
       );
       return;
     }
 
-    if (diamonds >= 100) {
+    // Tier 3: Sniper (100–499 coins)
+    if (totalDiamonds >= 100) {
       this._addFeed({
         type: 'gift',
         uniqueId: player.uniqueId,
         nickname: player.nickname,
         avatar: player.avatar,
         giftName,
-        diamondCount: diamonds,
+        diamondCount: totalDiamonds,
         tier: 3,
-        text: `кинув ${giftName} (${diamonds}💎) → б’є СНАЙПЕР-УДАРОМ! 🎯`,
+        text: `надіслав ${giftName} ×${repeatCount} (${totalDiamonds}💎) → +${giftPoints} і СНАЙПЕР-УДАР! 🎯`,
       });
       this.enqueueSniper(player);
       this._triggerBotEvent('gift', `Снайпер-удар від ${player.nickname}! Дві літери летять на табло!`);
       return;
     }
 
-    // Immediate bypass for single rehearsal tests if requested
-    if (instant) {
-      const tier = diamonds >= 16 ? 2 : 1;
+    // Tier 2: Black Box (16–99 coins)
+    if (totalDiamonds >= 16) {
       this._addFeed({
         type: 'gift',
         uniqueId: player.uniqueId,
         nickname: player.nickname,
         avatar: player.avatar,
         giftName,
-        diamondCount: diamonds,
-        tier,
-        text:
-          tier === 2
-            ? `кинув ${giftName} (${diamonds}💎) → ЧОРНА СКРИНЬКА! 📦`
-            : `кинув ${giftName} (${diamonds}💎) → крутить 3D-Барабан!`,
+        diamondCount: totalDiamonds,
+        tier: 2,
+        text: `надіслав ${giftName} ×${repeatCount} (${totalDiamonds}💎) → +${giftPoints} і ЧОРНА СКРИНЬКА! 📦`,
       });
-      if (tier === 2) this.enqueueBlackBox(player);
-      else this.enqueueSpin(player);
+      this.enqueueBlackBox(player);
+      this._triggerBotEvent('gift', `Чорна скринька летить у центр для ${player.nickname}!`);
       return;
     }
 
-    // Smart 3-second Gift Aggregator for rapid Tier 1 / Tier 2 gift combos
-    let buf = this.giftComboBuffers.get(player.uniqueId);
-    if (buf) {
-      buf.diamonds += diamonds;
-      buf.count += Number(giftInfo?.comboCount || 1);
-      buf.giftName = giftName;
-      buf.user = player;
-      this.emitChange(false);
-      return;
-    }
-
-    buf = {
-      user: player,
-      diamonds,
-      count: Number(giftInfo?.comboCount || 1),
-      giftName,
-      timer: setTimeout(() => this._flushGiftCombo(player.uniqueId), COMBO_WINDOW_MS),
-    };
-    this.giftComboBuffers.set(player.uniqueId, buf);
+    // Tier 1: Rose / Heart / 1-15 coins -> Spin 3D Wheel
+    const mult = repeatCount >= 2 ? Math.min(8, 1 + Math.floor(Math.log2(repeatCount) + 0.5)) : 1;
     this._addFeed({
       type: 'gift',
       uniqueId: player.uniqueId,
       nickname: player.nickname,
       avatar: player.avatar,
       giftName,
-      diamondCount: diamonds,
-      tier: diamonds >= 16 ? 2 : 1,
-      text: `кинув ${giftName} (${diamonds}💎)… (збір комбо 3с)`,
+      diamondCount: totalDiamonds,
+      tier: 1,
+      text: `надіслав ${giftName} ×${repeatCount} (${totalDiamonds}💎) → +${giftPoints} і крутить 3D-Барабан! 🎡`,
     });
-    this.emitChange(false);
+    this.enqueueSpin(player, { comboCount: repeatCount, multiplier: mult });
   }
 
   _flushGiftCombo(uniqueId) {
@@ -850,45 +1358,14 @@ export class GameEngineCore {
     this.giftComboBuffers.delete(uniqueId);
     clearTimeout(buf.timer);
 
-    const { user, diamonds, count, giftName } = buf;
-    if (diamonds >= 100) {
-      this.handleGift(user, { giftName, diamondCount: diamonds, instant: true });
-      return;
-    }
-
-    const mult = count >= 2 ? Math.min(8, 1 + Math.floor(Math.log2(count) + 0.5)) : 1;
-    const isBox = diamonds >= 16 && count === 1;
-
-    if (isBox) {
-      this._addFeed({
-        type: 'gift',
-        uniqueId: user.uniqueId,
-        nickname: user.nickname,
-        avatar: user.avatar,
-        giftName,
-        diamondCount: diamonds,
-        tier: 2,
-        text: `відкриває ЧОРНУ СКРИНЬКУ (${diamonds}💎)! 📦`,
-      });
-      this.enqueueBlackBox(user);
-      this._triggerBotEvent('gift', `Чорна скринька летить у центр для ${user.nickname}!`);
-      return;
-    }
-
-    if (count >= 2) {
-      this._addFeed({
-        type: 'gift',
-        uniqueId: user.uniqueId,
-        nickname: user.nickname,
-        avatar: user.avatar,
-        giftName,
-        diamondCount: diamonds,
-        tier: diamonds >= 16 ? 2 : 1,
-        text: `🔥 МЕГА-КОМБО ×${count} (${diamonds}💎) → МЕГА-СПІН ×${mult}!`,
-      });
-    }
-
-    this.enqueueSpin(user, { comboCount: count, multiplier: mult });
+    const { user, unitDiamonds, diamonds, count, giftName } = buf;
+    this.handleGift(user, {
+      giftName,
+      unitDiamonds,
+      repeatCount: count,
+      diamondCount: diamonds,
+      aggregateCombo: false,
+    });
   }
 
   enqueueSpin(user, { comboCount = 1, multiplier = 1 } = {}) {
@@ -1023,13 +1500,21 @@ export class GameEngineCore {
   }
 
   _activateNextEvent() {
-    if (this.activeEvent || !this.eventQueue.length) return;
+    if (this.activeEvent || !this.eventQueue.length) {
+      this.isSpinning = this.activeEvent?.type === 'SPIN';
+      this.blackBoxActive = this.activeEvent?.type === 'BLACK_BOX';
+      return;
+    }
     const next = this.eventQueue.shift();
     const now = Date.now();
     next.startedAt = now;
     next.endsAt = now + (next.durationMs || 4000);
     this.activeEvent = next;
     this.activeEventSpinResolved = false;
+
+    this.isSpinning = next.type === 'SPIN';
+    this.blackBoxActive = next.type === 'BLACK_BOX';
+    this.spinStartedAt = next.type === 'SPIN' ? now : 0;
 
     if (next.type === 'SPIN') {
       this.currentSpinner = next.payload.spinner;
@@ -1216,6 +1701,11 @@ export class GameEngineCore {
       dirty = true;
     }
 
+    if (this.activeGiftAlert && now >= this.activeGiftAlert.endsAt) {
+      this.activeGiftAlert = null;
+      dirty = true;
+    }
+
     // Active event queue lifecycle
     if (this.activeEvent) {
       if (this.activeEvent.type === 'SPIN' && !this.activeEventSpinResolved) {
@@ -1227,12 +1717,15 @@ export class GameEngineCore {
         const finished = this.activeEvent;
         this.activeEvent = null;
         this.activeEventSpinResolved = false;
-        if (finished.type === 'ROUND_WIN' && this.settings.autoNextRound) {
+        this.isSpinning = false;
+        this.blackBoxActive = false;
+        this.spinStartedAt = 0;
+
+        if (finished.type === 'ROUND_WIN' && this.settings.gameRules?.autoNextRound) {
           this._startNewRound(null, false);
         }
         this._activateNextEvent();
-        this.emitChange(true);
-        return;
+        dirty = true;
       }
     }
 
@@ -1295,14 +1788,17 @@ export class GameEngineCore {
       }
     }
 
-    // Letter wave adaptive countdown
+    // Letter wave adaptive countdown (never blocked by non-win active events!)
     if (this.roundStatus === 'playing' && !this.letterWave.paused) {
-      this.letterWave.secondsLeft -= 1;
-      if (this.letterWave.secondsLeft <= 0) {
-        this._resolveLetterWave();
-        return;
+      this.lastWaveTickAt = now;
+      if (this._getEffectiveLetterMode() === 'wave') {
+        this.letterWave.secondsLeft -= 1;
+        if (this.letterWave.secondsLeft <= 0) {
+          this._resolveLetterWave();
+          return;
+        }
+        dirty = true;
       }
-      dirty = true;
     }
 
     if (dirty) {
@@ -1314,67 +1810,14 @@ export class GameEngineCore {
     const entries = Array.from(this.letterWave.counts.entries()).sort((a, b) => b[1].count - a[1].count);
     if (entries.length > 0) {
       const [letter, info] = entries[0];
-      const chars = Array.from(this.currentWord.word);
-      let opened = 0;
-      for (let i = 0; i < chars.length; i++) {
-        if (chars[i] === letter && !this.revealedMask[i]) {
-          this.revealedMask[i] = true;
-          opened += 1;
-        }
-      }
       const voter = this._ensurePlayer(info.firstVoter);
-      const mult = this._getScoreMultiplier();
-      if (opened > 0) {
-        this.roundStagnationSec = 0;
-        this.wrongStreak = 0;
-        const pts = opened * 150 * mult;
-        voter.score += pts;
-        this.letterWave.lastResult = {
-          letter,
-          found: true,
-          count: opened,
-          points: pts,
-          openerName: voter.nickname,
-          openerAvatar: voter.avatar,
-          ts: Date.now(),
-        };
-        if (this.settings.letterMemesEnabled) {
-          this.onLetterMeme(letter);
-        } else {
-          this.onSfx('letter');
-        }
-        this._addFeed({
-          type: 'system',
-          nickname: voter.nickname,
-          avatar: voter.avatar,
-          text: `Хвиля відкрила «${letter}» ×${opened} (+${pts})!`,
-        });
-        const won = this._checkAllLettersRevealed(voter);
-        if (!won && this.settings.aiMode === 'autopilot') {
-          this._speakAutopilotThrottled(`Є літера ${letter}! ${voter.nickname} забирає ${pts} балів!`, 8500);
-        }
-      } else {
-        this.wrongStreak += 1;
-        this.letterWave.lastResult = {
-          letter,
-          found: false,
-          count: 0,
-          points: 0,
-          openerName: voter.nickname,
-          openerAvatar: voter.avatar,
-          ts: Date.now(),
-        };
-        this.onSfx('wrong');
-        if (this.wrongStreak >= 3) {
-          this.wrongStreak = 0;
-          this._triggerAiMeme(9); // Epic fail trombone on 3 misses in a row
-        }
-      }
+      this._applyLetterToBoard(letter, voter);
     }
 
     this.letterWave.counts.clear();
     this.letterWave.voters.clear();
     this.letterWave.secondsLeft = this.letterWave.duration;
+    this.lastWaveTickAt = Date.now();
     this.emitChange(true);
   }
 
@@ -1405,6 +1848,9 @@ export class GameEngineCore {
         hint2Visible: this.hint2Visible,
         wordLength: chars.length,
         revealedLetters,
+        usedLetters: Array.from(this.usedLetters),
+        usedWrongLetters: Array.from(this.usedWrongLetters),
+        letterModeEffective: this._getEffectiveLetterMode(),
         wordSecret: includeSecret ? this.currentWord?.word || '' : undefined,
         donorName: this.donorName,
         status: this.roundStatus,
@@ -1435,6 +1881,9 @@ export class GameEngineCore {
       },
       activeEvent: this.activeEvent,
       activeRoast: this.activeRoast,
+      activeGiftAlert: this.activeGiftAlert,
+      isSpinning: this.isSpinning,
+      blackBoxActive: this.blackBoxActive,
       queueLength: this.eventQueue.length,
       currentSpinner: this.currentSpinner,
       kingOfStream: this.kingOfStream,

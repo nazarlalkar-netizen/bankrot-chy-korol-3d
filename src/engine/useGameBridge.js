@@ -20,7 +20,7 @@ import {
   MAX_LETTER_FILE_BYTES,
   MAX_MUSIC_FILE_BYTES,
 } from '../audio/memeStore.js';
-import { MEME_SLOTS } from '../data/gameConstants.js';
+import { MEME_SLOTS, DEFAULT_GAME_RULES, DEFAULT_SCORING } from '../data/gameConstants.js';
 import { WORDS } from '../data/words.js';
 import {
   generateMemeWord,
@@ -31,6 +31,7 @@ import {
 const SETTINGS_KEY = 'bankrot_korol_3d_conn_v1';
 const AUDIO_PREFS_KEY = 'bankrot_korol_3d_audio_prefs_v3';
 const GEMINI_KEY_STORAGE = 'bankrot_korol_3d_gemini_key_v1';
+const HOST_PREFS_KEY = 'bankrot_korol_3d_host_prefs_v4';
 
 function loadConnSettings() {
   const envUrl = import.meta.env?.VITE_BACKEND_URL || '';
@@ -81,6 +82,34 @@ function loadStoredGeminiKey() {
   }
 }
 
+function loadHostPrefs() {
+  const defaults = {
+    gameRules: { ...DEFAULT_GAME_RULES },
+    scoring: { ...DEFAULT_SCORING },
+  };
+  try {
+    const raw = localStorage.getItem(HOST_PREFS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        gameRules: { ...DEFAULT_GAME_RULES, ...(parsed?.gameRules || {}) },
+        scoring: { ...DEFAULT_SCORING, ...(parsed?.scoring || {}) },
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return defaults;
+}
+
+function saveHostPrefs(prefs) {
+  try {
+    localStorage.setItem(HOST_PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // ignore
+  }
+}
+
 export function useGameBridge(role = 'viewer', options = {}) {
   const silentMirror = Boolean(options?.silentMirror);
 
@@ -101,6 +130,7 @@ export function useGameBridge(role = 'viewer', options = {}) {
 
   const [activeMemeTrigger, setActiveMemeTrigger] = useState(null);
   const [activeRoastTrigger, setActiveRoastTrigger] = useState(null);
+  const [activeGiftAlert, setActiveGiftAlert] = useState(null);
   const [likeExplosionTs, setLikeExplosionTs] = useState(0);
 
   const hostVoiceLevelRef = useRef(0);
@@ -112,6 +142,7 @@ export function useGameBridge(role = 'viewer', options = {}) {
   const letterMemesRef = useRef({});
   const customMusicRef = useRef(null);
   const geminiKeyRef = useRef(geminiKey);
+  const hostPrefsRef = useRef(loadHostPrefs());
 
   const saveGeminiKey = useCallback((nextKey) => {
     const clean = String(nextKey || '').trim();
@@ -330,6 +361,11 @@ export function useGameBridge(role = 'viewer', options = {}) {
       }
     };
 
+    const handleGiftAlert = (payload) => {
+      if (!payload) return;
+      setActiveGiftAlert(payload);
+    };
+
     const handleLikeExplosion = (payload) => {
       setLikeExplosionTs(payload?.ts || Date.now());
       if (!silentMirror && role === 'viewer') {
@@ -356,6 +392,7 @@ export function useGameBridge(role = 'viewer', options = {}) {
         onLetterMeme: handleLetterMemePlay,
         onBotSpeak: handleBotSpeak,
         onRoast: handleRoastTrigger,
+        onGiftAlert: handleGiftAlert,
         onLikeExplosion: handleLikeExplosion,
         onMemeSync: (syncMsg) => {
           if (syncMsg?.requestAll && role === 'admin') {
@@ -384,6 +421,10 @@ export function useGameBridge(role = 'viewer', options = {}) {
         },
       });
       demoRef.current = engine;
+      if (role === 'admin') {
+        engine.updateGameRules(hostPrefsRef.current.gameRules);
+        engine.updateScoringSettings(hostPrefsRef.current.scoring);
+      }
       setGameState(engine.getState());
 
       if (role === 'admin' && !silentMirror) {
@@ -452,6 +493,8 @@ export function useGameBridge(role = 'viewer', options = {}) {
         rtcViewerRef.current?.setSocket(socket);
       } else {
         rtcHostRef.current?.setSocket(socket);
+        socket.emit('admin:set-game-rules', hostPrefsRef.current.gameRules);
+        socket.emit('admin:set-scoring', hostPrefsRef.current.scoring);
         Object.values(customMemesRef.current).forEach((item) => {
           if (item?.slot && item?.dataUrl) socket.emit('meme:upload', item);
         });
@@ -493,6 +536,7 @@ export function useGameBridge(role = 'viewer', options = {}) {
     socket.on('letter:meme-play', handleLetterMemePlay);
     socket.on('bot:speak', handleBotSpeak);
     socket.on('roast:trigger', handleRoastTrigger);
+    socket.on('gift:alert', handleGiftAlert);
     socket.on('like:explosion', handleLikeExplosion);
 
     socket.on('meme:sync-slot', ({ slot, item }) => {
@@ -837,14 +881,62 @@ export function useGameBridge(role = 'viewer', options = {}) {
         demoRef.current?.triggerTestEvent(kind);
       }
     },
+    updateGameRules: (patch) => {
+      const merged = {
+        ...hostPrefsRef.current.gameRules,
+        ...(patch && typeof patch === 'object' ? patch : {}),
+      };
+      hostPrefsRef.current = { ...hostPrefsRef.current, gameRules: merged };
+      saveHostPrefs(hostPrefsRef.current);
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('admin:set-game-rules', merged);
+      } else {
+        demoRef.current?.updateGameRules(merged);
+      }
+    },
+    updateScoringSettings: (patch) => {
+      const merged = {
+        ...hostPrefsRef.current.scoring,
+        ...(patch && typeof patch === 'object' ? patch : {}),
+      };
+      hostPrefsRef.current = { ...hostPrefsRef.current, scoring: merged };
+      saveHostPrefs(hostPrefsRef.current);
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('admin:set-scoring', merged);
+      } else {
+        demoRef.current?.updateScoringSettings(merged);
+      }
+    },
+    unlockRound: () => {
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('admin:unlock-round');
+      } else {
+        demoRef.current?.unlockRound();
+      }
+    },
+    clearDemoBots: () => {
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('admin:clear-demo-bots');
+      } else {
+        demoRef.current?.clearDemoBotsIfOnlyBots();
+      }
+    },
     connectTikTok: (username) => {
       if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('admin:sim-toggle', { running: false, intensity: 5 });
+        socketRef.current.emit('admin:clear-demo-bots');
         socketRef.current.emit('tiktok:connect', { username });
       }
     },
     disconnectTikTok: () => {
       if (conn.mode === 'live' && socketRef.current?.connected) {
         socketRef.current.emit('tiktok:disconnect');
+      }
+    },
+    reconnectTikTok: (username) => {
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('admin:sim-toggle', { running: false, intensity: 5 });
+        socketRef.current.emit('tiktok:reconnect', { username });
       }
     },
     setAiMode: (mode) => {
@@ -947,6 +1039,7 @@ export function useGameBridge(role = 'viewer', options = {}) {
     customMusic,
     activeMemeTrigger,
     activeRoastTrigger,
+    activeGiftAlert,
     likeExplosionTs,
     uploadMemeFile,
     removeMemeFile,

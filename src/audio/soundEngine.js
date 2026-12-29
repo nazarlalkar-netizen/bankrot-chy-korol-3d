@@ -585,6 +585,9 @@ class SoundEngine {
       case 'letter':
         this.playLetterOpen();
         break;
+      case 'cash':
+        this.playMeme(8);
+        break;
       case 'wrong':
         this.playWrongLetter();
         break;

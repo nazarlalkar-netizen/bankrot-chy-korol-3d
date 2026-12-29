@@ -30,6 +30,10 @@ import {
   Headphones,
   KeyRound,
   Bot,
+  Activity,
+  Gamepad2,
+  Coins,
+  RefreshCw,
 } from 'lucide-react';
 import { useGameBridge } from '../engine/useGameBridge.js';
 import {
@@ -41,6 +45,8 @@ import {
   BOT_VOICE_PRESETS,
   BOT_QUICK_PHRASES,
   HOST_CHEATSHEET_PHRASES,
+  DEFAULT_GAME_RULES,
+  DEFAULT_SCORING,
   resolveAvatarUrl,
 } from '../data/gameConstants.js';
 import { CATEGORIES } from '../data/words.js';
@@ -127,6 +133,20 @@ export default function AdminConsole() {
   const memeSheetRef = useRef(null);
   const aiDialogRef = useRef(null);
   const mirrorDialogRef = useRef(null);
+
+  const [nowSecTick, setNowSecTick] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (viewMode !== 'settings') return undefined;
+    const id = setInterval(() => setNowSecTick(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [viewMode]);
+
+  useEffect(() => {
+    if (gameState?.tiktokStatus?.username && !tiktokInput) {
+      setTiktokInput(gameState.tiktokStatus.username);
+    }
+  }, [gameState?.tiktokStatus?.username, tiktokInput]);
 
   useEffect(() => {
     setModeInput(conn.mode);
@@ -353,6 +373,15 @@ export default function AdminConsole() {
   const likeMeter = gameState?.likeMeter;
   const traffic = gameState?.traffic;
   const settings = gameState?.settings;
+  const gameRules = { ...DEFAULT_GAME_RULES, ...(settings?.gameRules || {}) };
+  const scoring = { ...DEFAULT_SCORING, ...(settings?.scoring || {}) };
+  const tiktok = gameState?.tiktokStatus || {};
+  const isTikTokActive = ['connected', 'connecting', 'reconnecting'].includes(tiktok.state);
+  const lastEventAgoLabel = tiktok.lastTikTokEventAt
+    ? `${Math.max(0, Math.floor((nowSecTick - tiktok.lastTikTokEventAt) / 1000))}с тому`
+    : 'ще не було';
+  const rosePreviewPoints = Number(scoring.giftBaseBonus || 0) + Number(scoring.pointsPerDiamond || 0);
+
   const aiMode = gameState?.aiMode || settings?.aiMode || 'copilot';
   const aiConfig = gameState?.aiConfig || settings?.aiConfig || {};
   const recentEvents = gameState?.recentEvents || [];
@@ -797,6 +826,11 @@ export default function AdminConsole() {
                                 {ev.aiBadge || '✨ ШІ-ПІДБІР'}
                               </span>
                             )}
+                            {ev.chatBadge && (
+                              <span className="shrink-0 rounded-full bg-rose-500/25 px-1.5 py-0 text-[8px] font-black text-rose-200">
+                                {ev.chatBadge}
+                              </span>
+                            )}
                           </div>
                           <div className="truncate text-[11px] font-semibold text-slate-300">
                             {ev.text}
@@ -941,6 +975,368 @@ export default function AdminConsole() {
           aria-label="Налаштування шоу і ШІ"
           className="subtle-scroll min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 pb-6"
         >
+          {/* =======================================================
+              🩺 СТАТУС І ФІКС (ДІАГНОСТИКА ТА АВАРІЙНИЙ ПОРЯТУНОК ЕФІРУ)
+             ======================================================= */}
+          <div className="space-y-2.5 rounded-2xl border border-emerald-400/40 bg-[#0a1224] p-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-score flex items-center gap-1.5 text-xs text-emerald-300">
+                <Activity className="h-4 w-4" aria-hidden="true" />
+                <span>🩺 СТАТУС І ФІКС</span>
+              </h2>
+              <span
+                className={`rounded-full border px-2 py-0.5 text-[9.5px] font-black ${
+                  tiktok.state === 'connected'
+                    ? 'border-emerald-400/60 bg-emerald-950/80 text-emerald-200'
+                    : tiktok.state === 'reconnecting' || tiktok.state === 'connecting'
+                      ? 'border-amber-400/60 bg-amber-950/80 text-amber-200'
+                      : tiktok.state === 'error'
+                        ? 'border-rose-400/60 bg-rose-950/80 text-rose-200'
+                        : 'border-white/15 bg-[#060916] text-slate-300'
+                }`}
+              >
+                {tiktok.state === 'connected'
+                  ? `🟢 TikTok LIVE (@${tiktok.username || '—'})`
+                  : tiktok.state === 'reconnecting'
+                    ? `🟡 Реконект #${tiktok.reconnectAttempt || 1}/10`
+                    : tiktok.state === 'connecting'
+                      ? '🟡 Підключення…'
+                      : tiktok.state === 'error'
+                        ? '🔴 Обрив LIVE'
+                        : isLiveSocket
+                          ? '⚪ Офлайн (LIVE)'
+                          : '🟣 Demo-режим'}
+              </span>
+            </div>
+
+            <div className="rounded-xl border border-white/10 bg-[#050812] px-2.5 py-2 text-[10.5px] font-bold text-slate-200">
+              <div>
+                Коментів: <span className="text-emerald-300">{tiktok.commentsCount || 0}</span> • Подарунків:{' '}
+                <span className="text-amber-300">{tiktok.giftsCount || 0}</span> • Лайків:{' '}
+                <span className="text-rose-300">{tiktok.likesCount || 0}</span> • Остання подія:{' '}
+                <span className="text-sky-300">{lastEventAgoLabel}</span>
+              </div>
+              <div className="mt-0.5 text-[10px] text-slate-400">
+                Режим літер:{' '}
+                <span className="text-emerald-200">
+                  {round?.letterModeEffective === 'instant' ? '⚡ Миттєвий' : '🌊 Хвиля'}
+                </span>{' '}
+                • Спін:{' '}
+                <span className={gameState?.isSpinning ? 'text-amber-300' : 'text-slate-300'}>
+                  {gameState?.isSpinning ? '🎡 Крутиться' : '✅ Вільний'}
+                </span>
+                {tiktok.error ? ` • ${tiktok.error}` : ''}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5">
+              <button
+                type="button"
+                onClick={actions.unlockRound}
+                className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-emerald-400/50 bg-emerald-950/65 px-1.5 py-2 text-center text-[10px] font-black text-emerald-100 transition active:scale-95"
+              >
+                <Unlock className="h-3.5 w-3.5 text-emerald-300" aria-hidden="true" />
+                <span>Розблокувати раунд</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => actions.reconnectTikTok(tiktokInput || tiktok.username)}
+                disabled={!isLiveSocket || !(tiktokInput || tiktok.username)}
+                className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-amber-400/45 bg-amber-950/60 px-1.5 py-2 text-center text-[10px] font-black text-amber-100 transition active:scale-95 disabled:opacity-45"
+              >
+                <RefreshCw className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
+                <span>Перепідключити TikTok</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => actions.triggerTestEvent('rose')}
+                className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-rose-400/55 bg-rose-950/65 px-1.5 py-2 text-center text-[10px] font-black text-rose-100 transition active:scale-95"
+              >
+                <span className="text-sm leading-none" aria-hidden="true">🌹</span>
+                <span>Тест Троянди</span>
+              </button>
+            </div>
+          </div>
+
+          {/* =======================================================
+              🎮 ПРАВИЛА ГРИ
+             ======================================================= */}
+          <div className="space-y-2.5 rounded-2xl border border-sky-400/40 bg-[#0a1024] p-3">
+            <h2 className="font-score flex items-center gap-1.5 text-xs text-sky-300">
+              <Gamepad2 className="h-4 w-4" aria-hidden="true" />
+              <span>🎮 ПРАВИЛА ГРИ</span>
+            </h2>
+
+            <div>
+              <div className="mb-1 text-[11px] font-bold text-slate-300">
+                Режим зарахування літер
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {[
+                  { id: 'instant', label: '⚡ Миттєвий' },
+                  { id: 'wave', label: '🌊 Хвиля' },
+                  { id: 'auto', label: '🤖 Авто (<15 CPM)' },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => actions.updateGameRules({ letterScoringMode: opt.id })}
+                    className={`rounded-xl border px-1.5 py-2 text-[10px] font-black transition ${
+                      gameRules.letterScoringMode === opt.id
+                        ? 'border-emerald-400 bg-emerald-500/20 text-emerald-100'
+                        : 'border-white/15 bg-[#050711] text-slate-300'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-[11px]">
+              <div>
+                <label htmlFor="word-attempts-limit" className="mb-1 block font-bold text-slate-300">
+                  Спроби слова / гравець
+                </label>
+                <select
+                  id="word-attempts-limit"
+                  value={gameRules.wordAttemptsLimit ?? 0}
+                  onChange={(e) =>
+                    actions.updateGameRules({ wordAttemptsLimit: Number(e.target.value) })
+                  }
+                  className="w-full rounded-xl border border-white/15 bg-[#050711] px-2.5 py-2 text-xs font-bold text-white"
+                >
+                  <option value="0">Безліміт</option>
+                  <option value="1">1 спроба</option>
+                  <option value="2">2 спроби</option>
+                  <option value="3">3 спроби</option>
+                  <option value="5">5 спроб</option>
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="letter-attempts-limit" className="mb-1 block font-bold text-slate-300">
+                  Ліміт літер / раунд
+                </label>
+                <select
+                  id="letter-attempts-limit"
+                  value={gameRules.letterAttemptsLimit ?? 0}
+                  onChange={(e) =>
+                    actions.updateGameRules({ letterAttemptsLimit: Number(e.target.value) })
+                  }
+                  className="w-full rounded-xl border border-white/15 bg-[#050711] px-2.5 py-2 text-xs font-bold text-white"
+                >
+                  <option value="0">Безліміт</option>
+                  <option value="3">3 літери</option>
+                  <option value="5">5 літер</option>
+                  <option value="10">10 літер</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <div className="mb-1 text-[11px] font-bold text-slate-300">
+                Кулдаун між літерами одного гравця
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {[0, 2, 5, 10].map((sec) => (
+                  <button
+                    key={sec}
+                    type="button"
+                    onClick={() => actions.updateGameRules({ letterCooldownSec: sec })}
+                    className={`rounded-xl border px-2 py-1.5 text-[10.5px] font-black transition ${
+                      Number(gameRules.letterCooldownSec ?? 2) === sec
+                        ? 'border-sky-400 bg-sky-500/20 text-sky-100'
+                        : 'border-white/15 bg-[#050711] text-slate-300'
+                    }`}
+                  >
+                    {sec}с
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div className="flex justify-between text-[11px] font-bold text-slate-200">
+                <label htmlFor="wave-duration-range">Таймер хвилі літер (5с – 25с)</label>
+                <span className="tabular-nums text-amber-300">{gameRules.waveDurationSec ?? 12}с</span>
+              </div>
+              <input
+                id="wave-duration-range"
+                type="range"
+                min="5"
+                max="25"
+                step="1"
+                value={gameRules.waveDurationSec ?? 12}
+                onChange={(e) => actions.updateGameRules({ waveDurationSec: Number(e.target.value) })}
+                className="w-full accent-sky-400"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-[11px]">
+              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-[#050711]/75 px-2.5 py-2 font-bold text-slate-200">
+                <span>Авто-перехід раунду</span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  switch=""
+                  checked={gameRules.autoNextRound !== false}
+                  onChange={(e) => actions.updateGameRules({ autoNextRound: e.target.checked })}
+                  className="h-4 w-7"
+                />
+              </label>
+
+              <div>
+                <select
+                  aria-label="Затримка авто-переходу"
+                  value={gameRules.autoNextDelaySec ?? 5}
+                  onChange={(e) =>
+                    actions.updateGameRules({ autoNextDelaySec: Number(e.target.value) })
+                  }
+                  disabled={gameRules.autoNextRound === false}
+                  className="h-full w-full rounded-xl border border-white/15 bg-[#050711] px-2.5 py-2 text-xs font-bold text-white disabled:opacity-45"
+                >
+                  <option value="3">Через 3 сек</option>
+                  <option value="5">Через 5 сек</option>
+                  <option value="8">Через 8 сек</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* =======================================================
+              🎁 ОЧКИ ТА ПОДАРУНКИ
+             ======================================================= */}
+          <div className="space-y-2.5 rounded-2xl border border-amber-400/45 bg-[#0a1024] p-3">
+            <h2 className="font-score flex items-center gap-1.5 text-xs text-amber-300">
+              <Coins className="h-4 w-4" aria-hidden="true" />
+              <span>🎁 ОЧКИ ТА ПОДАРУНКИ</span>
+            </h2>
+
+            <div className="grid grid-cols-2 gap-2 text-[11px]">
+              <div>
+                <label htmlFor="pts-per-letter" className="mb-1 block font-bold text-slate-300">
+                  Бали за літеру
+                </label>
+                <input
+                  id="pts-per-letter"
+                  type="number"
+                  min="0"
+                  max="5000"
+                  step="10"
+                  value={scoring.pointsPerLetter ?? 50}
+                  onChange={(e) =>
+                    actions.updateScoringSettings({ pointsPerLetter: Number(e.target.value) })
+                  }
+                  className="w-full rounded-xl border border-white/15 bg-[#050711] px-2.5 py-1.5 text-xs font-extrabold text-white"
+                />
+              </div>
+              <div>
+                <label htmlFor="pts-per-word" className="mb-1 block font-bold text-slate-300">
+                  Бали за слово
+                </label>
+                <input
+                  id="pts-per-word"
+                  type="number"
+                  min="0"
+                  max="25000"
+                  step="50"
+                  value={scoring.pointsPerWord ?? 300}
+                  onChange={(e) =>
+                    actions.updateScoringSettings({ pointsPerWord: Number(e.target.value) })
+                  }
+                  className="w-full rounded-xl border border-white/15 bg-[#050711] px-2.5 py-1.5 text-xs font-extrabold text-white"
+                />
+              </div>
+              <div>
+                <label htmlFor="pts-per-diamond" className="mb-1 block font-bold text-slate-300">
+                  Бали за 1 монету (💎)
+                </label>
+                <input
+                  id="pts-per-diamond"
+                  type="number"
+                  min="0"
+                  max="5000"
+                  step="5"
+                  value={scoring.pointsPerDiamond ?? 25}
+                  onChange={(e) =>
+                    actions.updateScoringSettings({ pointsPerDiamond: Number(e.target.value) })
+                  }
+                  className="w-full rounded-xl border border-white/15 bg-[#050711] px-2.5 py-1.5 text-xs font-extrabold text-white"
+                />
+              </div>
+              <div>
+                <label htmlFor="gift-base-bonus" className="mb-1 block font-bold text-slate-300">
+                  Мін. бонус подарунка
+                </label>
+                <input
+                  id="gift-base-bonus"
+                  type="number"
+                  min="0"
+                  max="5000"
+                  step="10"
+                  value={scoring.giftBaseBonus ?? 50}
+                  onChange={(e) =>
+                    actions.updateScoringSettings({ giftBaseBonus: Number(e.target.value) })
+                  }
+                  className="w-full rounded-xl border border-white/15 bg-[#050711] px-2.5 py-1.5 text-xs font-extrabold text-white"
+                />
+              </div>
+            </div>
+
+            <p className="rounded-lg border border-amber-400/20 bg-amber-950/30 px-2.5 py-1 text-[10.5px] font-bold text-amber-200">
+              🌹 Зараз 1 Троянда (1💎) одразу дає +{rosePreviewPoints} балів у рейтинг
+            </p>
+
+            <div>
+              <div className="mb-1 text-[11px] font-bold text-slate-300">Реакція на подарунок</div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    actions.updateScoringSettings({ giftActionMode: 'points_banner_spin' })
+                  }
+                  className={`rounded-xl border px-2 py-2 text-[10px] font-black transition ${
+                    (scoring.giftActionMode || 'points_banner_spin') === 'points_banner_spin'
+                      ? 'border-amber-400 bg-amber-500/20 text-amber-100'
+                      : 'border-white/15 bg-[#050711] text-slate-300'
+                  }`}
+                >
+                  🎡 Очки + Сповіщення + Спін
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    actions.updateScoringSettings({ giftActionMode: 'points_banner_only' })
+                  }
+                  className={`rounded-xl border px-2 py-2 text-[10px] font-black transition ${
+                    scoring.giftActionMode === 'points_banner_only'
+                      ? 'border-amber-400 bg-amber-500/20 text-amber-100'
+                      : 'border-white/15 bg-[#050711] text-slate-300'
+                  }`}
+                >
+                  🎁 Тільки Очки + Сповіщення
+                </button>
+              </div>
+            </div>
+
+            <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-[#050711]/75 px-3 py-2 text-[11px] font-bold text-slate-200">
+              <span>Сповіщення про подарунки на екрані (/)</span>
+              <input
+                type="checkbox"
+                role="switch"
+                switch=""
+                checked={scoring.giftAlertsEnabled !== false}
+                onChange={(e) =>
+                  actions.updateScoringSettings({ giftAlertsEnabled: e.target.checked })
+                }
+                className="h-4 w-7"
+              />
+            </label>
+          </div>
+
           {/* Gemini API Key Card */}
           <div className="space-y-2 rounded-2xl border border-purple-400/45 bg-[#0a1024] p-3">
             <div className="flex items-center justify-between">
@@ -1278,7 +1674,7 @@ export default function AdminConsole() {
                     aria-label="TikTok username"
                     className="min-w-0 flex-1 rounded-xl border border-white/15 bg-[#050711] px-3 py-2 text-xs font-semibold text-white"
                   />
-                  {gameState?.tiktokStatus?.connected ? (
+                  {isTikTokActive ? (
                     <button
                       type="button"
                       onClick={actions.disconnectTikTok}
@@ -1289,7 +1685,10 @@ export default function AdminConsole() {
                   ) : (
                     <button
                       type="button"
-                      onClick={() => actions.connectTikTok(tiktokInput)}
+                      onClick={() => {
+                        actions.setSimulator(false, 5, 'normal');
+                        actions.connectTikTok(tiktokInput);
+                      }}
                       className="rounded-xl bg-amber-400 px-3 py-2 text-xs font-black text-slate-950"
                     >
                       LIVE Старт

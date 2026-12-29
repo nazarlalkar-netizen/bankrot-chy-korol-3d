@@ -46,6 +46,7 @@ export default function BroadcastScreen() {
     hostVoiceLevelRef,
     activeMemeTrigger,
     activeRoastTrigger,
+    activeGiftAlert,
     likeExplosionTs,
     actions,
   } = useGameBridge('viewer', { silentMirror });
@@ -54,6 +55,7 @@ export default function BroadcastScreen() {
   const [visibleOpener, setVisibleOpener] = useState(null);
   const [visibleMemeStamp, setVisibleMemeStamp] = useState(null);
   const [visibleRoast, setVisibleRoast] = useState(null);
+  const [visibleGiftAlert, setVisibleGiftAlert] = useState(null);
 
   useEffect(() => {
     const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -64,7 +66,7 @@ export default function BroadcastScreen() {
     return () => mq.removeEventListener?.('change', onChange);
   }, []);
 
-  // 1.8s opener badge when a letter wave reveals tile(s)
+  // 1.8s opener badge when a letter wave/instant guess reveals tile(s)
   const lastResultTs = gameState?.letterWave?.lastResult?.ts;
   useEffect(() => {
     const res = gameState?.letterWave?.lastResult;
@@ -90,6 +92,15 @@ export default function BroadcastScreen() {
     const timer = setTimeout(() => setVisibleRoast(null), roastPayload.durationMs || 4000);
     return () => clearTimeout(timer);
   }, [roastPayload?.ts]);
+
+  // 3.5s Top Safe Zone golden gift notification banner
+  const giftAlertPayload = activeGiftAlert || gameState?.activeGiftAlert;
+  useEffect(() => {
+    if (!giftAlertPayload?.ts) return;
+    setVisibleGiftAlert(giftAlertPayload);
+    const timer = setTimeout(() => setVisibleGiftAlert(null), 3500);
+    return () => clearTimeout(timer);
+  }, [giftAlertPayload?.id, giftAlertPayload?.ts]);
 
   const round = gameState?.round;
   const leaderboard = gameState?.leaderboard || [];
@@ -467,49 +478,63 @@ export default function BroadcastScreen() {
               </span>
             </div>
 
-            {/* Letter Wave Row */}
+            {/* Letter Wave / Instant Letter Mode Row */}
             <div className="flex items-center gap-2">
-              <div className="min-w-0 flex-1">
-                <div className="mb-0.5 flex items-center justify-between text-[8.5px] font-extrabold">
-                  <span className="font-score flex items-center gap-1 tracking-wide text-amber-300">
-                    {letterWave?.paused ? (
-                      <>
-                        <Pause className="h-2.5 w-2.5 text-rose-400" aria-hidden="true" />
-                        <span className="text-rose-300">ПАУЗА</span>
-                      </>
-                    ) : (
-                      <span>ХВИЛЯ ЛІТЕР</span>
-                    )}
+              {round?.letterModeEffective === 'instant' ? (
+                <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
+                  <span className="font-score flex items-center gap-1 text-[8.5px] tracking-wide text-emerald-300">
+                    <Zap className="h-2.5 w-2.5 text-amber-300" aria-hidden="true" />
+                    <span>МИТТЄВІ ЛІТЕРИ</span>
                   </span>
-                  <span className="font-score tabular-nums text-emerald-300">{waveLeft}с</span>
+                  <span className="font-score tabular-nums rounded-md border border-emerald-400/50 bg-emerald-950/75 px-1.5 py-0.5 text-[8.5px] text-emerald-200">
+                    1 літера → одразу на табло
+                  </span>
                 </div>
-                <progress
-                  className="wave-progress block"
-                  max={waveDuration}
-                  value={waveLeft}
-                  aria-label={`Залишилось ${waveLeft} секунд`}
-                />
-              </div>
+              ) : (
+                <>
+                  <div className="min-w-0 flex-1">
+                    <div className="mb-0.5 flex items-center justify-between text-[8.5px] font-extrabold">
+                      <span className="font-score flex items-center gap-1 tracking-wide text-amber-300">
+                        {letterWave?.paused ? (
+                          <>
+                            <Pause className="h-2.5 w-2.5 text-rose-400" aria-hidden="true" />
+                            <span className="text-rose-300">ПАУЗА</span>
+                          </>
+                        ) : (
+                          <span>ХВИЛЯ ЛІТЕР</span>
+                        )}
+                      </span>
+                      <span className="font-score tabular-nums text-emerald-300">{waveLeft}с</span>
+                    </div>
+                    <progress
+                      className="wave-progress block"
+                      max={waveDuration}
+                      value={waveLeft}
+                      aria-label={`Залишилось ${waveLeft} секунд`}
+                    />
+                  </div>
 
-              <div className="flex shrink-0 items-center gap-1">
-                {(letterWave?.topLetters || []).length > 0 ? (
-                  letterWave.topLetters.map((item, idx) => (
-                    <span
-                      key={item.letter}
-                      className={`font-score tabular-nums flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[9.5px] ${
-                        idx === 0
-                          ? 'border-emerald-400/65 bg-emerald-950/80 text-emerald-200'
-                          : 'border-amber-400/40 bg-[#121830] text-amber-200'
-                      }`}
-                    >
-                      <span>{item.letter}</span>
-                      <span className="text-[7.5px] opacity-75">×{item.count}</span>
-                    </span>
-                  ))
-                ) : (
-                  <span className="text-[9px] font-bold text-slate-400">Пиши літеру…</span>
-                )}
-              </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    {(letterWave?.topLetters || []).length > 0 ? (
+                      letterWave.topLetters.map((item, idx) => (
+                        <span
+                          key={item.letter}
+                          className={`font-score tabular-nums flex items-center gap-0.5 rounded-md border px-1.5 py-0.5 text-[9.5px] ${
+                            idx === 0
+                              ? 'border-emerald-400/65 bg-emerald-950/80 text-emerald-200'
+                              : 'border-amber-400/40 bg-[#121830] text-amber-200'
+                          }`}
+                        >
+                          <span>{item.letter}</span>
+                          <span className="text-[7.5px] opacity-75">×{item.count}</span>
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-[9px] font-bold text-slate-400">Пиши літеру…</span>
+                    )}
+                  </div>
+                </>
+              )}
             </div>
           </div>
 
@@ -525,6 +550,36 @@ export default function BroadcastScreen() {
           aria-hidden="true"
           className="pointer-events-none h-[15.5%] min-h-[100px] max-h-[146px] shrink-0 pb-[env(safe-area-inset-bottom)]"
         />
+
+        {/* =======================================================
+            3.5-СЕКУНДНИЙ БАНЕР ПОДАРУНКУ У ВЕРХНІЙ БЕЗПЕЧНІЙ ЗОНІ
+           ======================================================= */}
+        {visibleGiftAlert && (
+          <div
+            aria-live="polite"
+            className="pointer-events-none absolute inset-x-2.5 top-[max(44px,calc(env(safe-area-inset-top)+30px))] z-40"
+          >
+            <div className="event-banner-enter flex items-center gap-2 rounded-2xl border-2 border-amber-300/95 bg-gradient-to-r from-amber-900/96 via-[#241605]/96 to-[#090e1f]/96 px-3 py-2 shadow-[0_8px_32px_rgba(255,184,0,0.48)] backdrop-blur-md">
+              <img
+                src={resolveAvatarUrl(visibleGiftAlert.avatar, conn.backendUrl)}
+                alt=""
+                className="h-9 w-9 shrink-0 rounded-full object-cover ring-2 ring-amber-300"
+              />
+              <div className="min-w-0 flex-1 leading-tight">
+                <div className="truncate text-[11px] font-black text-white">
+                  🎁 {truncateNick(visibleGiftAlert.nickname, 14)} надіслав{' '}
+                  <span className="text-amber-300">
+                    {visibleGiftAlert.giftName} ×{visibleGiftAlert.count || 1}
+                  </span>
+                </div>
+                <div className="font-score mt-0.5 text-[10px] text-emerald-300">
+                  +{formatScore(visibleGiftAlert.points)} балів у рейтинг!
+                </div>
+              </div>
+              <Sparkles className="h-5 w-5 shrink-0 text-amber-300" aria-hidden="true" />
+            </div>
+          </div>
+        )}
 
         {/* =======================================================
             1.5-СЕКУНДНИЙ ЦЕНТРАЛЬНИЙ МЕМ-ШТАМП

@@ -21,6 +21,8 @@ import {
 
 const PORT = Number(process.env.PORT || 3001);
 const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || '*';
+const MAX_RECONNECT_ATTEMPTS = 10;
+const GIFT_STREAK_FALLBACK_MS = 2200;
 
 const app = express();
 app.use(cors({ origin: ALLOWED_ORIGIN === '*' ? true : ALLOWED_ORIGIN.split(',') }));
@@ -73,6 +75,7 @@ app.get('/health', (_req, res) => {
     cpm: engine.cpm,
     trafficMode: engine.trafficMode,
     aiMode: engine.settings.aiMode,
+    letterMode: engine.settings.gameRules?.letterScoringMode || 'auto',
   });
 });
 
@@ -116,6 +119,8 @@ app.get('/avatar', async (req, res) => {
 const server = http.createServer(app);
 const io = new SocketIOServer(server, {
   maxHttpBufferSize: 8 * 1024 * 1024, // Supports custom MP3 meme, letter-alphabet, and bg music sync
+  pingInterval: 20000,
+  pingTimeout: 25000,
   cors: {
     origin: ALLOWED_ORIGIN === '*' ? true : ALLOWED_ORIGIN.split(','),
     methods: ['GET', 'POST'],
@@ -126,7 +131,7 @@ const customMemesMap = new Map(); // slot -> { slot, name, dataUrl, size, update
 const customLetterMemesMap = new Map(); // letter -> { letter, name, dataUrl, size, updatedAt }
 let customBgMusic = null; // { id: 'bg_custom', name, dataUrl, size, updatedAt } | null
 
-const engine = new GameEngineCore(WORDS, {
+export const engine = new GameEngineCore(WORDS, {
   onChange: (adminSnapshot, instance) => {
     io.to('admins').emit('state:sync', adminSnapshot);
     io.to('viewers').emit('state:sync', instance.getSnapshot(false));
@@ -149,14 +154,30 @@ const engine = new GameEngineCore(WORDS, {
   onRoast: (payload) => {
     io.to('viewers').emit('roast:trigger', payload);
   },
+  onGiftAlert: (payload) => {
+    io.to('viewers').emit('gift:alert', payload);
+  },
   onLikeExplosion: () => {
     io.to('viewers').emit('like:explosion', { ts: Date.now() });
   },
 });
 
-setInterval(() => {
+const tickInterval = setInterval(() => {
   engine.tickSecond();
 }, 1000);
+
+// Watchdog every 3s: clears stuck SPIN > 12s, stuck overlays, and stalled wave timers
+const watchdogInterval = setInterval(() => {
+  engine.runWatchdog();
+}, 3000);
+
+// Keep-alive ping every 20s so Render & WebSocket connections stay warm
+const keepAliveInterval = setInterval(() => {
+  io.emit('server:heartbeat', {
+    ts: Date.now(),
+    tiktokState: engine.tiktokStatus.state,
+  });
+}, 20000);
 
 // Optional Rehearsal Simulator on Server (Quiet / Normal / Crowd 500+ CPM)
 let simTimer = null;
@@ -191,8 +212,9 @@ function emitOneSimPacket(profile) {
     const tier2 = Math.random() < 0.25;
     engine.handleGift(user, {
       giftName: tier2 ? 'Капелюх 🎩' : 'Троянда 🌹',
-      diamondCount: tier2 ? 29 : 1,
-      comboCount: profile === 'crowd' ? 3 : 1,
+      unitDiamonds: tier2 ? 29 : 1,
+      repeatCount: profile === 'crowd' ? 3 : 1,
+      diamondCount: tier2 ? 29 : profile === 'crowd' ? 3 : 1,
     });
   } else {
     const openCount = engine.revealedMask.filter(Boolean).length;
@@ -239,11 +261,19 @@ function setServerSimulator(running, intensity = 5, profile = null) {
 }
 
 // =========================================================
-// TIKTOK LIVE CONNECTOR
+// TIKTOK LIVE CONNECTOR (AUTO-RECONNECT + 2.2s GIFT FALLBACK)
 // =========================================================
 let tiktokConn = null;
+let desiredTikTokUsername = '';
+let reconnectTimer = null;
+let reconnectAttempt = 0;
+let connectionEpoch = 0;
 
-function extractUser(data) {
+const pendingStreakGifts = new Map(); // `${uniqueId}_${giftId}` -> pending streak object
+const settledStreaks = new Map(); // `${uniqueId}_${giftId}_${groupId}` -> { count, ts }
+const processedGiftMsgIds = new Set(); // deduplicates exact same WebcastGiftMessage msgId
+
+export function extractUser(data) {
   const u = data?.user || data || {};
   const uniqueId = u.uniqueId || u.displayId || data?.uniqueId || u.id || u.userId || 'guest';
   const nickname = u.nickname || data?.nickname || uniqueId;
@@ -263,34 +293,227 @@ function extractUser(data) {
   };
 }
 
-async function disconnectTikTok() {
-  if (tiktokConn) {
-    try {
-      await tiktokConn.disconnect();
-    } catch {
-      // ignore
-    }
-    tiktokConn = null;
+function clearPendingGifts() {
+  for (const entry of pendingStreakGifts.values()) {
+    if (entry.timer) clearTimeout(entry.timer);
   }
-  engine.tiktokStatus = {
-    state: 'disconnected',
-    username: '',
-    viewerCount: 0,
-    error: null,
-  };
-  engine.emitChange(true);
+  pendingStreakGifts.clear();
 }
 
-async function connectTikTok(rawUsername) {
-  const cleanUser = String(rawUsername || '').trim().replace(/^@+/, '');
-  if (!cleanUser) return;
+function clearReconnectTimer() {
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
+  }
+}
 
-  await disconnectTikTok();
+function commitGiftSettlement(entry) {
+  const now = Date.now();
+  const prev = settledStreaks.get(entry.settledKey);
+  let deltaCount = entry.repeatCount;
+
+  if (prev && now - prev.ts < 15000) {
+    if (entry.repeatCount <= prev.count) {
+      console.log(
+        `[TikTok GIFT skip dup] @${entry.user.uniqueId} | ${entry.giftName} repeat=${entry.repeatCount} (already settled ${prev.count})`
+      );
+      return;
+    }
+    deltaCount = entry.repeatCount - prev.count;
+    prev.count = entry.repeatCount;
+    prev.ts = now;
+  } else {
+    settledStreaks.set(entry.settledKey, { count: entry.repeatCount, ts: now });
+    if (settledStreaks.size > 300) {
+      const oldestKey = settledStreaks.keys().next().value;
+      if (oldestKey) settledStreaks.delete(oldestKey);
+    }
+  }
+
+  const totalCoins = entry.unitDiamonds * deltaCount;
+  engine.tiktokStatus.lastTikTokEventAt = now;
+  engine.tiktokStatus.giftsCount = (engine.tiktokStatus.giftsCount || 0) + 1;
+
+  console.log(
+    `[TikTok GIFT SETTLED] @${entry.user.uniqueId} -> ${entry.giftName} x${deltaCount} (${totalCoins}💎)`
+  );
+
+  engine.handleGift(entry.user, {
+    giftName: entry.giftName,
+    unitDiamonds: entry.unitDiamonds,
+    repeatCount: deltaCount,
+    diamondCount: totalCoins,
+    instant: true,
+  });
+}
+
+export function handleIncomingGiftPacket(data, targetEngine = engine) {
+  const user = extractUser(data);
+  const giftId = String(data?.giftId ?? data?.gift?.id ?? data?.giftDetails?.giftId ?? 'unknown');
+  const giftType = Number(
+    data?.gift?.type ??
+      data?.giftDetails?.giftType ??
+      data?.giftType ??
+      (data?.gift?.combo ? 1 : 0)
+  );
+  const repeatEnd = data?.repeatEnd === true || Number(data?.repeatEnd) === 1;
+  const msgId = String(data?.common?.msgId ?? data?.msgId ?? '');
+  const groupId = String(data?.groupId ?? '');
+  const repeatCount = Math.max(1, Number(data?.repeatCount || data?.comboCount || 1));
+  const unitDiamonds = Math.max(
+    1,
+    Number(
+      data?.gift?.diamondCount ??
+        data?.giftDetails?.diamondCount ??
+        data?.diamondCount ??
+        data?.extendedGiftInfo?.diamond_count ??
+        1
+    )
+  );
+  const giftName =
+    data?.gift?.name ||
+    data?.giftDetails?.giftName ||
+    data?.giftName ||
+    data?.extendedGiftInfo?.name ||
+    'Подарунок';
+
+  if (msgId) {
+    if (processedGiftMsgIds.has(msgId)) return;
+    processedGiftMsgIds.add(msgId);
+    if (processedGiftMsgIds.size > 500) {
+      const oldest = processedGiftMsgIds.values().next().value;
+      if (oldest) processedGiftMsgIds.delete(oldest);
+    }
+  }
+
+  targetEngine.tiktokStatus.lastTikTokEventAt = Date.now();
+  const streakKey = `${user.uniqueId.toLowerCase()}_${giftId}`;
+  const settledKey = groupId ? `${streakKey}_${groupId}` : streakKey;
+
+  console.log(
+    `[TikTok GIFT raw] @${user.uniqueId} | ${giftName} (${unitDiamonds}💎) x${repeatCount} | giftType=${giftType} repeatEnd=${repeatEnd} key=${streakKey}`
+  );
+
+  // Streak gift (giftType === 1, e.g. Rose) without repeatEnd: arm/refresh 2.2s guaranteed fallback timer
+  if (giftType === 1 && !repeatEnd) {
+    const existing = pendingStreakGifts.get(streakKey);
+    if (existing?.timer) {
+      clearTimeout(existing.timer);
+    }
+    const entry = {
+      user,
+      giftId,
+      giftName,
+      unitDiamonds,
+      repeatCount,
+      groupId,
+      settledKey,
+      streakKey,
+      timer: null,
+    };
+    entry.timer = setTimeout(() => {
+      if (pendingStreakGifts.get(streakKey) === entry) {
+        pendingStreakGifts.delete(streakKey);
+        commitGiftSettlement(entry);
+      }
+    }, GIFT_STREAK_FALLBACK_MS);
+    pendingStreakGifts.set(streakKey, entry);
+    targetEngine.emitChange(false);
+    return;
+  }
+
+  // Non-streak gift OR repeatEnd === true: clear any fallback timer and commit immediately without duplicates
+  const pending = pendingStreakGifts.get(streakKey);
+  if (pending) {
+    if (pending.timer) clearTimeout(pending.timer);
+    pendingStreakGifts.delete(streakKey);
+  }
+
+  commitGiftSettlement({
+    user,
+    giftId,
+    giftName,
+    unitDiamonds,
+    repeatCount,
+    groupId,
+    settledKey,
+    streakKey,
+  });
+}
+
+async function teardownTikTokSocketOnly() {
+  clearPendingGifts();
+  const old = tiktokConn;
+  tiktokConn = null;
+  if (old) {
+    try {
+      old.removeAllListeners?.();
+      await old.disconnect();
+    } catch {
+      // ignore disconnect noise
+    }
+  }
+}
+
+function scheduleAutoReconnect(epoch, username, reason) {
+  if (epoch !== connectionEpoch || !desiredTikTokUsername || desiredTikTokUsername !== username) {
+    return;
+  }
+  if (reconnectAttempt >= MAX_RECONNECT_ATTEMPTS) {
+    engine.tiktokStatus = {
+      ...engine.tiktokStatus,
+      state: 'error',
+      username,
+      viewerCount: 0,
+      reconnectAttempt,
+      error: `З’єднання розірвано (${reason}). Вичерпано ${MAX_RECONNECT_ATTEMPTS} спроб авто-реконекту.`,
+    };
+    engine._addFeed({
+      type: 'system',
+      nickname: 'TikTok LIVE',
+      text: `❌ Авто-реконект зупинено після ${MAX_RECONNECT_ATTEMPTS} спроб (${reason}). Натисни «Перепідключити TikTok».`,
+    });
+    engine.emitChange(true);
+    return;
+  }
+
+  reconnectAttempt += 1;
+  const delayMs = Math.min(60000, 3000 * 2 ** (reconnectAttempt - 1));
   engine.tiktokStatus = {
-    state: 'connecting',
+    ...engine.tiktokStatus,
+    state: 'reconnecting',
+    username,
+    reconnectAttempt,
+    error: `${reason} • реконект #${reconnectAttempt}/${MAX_RECONNECT_ATTEMPTS} за ${Math.round(delayMs / 1000)}с`,
+  };
+  engine._addFeed({
+    type: 'system',
+    nickname: 'TikTok LIVE',
+    text: `🔄 Втрачено зв’язок (${reason}). Реконект #${reconnectAttempt}/${MAX_RECONNECT_ATTEMPTS} через ${Math.round(delayMs / 1000)}с…`,
+  });
+  engine.emitChange(true);
+
+  clearReconnectTimer();
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    if (epoch !== connectionEpoch || desiredTikTokUsername !== username) return;
+    startTikTokAttempt(username, epoch);
+  }, delayMs);
+}
+
+async function startTikTokAttempt(cleanUser, epoch) {
+  if (epoch !== connectionEpoch || desiredTikTokUsername !== cleanUser) return;
+
+  await teardownTikTokSocketOnly();
+  if (epoch !== connectionEpoch || desiredTikTokUsername !== cleanUser) return;
+
+  engine.tiktokStatus = {
+    ...engine.tiktokStatus,
+    state: reconnectAttempt > 0 ? 'reconnecting' : 'connecting',
     username: cleanUser,
     viewerCount: 0,
     error: null,
+    reconnectAttempt,
   };
   engine.emitChange(true);
 
@@ -302,107 +525,152 @@ async function connectTikTok(rawUsername) {
   tiktokConn = conn;
 
   conn.on(ControlEvent.CONNECTED, (state) => {
+    if (epoch !== connectionEpoch || tiktokConn !== conn) return;
+    reconnectAttempt = 0;
+    clearReconnectTimer();
     engine.tiktokStatus = {
+      ...engine.tiktokStatus,
       state: 'connected',
       username: cleanUser,
       viewerCount: state?.roomInfo?.data?.user_count || 0,
       error: null,
+      lastTikTokEventAt: Date.now(),
+      reconnectAttempt: 0,
     };
     engine._addFeed({
       type: 'system',
       nickname: 'TikTok LIVE',
-      text: `Підключено до @${cleanUser}!`,
+      text: `🟢 Підключено до @${cleanUser}!`,
     });
     engine.emitChange(true);
   });
 
-  conn.on(ControlEvent.DISCONNECTED, () => {
-    if (tiktokConn === conn) {
-      engine.tiktokStatus = {
-        state: 'disconnected',
-        username: cleanUser,
-        viewerCount: 0,
-        error: null,
-      };
-      engine.emitChange(true);
-    }
+  conn.on(ControlEvent.DISCONNECTED, (info) => {
+    if (epoch !== connectionEpoch || tiktokConn !== conn) return;
+    const reason = info?.reason || 'відключено';
+    console.warn(`[TikTok DISCONNECTED] @${cleanUser}:`, reason);
+    scheduleAutoReconnect(epoch, cleanUser, reason);
   });
 
   conn.on(ControlEvent.ERROR, (err) => {
-    engine.tiktokStatus.error = err?.info || err?.message || 'Помилка стріму';
+    if (epoch !== connectionEpoch || tiktokConn !== conn) return;
+    const reason = err?.info || err?.message || 'Помилка стріму';
+    console.error(`[TikTok ERROR] @${cleanUser}:`, reason);
+    engine.tiktokStatus.error = reason;
     engine.emitChange(true);
+    if (!reconnectTimer && engine.tiktokStatus.state !== 'connected') {
+      scheduleAutoReconnect(epoch, cleanUser, reason);
+    }
   });
 
   conn.on(WebcastEvent.STREAM_END, () => {
-    engine.tiktokStatus.state = 'disconnected';
-    engine._addFeed({ type: 'system', nickname: 'TikTok LIVE', text: 'Стрім завершено.' });
-    engine.emitChange(true);
+    if (epoch !== connectionEpoch || tiktokConn !== conn) return;
+    console.warn(`[TikTok STREAM_END] @${cleanUser}`);
+    scheduleAutoReconnect(epoch, cleanUser, 'подія завершення ефіру');
   });
 
   conn.on(WebcastEvent.ROOM_USER, (data) => {
-    if (typeof data?.viewerCount === 'number') {
-      engine.tiktokStatus.viewerCount = data.viewerCount;
+    if (epoch !== connectionEpoch || tiktokConn !== conn) return;
+    const viewers = Number(data?.viewerCount ?? data?.total);
+    if (Number.isFinite(viewers)) {
+      engine.tiktokStatus.viewerCount = viewers;
       engine.emitChange(false);
     }
   });
 
   conn.on(WebcastEvent.CHAT, (data) => {
+    if (epoch !== connectionEpoch || tiktokConn !== conn) return;
     const user = extractUser(data);
     const comment = data?.comment ?? data?.content ?? '';
     if (comment) {
+      engine.tiktokStatus.lastTikTokEventAt = Date.now();
+      engine.tiktokStatus.commentsCount = (engine.tiktokStatus.commentsCount || 0) + 1;
       engine.handleChatMessage(user, comment);
     }
   });
 
   conn.on(WebcastEvent.LIKE, (data) => {
+    if (epoch !== connectionEpoch || tiktokConn !== conn) return;
     const user = extractUser(data);
-    const count = Number(data?.likeCount || 1);
+    const count = Math.max(1, Number(data?.likeCount ?? data?.count ?? 1));
+    engine.tiktokStatus.lastTikTokEventAt = Date.now();
+    engine.tiktokStatus.likesCount = (engine.tiktokStatus.likesCount || 0) + count;
     engine.handleLike(user, count);
   });
 
   conn.on(WebcastEvent.GIFT, (data) => {
-    const giftType = data?.gift?.type ?? data?.giftDetails?.giftType ?? data?.giftType ?? 0;
-    const repeatEnd = Boolean(data?.repeatEnd);
-    if (giftType === 1 && !repeatEnd) {
-      return;
-    }
-    const user = extractUser(data);
-    const repeatCount = Math.max(1, Number(data?.repeatCount || data?.comboCount || 1));
-    const unitDiamonds = Math.max(
-      1,
-      Number(
-        data?.gift?.diamondCount ??
-          data?.giftDetails?.diamondCount ??
-          data?.diamondCount ??
-          data?.extendedGiftInfo?.diamond_count ??
-          1
-      )
-    );
-    const giftName =
-      data?.gift?.name ||
-      data?.giftDetails?.giftName ||
-      data?.giftName ||
-      data?.extendedGiftInfo?.name ||
-      'Подарунок';
-
-    engine.handleGift(user, {
-      giftName,
-      diamondCount: unitDiamonds * repeatCount,
-      comboCount: repeatCount,
-    });
+    if (epoch !== connectionEpoch || tiktokConn !== conn) return;
+    handleIncomingGiftPacket(data, engine);
   });
 
   try {
     await conn.connect();
   } catch (err) {
-    engine.tiktokStatus = {
-      state: 'error',
-      username: cleanUser,
-      viewerCount: 0,
-      error: err?.message || 'Не вдалося підключитись (можливо, канал не в ефірі)',
-    };
-    engine.emitChange(true);
+    if (epoch !== connectionEpoch || tiktokConn !== conn) return;
+    const msg = err?.message || 'Не вдалося підключитись';
+    console.error(`[TikTok connect fail] @${cleanUser}:`, msg);
+    scheduleAutoReconnect(epoch, cleanUser, msg);
   }
+}
+
+async function disconnectTikTok() {
+  connectionEpoch += 1;
+  desiredTikTokUsername = '';
+  reconnectAttempt = 0;
+  clearReconnectTimer();
+  await teardownTikTokSocketOnly();
+  engine.tiktokStatus = {
+    state: 'disconnected',
+    username: '',
+    viewerCount: 0,
+    error: null,
+    lastTikTokEventAt: engine.tiktokStatus.lastTikTokEventAt || 0,
+    commentsCount: engine.tiktokStatus.commentsCount || 0,
+    giftsCount: engine.tiktokStatus.giftsCount || 0,
+    likesCount: engine.tiktokStatus.likesCount || 0,
+    reconnectAttempt: 0,
+  };
+  engine.emitChange(true);
+}
+
+async function connectTikTok(rawUsername) {
+  const cleanUser = String(rawUsername || '').trim().replace(/^@+/, '');
+  if (!cleanUser) return;
+
+  // Automatically disable Demo Simulator & purge demo bots when starting real TikTok LIVE
+  if (engine.simStatus.running) {
+    setServerSimulator(false);
+  }
+  engine.clearDemoBotsIfOnlyBots();
+
+  connectionEpoch += 1;
+  const epoch = connectionEpoch;
+  desiredTikTokUsername = cleanUser;
+  reconnectAttempt = 0;
+  clearReconnectTimer();
+
+  engine.tiktokStatus = {
+    state: 'connecting',
+    username: cleanUser,
+    viewerCount: 0,
+    error: null,
+    lastTikTokEventAt: 0,
+    commentsCount: 0,
+    giftsCount: 0,
+    likesCount: 0,
+    reconnectAttempt: 0,
+  };
+  engine.emitChange(true);
+
+  await startTikTokAttempt(cleanUser, epoch);
+}
+
+async function reconnectTikTok(rawUsername = null) {
+  const target = String(rawUsername || desiredTikTokUsername || engine.tiktokStatus?.username || '')
+    .trim()
+    .replace(/^@+/, '');
+  if (!target) return;
+  await connectTikTok(target);
 }
 
 // =========================================================
@@ -461,6 +729,10 @@ io.on('connection', (socket) => {
   socket.on('admin:custom-word', (payload) => engine.setCustomWord(payload));
   socket.on('admin:set-like-target', ({ target }) => engine.setLikeTarget(target));
   socket.on('admin:set-audio-settings', (patch) => engine.updateAudioSettings(patch));
+  socket.on('admin:set-game-rules', (patch) => engine.updateGameRules(patch));
+  socket.on('admin:set-scoring', (patch) => engine.updateScoringSettings(patch));
+  socket.on('admin:unlock-round', () => engine.unlockRound());
+  socket.on('admin:clear-demo-bots', () => engine.clearDemoBotsIfOnlyBots());
   socket.on('admin:set-ai-mode', ({ mode }) => engine.setAiMode(mode));
   socket.on('admin:set-ai-config', (patch) => engine.setAiConfig(patch));
   socket.on('admin:roast-comment', (payload) => engine.roastComment(payload));
@@ -583,7 +855,7 @@ io.on('connection', (socket) => {
     socket.broadcast.emit('music:sync', { track: null });
   });
 
-  // Simulator controls
+  // Simulator & Test controls
   socket.on('admin:sim-toggle', ({ running, intensity, profile }) =>
     setServerSimulator(running, intensity, profile)
   );
@@ -595,15 +867,42 @@ io.on('connection', (socket) => {
       avatar: getDiceBearAvatar(bot.uniqueId),
     };
     if (kind === 'rose') {
-      engine.handleGift(user, { giftName: 'Троянда 🌹', diamondCount: 1, instant: true });
+      engine.tiktokStatus.lastTikTokEventAt = Date.now();
+      engine.tiktokStatus.giftsCount = (engine.tiktokStatus.giftsCount || 0) + 1;
+      engine.handleGift(user, {
+        giftName: 'Троянда 🌹',
+        unitDiamonds: 1,
+        repeatCount: 1,
+        diamondCount: 1,
+      });
     } else if (kind === 'combo') {
-      engine.handleGift(user, { giftName: 'Комбо-Серце 💝', diamondCount: 15, comboCount: 15 });
+      engine.handleGift(user, {
+        giftName: 'Троянда 🌹',
+        unitDiamonds: 1,
+        repeatCount: 5,
+        diamondCount: 5,
+      });
     } else if (kind === 'box') {
-      engine.handleGift(user, { giftName: 'Неонова Скринька 📦', diamondCount: 49, instant: true });
+      engine.handleGift(user, {
+        giftName: 'Неонова Скринька 📦',
+        unitDiamonds: 49,
+        repeatCount: 1,
+        diamondCount: 49,
+      });
     } else if (kind === 'sniper') {
-      engine.handleGift(user, { giftName: 'Снайпер-Промінь 🎯', diamondCount: 199 });
+      engine.handleGift(user, {
+        giftName: 'Снайпер-Промінь 🎯',
+        unitDiamonds: 199,
+        repeatCount: 1,
+        diamondCount: 199,
+      });
     } else if (kind === 'galaxy') {
-      engine.handleGift(user, { giftName: 'Галактика 🌌', diamondCount: 1000 });
+      engine.handleGift(user, {
+        giftName: 'Галактика 🌌',
+        unitDiamonds: 1000,
+        repeatCount: 1,
+        diamondCount: 1000,
+      });
     } else if (kind === 'like100') {
       const need = Math.max(150, engine._getLikeTarget() - engine.likeMeter.current);
       engine.handleLike(user, need);
@@ -619,6 +918,7 @@ io.on('connection', (socket) => {
   // TikTok Live Controls
   socket.on('tiktok:connect', ({ username }) => connectTikTok(username));
   socket.on('tiktok:disconnect', () => disconnectTikTok());
+  socket.on('tiktok:reconnect', ({ username } = {}) => reconnectTikTok(username));
 
   // WebRTC Signaling Relay (untouched)
   socket.on('rtc:host-ready', () => {
@@ -647,6 +947,17 @@ io.on('connection', (socket) => {
   });
 });
 
-server.listen(PORT, () => {
-  console.log(`[БАНКРОТ ЧИ КОРОЛЬ 3D] Server listening on port ${PORT}`);
-});
+if (process.env.BANKROT_NO_LISTEN !== '1') {
+  server.listen(PORT, () => {
+    console.log(`[БАНКРОТ ЧИ КОРОЛЬ 3D] Server listening on port ${PORT}`);
+  });
+}
+
+export function shutdownServerTimers() {
+  clearInterval(tickInterval);
+  clearInterval(watchdogInterval);
+  clearInterval(keepAliveInterval);
+  if (simTimer) clearInterval(simTimer);
+  clearPendingGifts();
+  clearReconnectTimer();
+}

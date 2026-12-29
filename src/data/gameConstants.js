@@ -415,22 +415,78 @@ export const HOST_CHEATSHEET_PHRASES = [
   'РОКІРОВКА міняє місцями перше та друге місце! Ніхто в ТОП-3 не може розслаблятись!',
 ];
 
-export const UKRAINIAN_LETTER_REGEX = /^[А-Яа-яЄєІіЇїҐґ]$/;
+export const DEFAULT_GAME_RULES = {
+  letterScoringMode: 'auto', // 'instant' | 'wave' | 'auto' (instant when CPM < 15, wave when CPM >= 15)
+  wordAttemptsLimit: 0, // 0 = Unlimited, 1 | 2 | 3 | 5
+  letterAttemptsLimit: 0, // 0 = Unlimited, 3 | 5 | 10
+  letterCooldownSec: 2, // 0 | 2 | 5 | 10
+  waveDurationSec: 12, // 5..25
+  autoNextRound: true,
+  autoNextDelaySec: 5, // 3 | 5 | 8
+};
 
-export function normalizeWordGuess(text) {
+export const DEFAULT_SCORING = {
+  pointsPerLetter: 50,
+  pointsPerWord: 300,
+  pointsPerDiamond: 25,
+  giftBaseBonus: 50,
+  giftActionMode: 'points_banner_spin', // 'points_banner_spin' | 'points_banner_only'
+  giftAlertsEnabled: true,
+};
+
+export const UKRAINIAN_LETTER_REGEX = /^[А-ЩЬЮЯЄІЇҐ]$/;
+
+const LATIN_TO_UKR_LOOKALIKES = {
+  A: 'А',
+  B: 'В',
+  C: 'С',
+  E: 'Е',
+  H: 'Н',
+  I: 'І',
+  K: 'К',
+  M: 'М',
+  O: 'О',
+  P: 'Р',
+  T: 'Т',
+  X: 'Х',
+  Y: 'У',
+};
+
+export function mapLatinLookalikes(text) {
   if (!text) return '';
   return String(text)
     .trim()
     .toUpperCase()
-    .replace(/['’`ʼ\s\-–—.,!?]+/g, '')
+    .replace(/[ABCEHIKMOPTXY]/g, (ch) => LATIN_TO_UKR_LOOKALIKES[ch] || ch);
+}
+
+export function normalizeWordGuess(text) {
+  if (!text) return '';
+  return mapLatinLookalikes(text)
+    .replace(/[^А-ЩЬЮЯЄІЇҐA-Z0-9]/g, '')
     .replace(/Ґ/g, 'Г');
 }
 
 export function normalizeSingleLetter(text) {
   if (!text) return '';
-  const trimmed = String(text).trim();
-  if (!UKRAINIAN_LETTER_REGEX.test(trimmed)) return '';
-  return trimmed.toUpperCase();
+  const mapped = mapLatinLookalikes(text);
+  const edgeClean = mapped.replace(/^[^А-ЩЬЮЯЄІЇҐA-Z0-9]+|[^А-ЩЬЮЯЄІЇҐA-Z0-9]+$/g, '');
+  if (!UKRAINIAN_LETTER_REGEX.test(edgeClean)) return '';
+  return edgeClean;
+}
+
+export function parseChatAttempt(text) {
+  const letter = normalizeSingleLetter(text);
+  if (letter) {
+    return { type: 'letter', letter, wordNorm: '', tokenCount: 1 };
+  }
+  const cleanEdge = mapLatinLookalikes(text).replace(/^[^А-ЩЬЮЯЄІЇҐA-Z0-9]+|[^А-ЩЬЮЯЄІЇҐA-Z0-9]+$/g, '');
+  const tokenCount = cleanEdge ? cleanEdge.split(/\s+/).filter(Boolean).length : 0;
+  const wordNorm = normalizeWordGuess(cleanEdge);
+  if (wordNorm.length >= 2 && /[А-ЩЬЮЯЄІЇҐ]/.test(wordNorm)) {
+    return { type: 'word', letter: '', wordNorm, tokenCount };
+  }
+  return { type: 'other', letter: '', wordNorm: '', tokenCount };
 }
 
 export const SIM_BOTS = [

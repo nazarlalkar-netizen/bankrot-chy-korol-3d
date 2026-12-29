@@ -33,6 +33,7 @@ export class LocalDemoEngine {
     onMusicSync,
     onBotSpeak,
     onRoast,
+    onGiftAlert,
     onLikeExplosion,
   }) {
     this.role = role; // 'viewer' | 'admin'
@@ -45,11 +46,13 @@ export class LocalDemoEngine {
     this.onMusicSync = onMusicSync || (() => {});
     this.onBotSpeak = onBotSpeak || (() => {});
     this.onRoast = onRoast || (() => {});
+    this.onGiftAlert = onGiftAlert || (() => {});
     this.onLikeExplosion = onLikeExplosion || (() => {});
 
     this.channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(CHANNEL_NAME) : null;
     this.isLeader = role === 'admin';
     this.tickTimer = null;
+    this.watchdogTimer = null;
     this.simTimer = null;
     this.remoteState = null;
 
@@ -115,6 +118,12 @@ export class LocalDemoEngine {
           this.channel?.postMessage({ type: 'roast:trigger', payload });
         }
       },
+      onGiftAlert: (payload) => {
+        this.onGiftAlert(payload);
+        if (this.role === 'admin') {
+          this.channel?.postMessage({ type: 'gift:alert', payload });
+        }
+      },
       onLikeExplosion: (payload) => {
         this.onLikeExplosion(payload);
         if (this.role === 'admin') {
@@ -128,6 +137,12 @@ export class LocalDemoEngine {
         this.core.tickSecond();
       }
     }, 1000);
+
+    this.watchdogTimer = setInterval(() => {
+      if (this.role === 'admin' || !this.hasRemoteAdmin) {
+        this.core.runWatchdog();
+      }
+    }, 3000);
   }
 
   _broadcastState(snapshot) {
@@ -187,6 +202,8 @@ export class LocalDemoEngine {
         this.onBotSpeak(msg.payload);
       } else if (msg.type === 'roast:trigger') {
         this.onRoast(msg.payload);
+      } else if (msg.type === 'gift:alert') {
+        this.onGiftAlert(msg.payload);
       } else if (msg.type === 'like:explosion') {
         this.onLikeExplosion(msg.payload);
       } else if (msg.type === 'meme:sync-slot') {
@@ -275,6 +292,22 @@ export class LocalDemoEngine {
 
   updateAudioSettings(patch) {
     this.core?.updateAudioSettings(patch);
+  }
+
+  updateGameRules(patch) {
+    this.core?.updateGameRules(patch);
+  }
+
+  updateScoringSettings(patch) {
+    this.core?.updateScoringSettings(patch);
+  }
+
+  unlockRound() {
+    this.core?.unlockRound();
+  }
+
+  clearDemoBotsIfOnlyBots() {
+    return this.core?.clearDemoBotsIfOnlyBots();
   }
 
   roastComment(payload) {
@@ -430,17 +463,43 @@ export class LocalDemoEngine {
       avatar: getDiceBearAvatar(bot.uniqueId),
     };
     if (kind === 'rose') {
-      this.core.handleGift(user, { giftName: 'Троянда 🌹', diamondCount: 1 });
+      this.core.handleGift(user, {
+        giftName: 'Троянда 🌹',
+        unitDiamonds: 1,
+        repeatCount: 1,
+        diamondCount: 1,
+      });
     } else if (kind === 'combo') {
       for (let i = 0; i < 5; i += 1) {
-        this.core.handleGift(user, { giftName: 'Троянда 🌹', diamondCount: 1, comboCount: 1 });
+        this.core.handleGift(user, {
+          giftName: 'Троянда 🌹',
+          unitDiamonds: 1,
+          repeatCount: 1,
+          diamondCount: 1,
+          aggregateCombo: true,
+        });
       }
     } else if (kind === 'box') {
-      this.core.handleGift(user, { giftName: 'Неонова Скринька 📦', diamondCount: 49 });
+      this.core.handleGift(user, {
+        giftName: 'Неонова Скринька 📦',
+        unitDiamonds: 49,
+        repeatCount: 1,
+        diamondCount: 49,
+      });
     } else if (kind === 'sniper') {
-      this.core.handleGift(user, { giftName: 'Снайпер-Промінь 🎯', diamondCount: 199 });
+      this.core.handleGift(user, {
+        giftName: 'Снайпер-Промінь 🎯',
+        unitDiamonds: 199,
+        repeatCount: 1,
+        diamondCount: 199,
+      });
     } else if (kind === 'galaxy') {
-      this.core.handleGift(user, { giftName: 'Галактика 🌌', diamondCount: 1000 });
+      this.core.handleGift(user, {
+        giftName: 'Галактика 🌌',
+        unitDiamonds: 1000,
+        repeatCount: 1,
+        diamondCount: 1000,
+      });
     } else if (kind === 'like100') {
       this.core.handleLike(user, Math.max(150, this.core.likeMeter.target));
     } else if (kind === 'blitz') {
@@ -452,6 +511,7 @@ export class LocalDemoEngine {
 
   destroy() {
     if (this.tickTimer) clearInterval(this.tickTimer);
+    if (this.watchdogTimer) clearInterval(this.watchdogTimer);
     if (this.simTimer) clearInterval(this.simTimer);
     if (typeof window !== 'undefined') {
       window.removeEventListener('storage', this._onStorage);
