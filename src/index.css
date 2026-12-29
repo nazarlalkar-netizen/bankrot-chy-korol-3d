@@ -1,0 +1,195 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg-studio: #050612;
+    --bg-panel: rgba(10, 14, 34, 0.78);
+    --bg-panel-solid: #0a0e22;
+    --neon-cyan: #00f0ff;
+    --neon-magenta: #ff2e93;
+    --neon-gold: #fbbf24;
+    --neon-emerald: #10b981;
+    --neon-crimson: #ff1e56;
+    --text-primary: #f8fafc;
+    --text-muted: #94a3b8;
+    --font-display: 'Unbounded', 'Manrope', system-ui, sans-serif;
+    --font-body: 'Manrope', system-ui, -apple-system, sans-serif;
+    --target-size: 24px;
+    color-scheme: dark;
+  }
+
+  @media (pointer: coarse) {
+    :root {
+      --target-size: 44px;
+    }
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    min-block-size: 100dvh;
+    background-color: var(--bg-studio);
+    color: var(--text-primary);
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    overscroll-behavior: none;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p,
+  li {
+    text-wrap: pretty;
+  }
+
+  :where(a:any-link, button, input, select, textarea, [role="tab"]):focus-visible {
+    outline: 2px solid var(--neon-cyan);
+    outline-offset: 2px;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 9:16 TikTok Broadcast Stage */
+.broadcast-viewport {
+  position: relative;
+  width: 100dvw;
+  height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 35%, #0c1028 0%, #050612 68%, #020308 100%);
+  overflow: hidden;
+}
+
+.stage-9-16 {
+  position: relative;
+  width: 100%;
+  height: 100dvh;
+  max-width: 100dvw;
+  max-height: 100dvh;
+  overflow: hidden;
+  background-color: var(--bg-studio);
+  isolation: isolate;
+}
+
+/* On wider / desktop viewports, render crisp centered 9:16 frame */
+@media (min-aspect-ratio: 10 / 16) {
+  .stage-9-16 {
+    width: auto;
+    height: min(100dvh, 960px);
+    aspect-ratio: 9 / 16;
+    border-radius: 26px;
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.08),
+      0 30px 90px rgba(0, 0, 0, 0.85),
+      0 0 70px rgba(0, 240, 255, 0.08);
+  }
+}
+
+/* Native accessible switch styling + fallback */
+input[type="checkbox"][switch],
+input[type="checkbox"][role="switch"] {
+  accent-color: var(--neon-cyan);
+  cursor: pointer;
+}
+
+/* Smooth entry reveal using @starting-style */
+.event-banner-enter {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@starting-style {
+  .event-banner-enter {
+    opacity: 0;
+    transform: translateY(12px) scale(0.95);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .event-banner-enter {
+    transition-duration: 0.1s;
+    transform: none;
+  }
+
+  @starting-style {
+    .event-banner-enter {
+      transform: none;
+    }
+  }
+}
+
+/* Subtle pulsing host mic halo */
+.mic-pulse {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: micPulse 1.4s ease-in-out infinite;
+  }
+}
+
+@keyframes micPulse {
+  0%, 100% {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.18);
+  }
+}
+
+/* Wave progress bar */
+progress.wave-progress {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 0;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+progress.wave-progress::-webkit-progress-bar {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+}
+
+progress.wave-progress::-webkit-progress-value {
+  background: linear-gradient(90deg, #00f0ff, #ff2e93);
+  border-radius: 999px;
+  transition: width 0.25s linear;
+}
+
+progress.wave-progress::-moz-progress-bar {
+  background: linear-gradient(90deg, #00f0ff, #ff2e93);
+  border-radius: 999px;
+}
+
+/* Touch targets on mobile admin */
+.admin-root :where(button, select, input:not([type="checkbox"], [type="range"])) {
+  min-block-size: var(--target-size);
+}
+
+/* Thin subtle scrollbar inside admin logs */
+.subtle-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.subtle-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.3);
+  border-radius: 999px;
+}

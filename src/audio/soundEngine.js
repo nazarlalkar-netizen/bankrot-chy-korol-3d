@@ -1,0 +1,261 @@
+class SoundEngine {
+  constructor() {
+    this.ctx = null;
+    this.masterGain = null;
+    this.compressor = null;
+    this.volume = 0.72;
+    this.unlocked = false;
+  }
+
+  ensureContext() {
+    if (typeof window === 'undefined') return null;
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
+      this.ctx = new AudioCtx();
+      this.compressor = this.ctx.createDynamicsCompressor();
+      this.compressor.threshold.setValueAtTime(-16, this.ctx.currentTime);
+      this.compressor.knee.setValueAtTime(18, this.ctx.currentTime);
+      this.compressor.ratio.setValueAtTime(6, this.ctx.currentTime);
+      this.compressor.attack.setValueAtTime(0.004, this.ctx.currentTime);
+      this.compressor.release.setValueAtTime(0.18, this.ctx.currentTime);
+
+      this.masterGain = this.ctx.createGain();
+      this.masterGain.gain.setValueAtTime(this.volume, this.ctx.currentTime);
+
+      this.compressor.connect(this.masterGain);
+      this.masterGain.connect(this.ctx.destination);
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  async unlock() {
+    const ctx = this.ensureContext();
+    if (!ctx) return false;
+    if (ctx.state === 'suspended') {
+      await ctx.resume().catch(() => {});
+    }
+    // Silent tick to guarantee iOS/Android hardware unlock
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, ctx.currentTime);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.02);
+    this.unlocked = ctx.state === 'running';
+    return this.unlocked;
+  }
+
+  setVolume(val) {
+    this.volume = Math.max(0, Math.min(1.5, Number(val) || 0));
+    if (this.ctx && this.masterGain) {
+      this.masterGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.02);
+    }
+  }
+
+  _tone(freq, type, startOffset, duration, peakGain = 0.25, endFreq = null) {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.compressor || ctx.state !== 'running') return;
+    const t0 = ctx.currentTime + startOffset;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    if (endFreq !== null) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(25, endFreq), t0 + duration);
+    }
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(peakGain, t0 + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+    osc.connect(gain);
+    gain.connect(this.compressor);
+    osc.start(t0);
+    osc.stop(t0 + duration + 0.02);
+  }
+
+  _noise(startOffset, duration, filterFreq = 1800, filterType = 'bandpass', peakGain = 0.2) {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.compressor || ctx.state !== 'running') return;
+    const sampleCount = Math.max(256, Math.floor(ctx.sampleRate * duration));
+    const buffer = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = filterType;
+    filter.frequency.setValueAtTime(filterFreq, ctx.currentTime + startOffset);
+    filter.Q.setValueAtTime(1.5, ctx.currentTime + startOffset);
+
+    const gain = ctx.createGain();
+    const t0 = ctx.currentTime + startOffset;
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(peakGain, t0 + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.compressor);
+    src.start(t0);
+    src.stop(t0 + duration + 0.01);
+  }
+
+  playTick(speed = 6) {
+    const norm = Math.min(1, Math.max(0.15, speed / 14));
+    const baseFreq = 680 + norm * 520;
+    this._tone(baseFreq, 'triangle', 0, 0.035, 0.16 * (0.6 + norm * 0.4), baseFreq * 0.45);
+    this._noise(0, 0.018, 2800, 'highpass', 0.08);
+  }
+
+  playLetterOpen() {
+    const notes = [523.25, 659.25, 783.99, 1046.5];
+    notes.forEach((f, idx) => {
+      this._tone(f, 'triangle', idx * 0.045, 0.22, 0.2);
+      this._tone(f * 2, 'sine', idx * 0.045, 0.16, 0.08);
+    });
+  }
+
+  playWrongLetter() {
+    this._tone(210, 'sawtooth', 0, 0.16, 0.16, 140);
+    this._tone(155, 'sawtooth', 0.12, 0.24, 0.18, 95);
+  }
+
+  playWinFanfare() {
+    const seq = [
+      { f: 523.25, t: 0, d: 0.14 },
+      { f: 659.25, t: 0.11, d: 0.14 },
+      { f: 783.99, t: 0.22, d: 0.14 },
+      { f: 1046.5, t: 0.34, d: 0.48 },
+      { f: 783.99, t: 0.46, d: 0.16 },
+      { f: 1046.5, t: 0.62, d: 0.65 },
+    ];
+    seq.forEach((n) => {
+      this._tone(n.f, 'triangle', n.t, n.d, 0.24);
+      this._tone(n.f * 0.5, 'sine', n.t, n.d, 0.14);
+    });
+  }
+
+  playBankrupt() {
+    this._tone(340, 'sawtooth', 0, 0.25, 0.22, 240);
+    this._tone(260, 'sawtooth', 0.22, 0.28, 0.22, 180);
+    this._tone(190, 'sawtooth', 0.46, 0.42, 0.24, 65);
+    this._tone(90, 'sine', 0.46, 0.55, 0.28, 38);
+  }
+
+  playBoxOpen() {
+    this._tone(220, 'sine', 0, 0.35, 0.18, 880);
+    this._tone(440, 'triangle', 0.15, 0.28, 0.16, 1320);
+    [880, 1174.66, 1567.98].forEach((f, i) => {
+      this._tone(f, 'sine', 0.36 + i * 0.05, 0.35, 0.18);
+    });
+  }
+
+  playGodMode() {
+    // Bass drop + golden choir chord
+    this._tone(130, 'sawtooth', 0, 0.9, 0.28, 36);
+    this._tone(95, 'sine', 0.02, 1.15, 0.36, 32);
+    this._noise(0, 0.35, 450, 'lowpass', 0.22);
+    [261.63, 329.63, 392.0, 523.25, 659.25].forEach((f) => {
+      this._tone(f, 'triangle', 0.18, 1.25, 0.12);
+    });
+  }
+
+  playAirhorn() {
+    const freqs = [392, 493.88, 587.33];
+    freqs.forEach((f) => {
+      this._tone(f, 'sawtooth', 0, 0.22, 0.14);
+      this._tone(f, 'sawtooth', 0.26, 0.48, 0.15);
+    });
+  }
+
+  playRimshot() {
+    // Ba-dum-tss!
+    this._tone(185, 'triangle', 0, 0.1, 0.26, 95);
+    this._noise(0, 0.07, 1900, 'bandpass', 0.22);
+    this._tone(160, 'triangle', 0.15, 0.12, 0.28, 80);
+    this._noise(0.15, 0.08, 1500, 'bandpass', 0.24);
+    this._noise(0.32, 0.42, 6500, 'highpass', 0.28);
+  }
+
+  playDrumroll() {
+    for (let i = 0; i < 16; i++) {
+      const t = i * 0.065;
+      const gain = 0.08 + (i / 16) * 0.18;
+      this._tone(135 + (i % 2) * 14, 'triangle', t, 0.055, gain * 0.6, 85);
+      this._noise(t, 0.05, 2200, 'bandpass', gain);
+    }
+    this._tone(523.25, 'triangle', 1.06, 0.35, 0.22);
+  }
+
+  playSiren() {
+    for (let i = 0; i < 2; i++) {
+      const base = i * 0.48;
+      this._tone(520, 'sawtooth', base, 0.24, 0.15, 960);
+      this._tone(960, 'sawtooth', base + 0.24, 0.24, 0.15, 520);
+    }
+  }
+
+  playBell() {
+    [1046.5, 1567.98, 2093].forEach((f, idx) => {
+      this._tone(f, 'sine', 0, 0.75 - idx * 0.12, 0.22 / (idx + 1));
+    });
+  }
+
+  playApplause() {
+    for (let i = 0; i < 18; i++) {
+      const t = i * 0.07 + Math.random() * 0.03;
+      this._noise(t, 0.12, 1600 + Math.random() * 1400, 'bandpass', 0.13);
+    }
+  }
+
+  playById(sfxId) {
+    switch (sfxId) {
+      case 'drumroll':
+        this.playDrumroll();
+        break;
+      case 'rimshot':
+        this.playRimshot();
+        break;
+      case 'fanfare':
+        this.playWinFanfare();
+        break;
+      case 'bankrupt':
+        this.playBankrupt();
+        break;
+      case 'siren':
+        this.playSiren();
+        break;
+      case 'godmode':
+        this.playGodMode();
+        break;
+      case 'bell':
+        this.playBell();
+        break;
+      case 'applause':
+        this.playApplause();
+        break;
+      case 'airhorn':
+        this.playAirhorn();
+        break;
+      case 'box':
+        this.playBoxOpen();
+        break;
+      case 'letter':
+        this.playLetterOpen();
+        break;
+      case 'wrong':
+        this.playWrongLetter();
+        break;
+      default:
+        break;
+    }
+  }
+}
+
+export const soundEngine = new SoundEngine();

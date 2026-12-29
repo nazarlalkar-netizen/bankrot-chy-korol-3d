@@ -1,0 +1,448 @@
+import http from 'node:http';
+import dns from 'node:dns/promises';
+import net from 'node:net';
+import express from 'express';
+import cors from 'cors';
+import { Server as SocketIOServer } from 'socket.io';
+import { TikTokLiveConnection, WebcastEvent, ControlEvent } from 'tiktok-live-connector';
+import { WORDS } from './words.js';
+import { GameEngineCore } from './gameEngine.js';
+import {
+  SIM_BOTS,
+  FUNNY_WRONG_GUESSES,
+  getDiceBearAvatar,
+} from './gameConstants.js';
+
+const PORT = Number(process.env.PORT || 3001);
+const ALLOWED_ORIGIN = process.env.ALLOWED_ORIGIN || '*';
+
+const app = express();
+app.use(cors({ origin: ALLOWED_ORIGIN === '*' ? true : ALLOWED_ORIGIN.split(',') }));
+app.use(express.json());
+
+function isPrivateIp(ip) {
+  if (!ip) return true;
+  if (net.isIPv4(ip)) {
+    const p = ip.split('.').map(Number);
+    if (p[0] === 10 || p[0] === 127 || p[0] === 0) return true;
+    if (p[0] === 169 && p[1] === 254) return true;
+    if (p[0] === 192 && p[1] === 168) return true;
+    if (p[0] === 172 && p[1] >= 16 && p[1] <= 31) return true;
+    return false;
+  }
+  const low = ip.toLowerCase();
+  return low === '::1' || low === '::' || low.startsWith('fc') || low.startsWith('fd') || low.startsWith('fe80:');
+}
+
+async function assertSafeExternalUrl(rawUrl) {
+  const parsed = new URL(rawUrl);
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error('Unsupported protocol');
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) {
+    throw new Error('Local host blocked');
+  }
+  if (net.isIP(host)) {
+    if (isPrivateIp(host)) throw new Error('Private IP blocked');
+    return parsed;
+  }
+  const records = await dns.lookup(host, { all: true });
+  if (!records.length || records.some((r) => isPrivateIp(r.address))) {
+    throw new Error('Private IP blocked');
+  }
+  return parsed;
+}
+
+const FALLBACK_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="64" fill="#0b122e"/><circle cx="64" cy="48" r="22" fill="#00f0ff"/><path d="M26 112c4-22 20-34 38-34s34 12 38 34" fill="#fbbf24"/></svg>`;
+
+app.get('/health', (_req, res) => {
+  res.json({
+    ok: true,
+    service: 'bankrot-chy-korol-3d-server',
+    uptime: Math.round(process.uptime()),
+    tiktok: engine.tiktokStatus,
+    round: engine.roundNumber,
+  });
+});
+
+app.get('/avatar', async (req, res) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+
+  const rawUrl = req.query?.url;
+  if (!rawUrl || typeof rawUrl !== 'string') {
+    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+    return res.status(200).send(FALLBACK_SVG);
+  }
+
+  try {
+    const safeUrl = await assertSafeExternalUrl(rawUrl);
+    const upstream = await fetch(safeUrl.toString(), {
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36',
+        Accept: 'image/avif,image/webp,image/png,image/jpeg,*/*',
+        Referer: 'https://www.tiktok.com/',
+      },
+      signal: AbortSignal.timeout(7000),
+    });
+
+    if (!upstream.ok) throw new Error(`HTTP ${upstream.status}`);
+    const ct = upstream.headers.get('content-type') || '';
+    if (ct.includes('text/html')) throw new Error('HTML error page');
+
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    res.setHeader('Content-Type', ct.startsWith('image/') ? ct : 'image/jpeg');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    return res.status(200).send(buf);
+  } catch {
+    res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    return res.status(200).send(FALLBACK_SVG);
+  }
+});
+
+const server = http.createServer(app);
+const io = new SocketIOServer(server, {
+  cors: {
+    origin: ALLOWED_ORIGIN === '*' ? true : ALLOWED_ORIGIN.split(','),
+    methods: ['GET', 'POST'],
+  },
+});
+
+const engine = new GameEngineCore(WORDS, {
+  onChange: (adminSnapshot, instance) => {
+    io.to('admins').emit('state:sync', adminSnapshot);
+    io.to('viewers').emit('state:sync', instance.getSnapshot(false));
+  },
+  onSfx: (sfxId) => {
+    io.emit('sfx:play', { sfxId });
+  },
+});
+
+setInterval(() => {
+  engine.tickSecond();
+}, 1000);
+
+// Optional Rehearsal Simulator on Server
+let simTimer = null;
+const UKR_FREQ_LETTERS = [
+  'А', 'О', 'Е', 'И', 'І', 'Н', 'Т', 'Р', 'С', 'К', 'Л', 'М', 'П', 'В', 'Д', 'Я', 'У', 'З', 'Б',
+];
+
+function setServerSimulator(running, intensity = 5) {
+  engine.simStatus = { running: Boolean(running), intensity: Number(intensity) || 5 };
+  if (simTimer) {
+    clearInterval(simTimer);
+    simTimer = null;
+  }
+  if (running) {
+    const ms = Math.max(380, 2200 - engine.simStatus.intensity * 175);
+    simTimer = setInterval(() => {
+      const bot = SIM_BOTS[Math.floor(Math.random() * SIM_BOTS.length)];
+      const user = {
+        uniqueId: bot.uniqueId,
+        nickname: bot.nickname,
+        avatar: getDiceBearAvatar(bot.uniqueId),
+      };
+      const roll = Math.random();
+      if (roll < 0.66) {
+        const chars = Array.from(engine.currentWord?.word || '');
+        const hidden = chars.filter((c, i) => !engine.revealedMask[i]);
+        const ch =
+          hidden.length && Math.random() < 0.52
+            ? hidden[Math.floor(Math.random() * hidden.length)]
+            : UKR_FREQ_LETTERS[Math.floor(Math.random() * UKR_FREQ_LETTERS.length)];
+        engine.handleChatMessage(user, ch);
+      } else if (roll < 0.88) {
+        engine.handleChatMessage(
+          user,
+          FUNNY_WRONG_GUESSES[Math.floor(Math.random() * FUNNY_WRONG_GUESSES.length)]
+        );
+      } else if (roll < 0.96) {
+        const tier2 = Math.random() < 0.25;
+        engine.handleGift(user, {
+          giftName: tier2 ? 'Капелюх 🎩' : 'Троянда 🌹',
+          diamondCount: tier2 ? 29 : 1,
+        });
+      } else {
+        const openCount = engine.revealedMask.filter(Boolean).length;
+        if (openCount >= Math.ceil(engine.revealedMask.length * 0.45)) {
+          engine.handleChatMessage(user, engine.currentWord.word);
+        } else {
+          engine.handleChatMessage(
+            user,
+            FUNNY_WRONG_GUESSES[Math.floor(Math.random() * FUNNY_WRONG_GUESSES.length)]
+          );
+        }
+      }
+    }, ms);
+  }
+  engine.emitChange();
+}
+
+// =========================================================
+// TIKTOK LIVE CONNECTOR
+// =========================================================
+let tiktokConn = null;
+
+function extractUser(data) {
+  const u = data?.user || data || {};
+  const uniqueId = u.uniqueId || u.displayId || data?.uniqueId || u.id || u.userId || 'guest';
+  const nickname = u.nickname || data?.nickname || uniqueId;
+  const avatar =
+    u.profilePictureUrl ||
+    data?.profilePictureUrl ||
+    u.avatarThumb?.urlList?.[0] ||
+    u.avatarMedium?.urlList?.[0] ||
+    u.avatarLarge?.urlList?.[0] ||
+    u.profilePicture?.url?.[0] ||
+    u.avatarThumb?.url?.[0] ||
+    '';
+  return {
+    uniqueId: String(uniqueId),
+    nickname: String(nickname),
+    avatar: String(avatar),
+  };
+}
+
+async function disconnectTikTok() {
+  if (tiktokConn) {
+    try {
+      await tiktokConn.disconnect();
+    } catch {
+      // ignore
+    }
+    tiktokConn = null;
+  }
+  engine.tiktokStatus = {
+    state: 'disconnected',
+    username: '',
+    viewerCount: 0,
+    error: null,
+  };
+  engine.emitChange();
+}
+
+async function connectTikTok(rawUsername) {
+  const cleanUser = String(rawUsername || '').trim().replace(/^@+/, '');
+  if (!cleanUser) return;
+
+  await disconnectTikTok();
+  engine.tiktokStatus = {
+    state: 'connecting',
+    username: cleanUser,
+    viewerCount: 0,
+    error: null,
+  };
+  engine.emitChange();
+
+  const conn = new TikTokLiveConnection(cleanUser, {
+    processInitialData: false,
+    enableExtendedGiftInfo: true,
+    fetchRoomInfoOnConnect: true,
+  });
+  tiktokConn = conn;
+
+  conn.on(ControlEvent.CONNECTED, (state) => {
+    engine.tiktokStatus = {
+      state: 'connected',
+      username: cleanUser,
+      viewerCount: state?.roomInfo?.data?.user_count || 0,
+      error: null,
+    };
+    engine._addFeed({
+      type: 'system',
+      nickname: 'TikTok LIVE',
+      text: `Підключено до @${cleanUser}!`,
+    });
+    engine.emitChange();
+  });
+
+  conn.on(ControlEvent.DISCONNECTED, () => {
+    if (tiktokConn === conn) {
+      engine.tiktokStatus = {
+        state: 'disconnected',
+        username: cleanUser,
+        viewerCount: 0,
+        error: null,
+      };
+      engine.emitChange();
+    }
+  });
+
+  conn.on(ControlEvent.ERROR, (err) => {
+    engine.tiktokStatus.error = err?.info || err?.message || 'Помилка стріму';
+    engine.emitChange();
+  });
+
+  conn.on(WebcastEvent.STREAM_END, () => {
+    engine.tiktokStatus.state = 'disconnected';
+    engine._addFeed({ type: 'system', nickname: 'TikTok LIVE', text: 'Стрім завершено.' });
+    engine.emitChange();
+  });
+
+  conn.on(WebcastEvent.ROOM_USER, (data) => {
+    if (typeof data?.viewerCount === 'number') {
+      engine.tiktokStatus.viewerCount = data.viewerCount;
+      engine.emitChange();
+    }
+  });
+
+  conn.on(WebcastEvent.CHAT, (data) => {
+    const user = extractUser(data);
+    const comment = data?.comment ?? data?.content ?? '';
+    if (comment) {
+      engine.handleChatMessage(user, comment);
+    }
+  });
+
+  conn.on(WebcastEvent.LIKE, (data) => {
+    const user = extractUser(data);
+    const count = Number(data?.likeCount || 1);
+    const p = engine._ensurePlayer(user);
+    p.score += Math.min(25, Math.max(1, Math.round(count / 5)));
+    engine.emitChange();
+  });
+
+  conn.on(WebcastEvent.GIFT, (data) => {
+    const giftType = data?.gift?.type ?? data?.giftDetails?.giftType ?? data?.giftType ?? 0;
+    const repeatEnd = Boolean(data?.repeatEnd);
+    if (giftType === 1 && !repeatEnd) {
+      return;
+    }
+    const user = extractUser(data);
+    const repeatCount = Math.max(1, Number(data?.repeatCount || data?.comboCount || 1));
+    const unitDiamonds = Math.max(
+      1,
+      Number(
+        data?.gift?.diamondCount ??
+          data?.giftDetails?.diamondCount ??
+          data?.diamondCount ??
+          data?.extendedGiftInfo?.diamond_count ??
+          1
+      )
+    );
+    const giftName =
+      data?.gift?.name ||
+      data?.giftDetails?.giftName ||
+      data?.giftName ||
+      data?.extendedGiftInfo?.name ||
+      'Подарунок';
+
+    engine.handleGift(user, {
+      giftName,
+      diamondCount: unitDiamonds * repeatCount,
+    });
+  });
+
+  try {
+    await conn.connect();
+  } catch (err) {
+    engine.tiktokStatus = {
+      state: 'error',
+      username: cleanUser,
+      viewerCount: 0,
+      error: err?.message || 'Не вдалося підключитись (можливо, канал не в ефірі)',
+    };
+    engine.emitChange();
+  }
+}
+
+// =========================================================
+// SOCKET.IO & WEBRTC SIGNALING
+// =========================================================
+let hostMicActive = false;
+
+io.on('connection', (socket) => {
+  socket.on('client:register', ({ role }) => {
+    const isAdmin = role === 'admin';
+    socket.data.role = isAdmin ? 'admin' : 'viewer';
+    socket.join(isAdmin ? 'admins' : 'viewers');
+    socket.emit('state:sync', engine.getSnapshot(isAdmin));
+    if (!isAdmin && hostMicActive) {
+      socket.emit('rtc:host-ready');
+    }
+  });
+
+  // Host Controls
+  socket.on('admin:next-round', () => engine.nextRound());
+  socket.on('admin:reveal-letter', () => engine.revealRandomLetter(1));
+  socket.on('admin:reveal-hint', ({ which }) => engine.revealHint(which));
+  socket.on('admin:manual-spin', () => {
+    const bot = SIM_BOTS[Math.floor(Math.random() * SIM_BOTS.length)];
+    engine.enqueueSpin({
+      uniqueId: bot.uniqueId,
+      nickname: bot.nickname,
+      avatar: getDiceBearAvatar(bot.uniqueId),
+    });
+  });
+  socket.on('admin:black-box', () => {
+    const bot = SIM_BOTS[Math.floor(Math.random() * SIM_BOTS.length)];
+    engine.enqueueBlackBox({
+      uniqueId: bot.uniqueId,
+      nickname: bot.nickname,
+      avatar: getDiceBearAvatar(bot.uniqueId),
+    });
+  });
+  socket.on('admin:toggle-pause', () => engine.togglePauseTimer());
+  socket.on('admin:camera-slot', ({ enabled }) => engine.setCameraSlotEnabled(enabled));
+  socket.on('admin:category-filter', ({ category }) => engine.setCategoryFilter(category));
+  socket.on('admin:reset-leaderboard', () => engine.resetLeaderboard());
+  socket.on('admin:custom-word', (payload) => engine.setCustomWord(payload));
+  socket.on('admin:play-sfx', ({ sfxId }) => io.emit('sfx:play', { sfxId }));
+  socket.on('admin:sim-toggle', ({ running, intensity }) => setServerSimulator(running, intensity));
+  socket.on('admin:test-event', ({ kind }) => {
+    const bot = SIM_BOTS[Math.floor(Math.random() * SIM_BOTS.length)];
+    const user = {
+      uniqueId: bot.uniqueId,
+      nickname: bot.nickname,
+      avatar: getDiceBearAvatar(bot.uniqueId),
+    };
+    if (kind === 'rose') engine.handleGift(user, { giftName: 'Троянда 🌹', diamondCount: 1 });
+    else if (kind === 'box')
+      engine.handleGift(user, { giftName: 'Неонова Скринька 📦', diamondCount: 49 });
+    else if (kind === 'sniper')
+      engine.handleGift(user, { giftName: 'Снайпер-Промінь 🎯', diamondCount: 199 });
+    else if (kind === 'galaxy')
+      engine.handleGift(user, { giftName: 'Галактика 🌌', diamondCount: 1000 });
+    else if (kind === 'win') engine.handleChatMessage(user, engine.currentWord.word);
+  });
+
+  socket.on('wheel:landed', ({ eventId }) => engine.resolveSpinEvent(eventId));
+
+  // TikTok Live Controls
+  socket.on('tiktok:connect', ({ username }) => connectTikTok(username));
+  socket.on('tiktok:disconnect', () => disconnectTikTok());
+
+  // WebRTC Signaling Relay
+  socket.on('rtc:host-ready', () => {
+    hostMicActive = true;
+    io.to('viewers').emit('rtc:host-ready');
+  });
+  socket.on('rtc:host-stop', () => {
+    hostMicActive = false;
+    io.to('viewers').emit('rtc:host-stop');
+  });
+  socket.on('rtc:viewer-join', (payload) => {
+    io.to('admins').emit('rtc:viewer-join', payload);
+  });
+  socket.on('rtc:offer', (payload) => {
+    io.to('viewers').emit('rtc:offer', payload);
+  });
+  socket.on('rtc:answer', (payload) => {
+    io.to('admins').emit('rtc:answer', payload);
+  });
+  socket.on('rtc:ice-candidate', (payload) => {
+    if (payload?.toRole === 'viewer') {
+      io.to('viewers').emit('rtc:ice-candidate', payload);
+    } else {
+      io.to('admins').emit('rtc:ice-candidate', payload);
+    }
+  });
+});
+
+server.listen(PORT, () => {
+  console.log(`[БАНКРОТ ЧИ КОРОЛЬ 3D] Server listening on port ${PORT}`);
+});
