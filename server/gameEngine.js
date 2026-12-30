@@ -12,7 +12,7 @@ import {
   parseChatAttempt,
   getDiceBearAvatar,
 } from './gameConstants.js';
-import { scoreCommentForRoast } from './aiDirector.js';
+import { scoreCommentForRoast, buildContextualBotLine } from './aiDirector.js';
 
 const SEEN_WORDS_STORAGE_KEY = 'bankrot_korol_seen_words_v3';
 const MAX_QUEUE_LENGTH = 12;
@@ -68,6 +68,7 @@ export class GameEngineCore {
       onLetterMeme,
       onMemeAuto,
       onBotSpeak,
+      onBotStop,
       onRoast,
       onLikeExplosion,
       onGiftAlert,
@@ -79,6 +80,7 @@ export class GameEngineCore {
     this.onLetterMeme = onLetterMeme || (() => {});
     this.onMemeAuto = onMemeAuto || (() => {});
     this.onBotSpeak = onBotSpeak || (() => {});
+    this.onBotStop = onBotStop || (() => {});
     this.onRoast = onRoast || (() => {});
     this.onLikeExplosion = onLikeExplosion || (() => {});
     this.onGiftAlert = onGiftAlert || (() => {});
@@ -97,11 +99,14 @@ export class GameEngineCore {
     this.roundStatus = 'playing'; // 'playing' | 'won'
     this.roundWonAt = 0;
 
-    this.players = new Map(); // uniqueId -> { uniqueId, nickname, avatar, score, hasShield, isKing, streak }
+    this.players = new Map(); // uniqueId -> { uniqueId, nickname, avatar, score, hasShield, isKing, streak, lastActiveAt, afkWarning, afkWarnedAt }
     this.playerWordAttempts = new Map(); // uniqueId -> attempts used in current round
     this.playerLetterAttempts = new Map(); // uniqueId -> attempts used in current round
     this.playerCooldowns = new Map(); // uniqueId -> last letter timestamp
+    this.playerRepeatOpenCount = new Map(); // uniqueId -> count of repeated hits on already-open letters
     this.lastWinnerId = null;
+    this.lastTop1Id = null;
+    this.afkCheckCounter = 0;
 
     this.letterWave = {
       secondsLeft: DEFAULT_GAME_RULES.waveDurationSec,
@@ -120,7 +125,7 @@ export class GameEngineCore {
     this.lastChatAt = Date.now();
     this.lastBotProvokeAt = 0;
 
-    // AI Director states
+    // AI Director & v4 dynamic states
     this.roundElapsedSec = 0;
     this.roundStagnationSec = 0;
     this.wrongStreak = 0;
@@ -128,22 +133,37 @@ export class GameEngineCore {
     this.lastAutopilotSpeakAt = 0;
     this.roundIntroSpoken = false;
     this.roundJokeSpoken = false;
+    this.recentBotHistory = [];
 
     this.hypeUntil = 0;
     this.hypeCooldownUntil = 0;
 
     this.blitzActive = false;
     this.blitzSecondsLeft = 0;
+    this.blitzMultiplier = 2;
+    this.roundBonusMultiplier = 1;
+    this.turboChallenge = null; // { id, reward, endsAt, byNickname, text }
 
     this.likeMeter = {
       current: 0,
-      customTarget: null, // null = adaptive (150 quiet / 500 normal / 1000 crowd)
+      customTarget: DEFAULT_GAME_RULES.likeGoal || 10000,
       overflows: 0,
       lastChargeAt: 0,
     };
 
+    // DJ queue & 90s donor chat capture windows
+    this.djWindows = new Map(); // uniqueId -> { uniqueId, nickname, avatar, expiresAt, giftName }
+    this.djQueue = []; // [{ id, uniqueId, nickname, avatar, trackTitle, status, createdAt, giftName }]
+    this.activeDjTrack = null; // { id, uniqueId, nickname, avatar, trackTitle, startedAt }
+
+    // VIP 4-digit PINs & pending secret word/topic requests
+    this.vipInvites = new Map(); // pin -> { pin, uniqueId, nickname, avatar, giftName, createdAt, expiresAt, used }
+    this.pendingVipRequests = []; // [{ id, pin, uniqueId, nickname, avatar, mode, wordSecret, text, clue, category, createdAt, status }]
+
     this.activeRoast = null;
     this.activeGiftAlert = null;
+    this.activeVipNotice = null;
+    this.activeAutoToast = null;
     this.giftComboBuffers = new Map(); // uniqueId -> { user, unitDiamonds, repeatCount, diamondCount, giftName, timer }
 
     this.eventQueue = [];
@@ -164,6 +184,7 @@ export class GameEngineCore {
       musicEnabled: true,
       musicPreset: 'auto', // 'auto' | 'show' | 'drive' | 'tension'
       botEnabled: true,
+      botSoundEnabled: true,
       botVoicePreset: 'announcer',
       aiMode: 'copilot', // 'off' | 'copilot' | 'autopilot'
       aiConfig: {
@@ -232,6 +253,7 @@ export class GameEngineCore {
       if (user?.avatar) existing.avatar = user.avatar;
       return existing;
     }
+    const now = Date.now();
     const created = {
       uniqueId,
       nickname,
@@ -240,9 +262,19 @@ export class GameEngineCore {
       hasShield: false,
       isKing: false,
       streak: 0,
+      lastActiveAt: now,
+      afkWarning: false,
+      afkWarnedAt: 0,
     };
     this.players.set(uniqueId, created);
     return created;
+  }
+
+  _touchPlayerActivity(player, now = Date.now()) {
+    if (!player) return;
+    player.lastActiveAt = now;
+    player.afkWarning = false;
+    player.afkWarnedAt = 0;
   }
 
   _addFeed(item) {
@@ -274,8 +306,11 @@ export class GameEngineCore {
   }
 
   _getScoreMultiplier(now = Date.now()) {
-    if (this.blitzActive || this._isHypeActive(now)) return 2;
-    return 1;
+    return Math.max(
+      this.roundBonusMultiplier || 1,
+      this.blitzActive ? this.blitzMultiplier || 2 : 1,
+      this._isHypeActive(now) ? 2 : 1
+    );
   }
 
   _getEffectiveLetterMode() {
@@ -286,12 +321,8 @@ export class GameEngineCore {
   }
 
   _getLikeTarget() {
-    if (this.likeMeter.customTarget && Number(this.likeMeter.customTarget) >= 50) {
-      return Number(this.likeMeter.customTarget);
-    }
-    if (this.trafficMode === 'crowd' || this.cpm >= CROWD_CPM_THRESHOLD) return 1000;
-    if (this.cpm >= 20) return 500;
-    return 150;
+    const raw = this.likeMeter.customTarget ?? this.settings.gameRules?.likeGoal ?? 10000;
+    return clampInt(raw, 1000, 50000, 10000);
   }
 
   _recomputeTrafficMetrics(now = Date.now()) {
@@ -334,25 +365,131 @@ export class GameEngineCore {
     if (this.roundStatus === 'playing' && unrevealed > 0 && unrevealed <= 2) {
       return 'tension';
     }
-    if (this.blitzActive || this._isHypeActive(now)) {
+    if (
+      this.blitzActive ||
+      this._isHypeActive(now) ||
+      this.roundBonusMultiplier >= 2 ||
+      (this.turboChallenge && now < this.turboChallenge.endsAt)
+    ) {
       return 'drive';
     }
     return pref !== 'auto' ? pref : 'show';
   }
 
-  _triggerAiMeme(slot) {
-    if (this.settings.aiMode === 'off') return;
+  _showAutoToast(emoji, text, accent = '#FFB800', durationMs = 3600) {
     const now = Date.now();
-    if (now - this.lastAutoMemeAt < 14000) return;
+    this.activeAutoToast = {
+      id: `toast_${now}_${Math.random().toString(36).slice(2, 6)}`,
+      emoji: emoji || '⚡',
+      text: String(text || '').slice(0, 120),
+      accent: accent || '#FFB800',
+      ts: now,
+      endsAt: now + durationMs,
+    };
+  }
+
+  _showVipNotice({ nickname, avatar, giftName, diamondCount, title, subtitle, accent = '#FFB800', durationMs = 4500 }) {
+    const now = Date.now();
+    this.activeVipNotice = {
+      id: `vipn_${now}_${Math.random().toString(36).slice(2, 6)}`,
+      nickname,
+      avatar,
+      giftName,
+      diamondCount,
+      title,
+      subtitle,
+      accent,
+      ts: now,
+      endsAt: now + durationMs,
+    };
+  }
+
+  _triggerAutoMeme({ emoji, text, accent = '#FFB800', sfxId = null, memeSlot = null, cooldownMs = 19000 }) {
+    if (this.settings.gameRules?.autoMemesEnabled === false) return false;
+    const now = Date.now();
+    if (now - this.lastAutoMemeAt < cooldownMs) return false;
+    this.lastAutoMemeAt = now;
+    if (text) {
+      this._showAutoToast(emoji, text, accent, 3800);
+    }
+    if (memeSlot) {
+      this.onMemeAuto(memeSlot);
+    } else if (sfxId) {
+      this.onSfx(sfxId);
+    }
+    return true;
+  }
+
+  _checkLeaderChange() {
+    const top = this._getSortedLeaderboard()[0];
+    if (!top || top.score <= 0) {
+      this.lastTop1Id = null;
+      return;
+    }
+    if (this.lastTop1Id && this.lastTop1Id !== top.uniqueId) {
+      this._triggerAutoMeme({
+        emoji: '👑',
+        text: `НОВИЙ КОРОЛЬ: ${top.nickname}!`,
+        accent: '#FFB800',
+        memeSlot: 10,
+        cooldownMs: 18000,
+      });
+    }
+    this.lastTop1Id = top.uniqueId;
+  }
+
+  _triggerAiMeme(slot) {
+    if (this.settings.aiMode === 'off' || this.settings.gameRules?.autoMemesEnabled === false) return;
+    const now = Date.now();
+    if (now - this.lastAutoMemeAt < 18000) return;
     this.lastAutoMemeAt = now;
     this.onMemeAuto(slot);
   }
 
+  _canBotSpeak(reason = null) {
+    if (this.settings.botSoundEnabled === false) return false;
+    if (this.settings.aiMode !== 'autopilot' && this.settings.botEnabled === false) return false;
+    if (reason && this.settings.botEvents && this.settings.botEvents[reason] === false) {
+      return false;
+    }
+    return true;
+  }
+
+  _recordBotLine(text) {
+    if (!text) return;
+    this.recentBotHistory.push(text);
+    if (this.recentBotHistory.length > 15) {
+      this.recentBotHistory.shift();
+    }
+  }
+
   _speakAutopilotThrottled(text, cooldownMs = 7000) {
-    if (!text || this.settings.aiMode !== 'autopilot') return;
+    if (!text || this.settings.aiMode !== 'autopilot' || !this._canBotSpeak('autopilot')) return;
     const now = Date.now();
     if (now - this.lastAutopilotSpeakAt < cooldownMs) return;
     this.lastAutopilotSpeakAt = now;
+    this._recordBotLine(text);
+    this.onBotSpeak({
+      text,
+      reason: 'autopilot',
+      preset: this.settings.botVoicePreset || 'announcer',
+      ts: now,
+    });
+  }
+
+  _speakAutopilotDynamic(eventType, context = {}, cooldownMs = 7000) {
+    if (this.settings.aiMode !== 'autopilot' || !this._canBotSpeak('autopilot')) return;
+    const now = Date.now();
+    if (now - this.lastAutopilotSpeakAt < cooldownMs) return;
+    const text = buildContextualBotLine({
+      eventType,
+      wordObj: this.currentWord,
+      ...context,
+      recentHistory: this.recentBotHistory,
+    });
+    if (!text) return;
+    this.lastAutopilotSpeakAt = now;
+    this._recordBotLine(text);
     this.onBotSpeak({
       text,
       reason: 'autopilot',
@@ -362,11 +499,8 @@ export class GameEngineCore {
   }
 
   _triggerBotEvent(reason, text) {
-    if (!text) return;
-    if (this.settings.aiMode !== 'autopilot' && !this.settings.botEnabled) return;
-    if (reason && this.settings.botEvents && this.settings.botEvents[reason] === false) {
-      return;
-    }
+    if (!text || !this._canBotSpeak(reason)) return;
+    this._recordBotLine(text);
     this.onBotSpeak({
       text,
       reason,
@@ -375,7 +509,25 @@ export class GameEngineCore {
     });
   }
 
-  _startNewRound(customWordObj = null, forceBlitz = false) {
+  _triggerDynamicBotEvent(reason, eventType, context = {}) {
+    if (!this._canBotSpeak(reason)) return;
+    const text = buildContextualBotLine({
+      eventType,
+      wordObj: this.currentWord,
+      ...context,
+      recentHistory: this.recentBotHistory,
+    });
+    if (!text) return;
+    this._recordBotLine(text);
+    this.onBotSpeak({
+      text,
+      reason,
+      preset: this.settings.botVoicePreset || 'announcer',
+      ts: Date.now(),
+    });
+  }
+
+  _startNewRound(customWordObj = null, forceBlitz = false, blitzMult = 2) {
     if (this.nextRoundTimer) {
       clearTimeout(this.nextRoundTimer);
       this.nextRoundTimer = null;
@@ -411,18 +563,22 @@ export class GameEngineCore {
     this.playerWordAttempts.clear();
     this.playerLetterAttempts.clear();
     this.playerCooldowns.clear();
+    this.playerRepeatOpenCount.clear();
 
     this.hint1Visible = false;
     this.hint2Visible = false;
     this.roundStatus = 'playing';
     this.roundWonAt = 0;
+    this.roundBonusMultiplier = 1;
+    this.turboChallenge = null;
 
-    // Adaptive Blitz round every 5th round or forced by host
+    // Adaptive Blitz round every 5th round or forced by host/Tier-4
     const allowAutoBlitz = this.settings.aiConfig?.autoBlitzEvery5 !== false;
     const isBlitz =
       Boolean(forceBlitz) || (allowAutoBlitz && this.roundNumber > 1 && this.roundNumber % 5 === 0);
     this.blitzActive = isBlitz;
     this.blitzSecondsLeft = isBlitz ? 45 : 0;
+    this.blitzMultiplier = isBlitz ? Math.max(2, Number(blitzMult) || 2) : 2;
 
     this.roundElapsedSec = 0;
     this.roundStagnationSec = 0;
@@ -434,8 +590,8 @@ export class GameEngineCore {
       this.onSfx('airhorn');
       this._addFeed({
         type: 'system',
-        nickname: '⚡ БЛІЦ-РАУНД',
-        text: `Раунд #${this.roundNumber} у режимі БЛІЦ (45с • БАЛИ x2)!`,
+        nickname: `⚡ БЛІЦ x${this.blitzMultiplier}`,
+        text: `Раунд #${this.roundNumber} у режимі БЛІЦ (45с • БАЛИ x${this.blitzMultiplier})!`,
       });
     }
 
@@ -450,16 +606,20 @@ export class GameEngineCore {
     this.emitChange(true);
   }
 
-  triggerBlitzRound() {
+  triggerBlitzRound(mult = 2) {
     this.blitzActive = true;
     this.blitzSecondsLeft = 45;
+    this.blitzMultiplier = Math.max(2, Number(mult) || 2);
     this.onSfx('airhorn');
     this._addFeed({
       type: 'system',
-      nickname: '⚡ БЛІЦ x2',
-      text: 'Ведучий увімкнув БЛІЦ-РЕЖИМ (45с, усі бали x2)!',
+      nickname: `⚡ БЛІЦ x${this.blitzMultiplier}`,
+      text: `Ведучий увімкнув БЛІЦ-РЕЖИМ (45с, усі бали x${this.blitzMultiplier})!`,
     });
-    this._triggerBotEvent('gift', 'Увага! Бліц-раунд активовано! Сорок п’ять секунд і подвійні бали!');
+    this._triggerBotEvent(
+      'gift',
+      `Увага! Бліц-раунд активовано! Сорок п’ять секунд і множник балів x${this.blitzMultiplier}!`
+    );
     this.emitChange(true);
   }
 
@@ -650,14 +810,19 @@ export class GameEngineCore {
   }
 
   setLikeTarget(target) {
-    const n = Number(target);
-    this.likeMeter.customTarget = Number.isFinite(n) && n >= 50 ? Math.round(n) : null;
+    const clean = clampInt(target, 1000, 50000, 10000);
+    this.likeMeter.customTarget = clean;
+    if (this.settings.gameRules) {
+      this.settings.gameRules.likeGoal = clean;
+    }
     this.emitChange(true);
   }
 
   updateGameRules(patch = {}) {
     if (!patch || typeof patch !== 'object') return;
     const prev = this.settings.gameRules || { ...DEFAULT_GAME_RULES };
+    const nextLikeGoal = clampInt(patch.likeGoal ?? prev.likeGoal, 1000, 50000, prev.likeGoal || 10000);
+    const afkRaw = Number(patch.afkTimeoutMinutes);
     const next = {
       letterScoringMode: ['instant', 'wave', 'auto'].includes(patch.letterScoringMode)
         ? patch.letterScoringMode
@@ -691,9 +856,19 @@ export class GameEngineCore {
         15,
         prev.autoNextDelaySec
       ),
+      topSafeZonePx: clampInt(patch.topSafeZonePx ?? prev.topSafeZonePx, 80, 180, prev.topSafeZonePx || 114),
+      likeGoal: nextLikeGoal,
+      afkTimeoutMinutes: [0, 2, 3, 5, 10].includes(afkRaw)
+        ? afkRaw
+        : clampInt(patch.afkTimeoutMinutes ?? prev.afkTimeoutMinutes, 0, 60, prev.afkTimeoutMinutes ?? 5),
+      autoMemesEnabled:
+        typeof patch.autoMemesEnabled === 'boolean'
+          ? patch.autoMemesEnabled
+          : prev.autoMemesEnabled !== false,
     };
     this.settings.gameRules = next;
     this.settings.autoNextRound = next.autoNextRound;
+    this.likeMeter.customTarget = next.likeGoal;
     this.letterWave.duration = next.waveDurationSec;
     if (this.letterWave.secondsLeft > next.waveDurationSec) {
       this.letterWave.secondsLeft = next.waveDurationSec;
@@ -704,6 +879,11 @@ export class GameEngineCore {
   updateScoringSettings(patch = {}) {
     if (!patch || typeof patch !== 'object') return;
     const prev = this.settings.scoring || { ...DEFAULT_SCORING };
+    const t1 = clampInt(patch.tier1MinCoins ?? prev.tier1MinCoins, 1, 5000, prev.tier1MinCoins || 30);
+    const t2 = clampInt(patch.tier2MinCoins ?? prev.tier2MinCoins, t1 + 1, 10000, Math.max(t1 + 1, prev.tier2MinCoins || 99));
+    const t3 = clampInt(patch.tier3MinCoins ?? prev.tier3MinCoins, t2 + 1, 20000, Math.max(t2 + 1, prev.tier3MinCoins || 199));
+    const t4 = clampInt(patch.tier4MinCoins ?? prev.tier4MinCoins, t3 + 1, 50000, Math.max(t3 + 1, prev.tier4MinCoins || 500));
+
     this.settings.scoring = {
       pointsPerLetter: clampInt(
         patch.pointsPerLetter ?? prev.pointsPerLetter,
@@ -729,6 +909,14 @@ export class GameEngineCore {
         5000,
         prev.giftBaseBonus
       ),
+      tier1MinCoins: t1,
+      tier2MinCoins: t2,
+      tier3MinCoins: t3,
+      tier4MinCoins: t4,
+      tier1BasePoints: clampInt(patch.tier1BasePoints ?? prev.tier1BasePoints, 0, 25000, prev.tier1BasePoints || 500),
+      tier2BasePoints: clampInt(patch.tier2BasePoints ?? prev.tier2BasePoints, 0, 25000, prev.tier2BasePoints || 1000),
+      tier3BasePoints: clampInt(patch.tier3BasePoints ?? prev.tier3BasePoints, 0, 50000, prev.tier3BasePoints || 2000),
+      tier4BasePoints: clampInt(patch.tier4BasePoints ?? prev.tier4BasePoints, 0, 50000, prev.tier4BasePoints || 5000),
       giftActionMode: ['points_banner_spin', 'points_banner_only'].includes(patch.giftActionMode)
         ? patch.giftActionMode
         : prev.giftActionMode,
@@ -744,7 +932,6 @@ export class GameEngineCore {
     const clean = ['off', 'copilot', 'autopilot'].includes(mode) ? mode : 'copilot';
     this.settings.aiMode = clean;
     if (clean === 'autopilot') {
-      this.settings.botEnabled = true;
       this.roundIntroSpoken = false;
     }
     this._addFeed({
@@ -778,8 +965,17 @@ export class GameEngineCore {
     if (typeof patch.musicPreset === 'string') {
       this.settings.musicPreset = patch.musicPreset;
     }
+    if (typeof patch.botSoundEnabled === 'boolean') {
+      this.settings.botSoundEnabled = patch.botSoundEnabled;
+      if (!patch.botSoundEnabled) {
+        this.onBotStop();
+      }
+    }
     if (typeof patch.botEnabled === 'boolean') {
       this.settings.botEnabled = patch.botEnabled;
+      if (!patch.botEnabled && this.settings.aiMode !== 'autopilot') {
+        this.onBotStop();
+      }
     }
     if (typeof patch.botVoicePreset === 'string') {
       this.settings.botVoicePreset = patch.botVoicePreset;
@@ -814,9 +1010,14 @@ export class GameEngineCore {
   }
 
   speakCustomBotText(text, force = true) {
+    if (this.settings.botSoundEnabled === false) {
+      this.onBotStop();
+      return;
+    }
     const clean = String(text || '').trim().slice(0, 220);
     if (!clean) return;
     if (force) {
+      this._recordBotLine(clean);
       this.onBotSpeak({
         text: clean,
         reason: 'manual',
@@ -826,6 +1027,322 @@ export class GameEngineCore {
     } else {
       this._triggerBotEvent('quiet', clean);
     }
+  }
+
+  // ===== DJ QUEUE & SONG CONTROL =====
+  _addDjTrack({ uniqueId, nickname, avatar, trackTitle, giftName = 'Кепка DJ' }) {
+    const cleanTitle = String(trackTitle || '').trim().slice(0, 120);
+    if (!cleanTitle) return null;
+    const now = Date.now();
+    const item = {
+      id: `dj_${now}_${Math.random().toString(36).slice(2, 6)}`,
+      uniqueId: String(uniqueId || 'guest').toLowerCase(),
+      nickname: String(nickname || 'Гість').slice(0, 24),
+      avatar: avatar || getDiceBearAvatar(uniqueId || 'dj'),
+      trackTitle: cleanTitle,
+      status: 'queued',
+      giftName,
+      createdAt: now,
+    };
+    this.djQueue.push(item);
+    if (this.djQueue.length > 20) {
+      this.djQueue.shift();
+    }
+    this.onSfx('bell');
+    this._addFeed({
+      type: 'system',
+      nickname: `🎵 DJ ${item.nickname}`,
+      avatar: item.avatar,
+      text: `Замовив трек у чергу: «${cleanTitle}»`,
+    });
+    this.emitChange(true);
+    return item;
+  }
+
+  addDjTrackManual({ uniqueId = 'host_dj', nickname = 'Чат', avatar = '', trackTitle }) {
+    return this._addDjTrack({
+      uniqueId,
+      nickname,
+      avatar,
+      trackTitle,
+      giftName: 'Вибір ведучого',
+    });
+  }
+
+  editDjTrack(trackId, newTitle) {
+    const clean = String(newTitle || '').trim().slice(0, 120);
+    if (!clean) return false;
+    const item = this.djQueue.find((t) => t.id === trackId);
+    if (item) item.trackTitle = clean;
+    if (this.activeDjTrack && this.activeDjTrack.id === trackId) {
+      this.activeDjTrack.trackTitle = clean;
+    }
+    this.emitChange(true);
+    return Boolean(item || (this.activeDjTrack && this.activeDjTrack.id === trackId));
+  }
+
+  playDjTrack(trackId) {
+    const item = this.djQueue.find((t) => t.id === trackId);
+    if (!item) return false;
+    for (const row of this.djQueue) {
+      if (row.status === 'playing') row.status = 'queued';
+    }
+    item.status = 'playing';
+    this.activeDjTrack = {
+      id: item.id,
+      uniqueId: item.uniqueId,
+      nickname: item.nickname,
+      avatar: item.avatar,
+      trackTitle: item.trackTitle,
+      startedAt: Date.now(),
+    };
+    this._addFeed({
+      type: 'system',
+      nickname: `▶️ В ефірі: ${item.nickname}`,
+      avatar: item.avatar,
+      text: `Грає DJ-трек «${item.trackTitle}» (студійний фон на паузі)`,
+    });
+    this.emitChange(true);
+    return true;
+  }
+
+  stopDjTrack(trackId = null) {
+    const targetId = trackId || this.activeDjTrack?.id;
+    if (targetId) {
+      this.djQueue = this.djQueue.filter((t) => t.id !== targetId);
+    }
+    this.activeDjTrack = null;
+    this.emitChange(true);
+  }
+
+  rejectDjTrack(trackId) {
+    const idx = this.djQueue.findIndex((t) => t.id === trackId);
+    if (idx === -1 && (!this.activeDjTrack || this.activeDjTrack.id !== trackId)) return false;
+    const target = idx !== -1 ? this.djQueue[idx] : this.activeDjTrack;
+    if (idx !== -1) this.djQueue.splice(idx, 1);
+    if (this.activeDjTrack && this.activeDjTrack.id === trackId) {
+      this.activeDjTrack = null;
+    }
+    const now = Date.now();
+    this.djWindows.set(target.uniqueId, {
+      uniqueId: target.uniqueId,
+      nickname: target.nickname,
+      avatar: target.avatar,
+      giftName: target.giftName || 'DJ Заміна',
+      expiresAt: now + 90000,
+    });
+    this._showAutoToast(
+      '🚫',
+      `Трек не пройшов фейс-контроль — ${target.nickname}, пиши іншу пісню!`,
+      '#FF2A54',
+      4500
+    );
+    this.onSfx('wrong');
+    this._addFeed({
+      type: 'system',
+      nickname: `🚫 DJ ${target.nickname}`,
+      avatar: target.avatar,
+      text: `Трек «${target.trackTitle}» відхилено — 90с слот на нову назву відкрито!`,
+    });
+    this.emitChange(true);
+    return true;
+  }
+
+  // ===== PLAYER MODERATION / AFK KICK =====
+  kickPlayer(uniqueId) {
+    const uid = String(uniqueId || '').toLowerCase();
+    const p = this.players.get(uid);
+    if (!p) return false;
+    this.players.delete(uid);
+    this.djWindows.delete(uid);
+    if (this.kingOfStream?.uniqueId === uid) this.kingOfStream = null;
+    if (this.lastWinnerId === uid) this.lastWinnerId = null;
+    this._checkLeaderChange();
+    this._addFeed({
+      type: 'system',
+      nickname: 'Вилучено з ТОПу',
+      text: `${p.nickname} видалений із рейтингу ведучим.`,
+    });
+    this.emitChange(true);
+    return true;
+  }
+
+  // ===== VIP PIN & SECRET DONOR WORD =====
+  createVipPin({
+    uniqueId = 'vip_host',
+    nickname = 'VIP Король',
+    avatar = '',
+    giftName = 'Король Ефіру',
+  } = {}) {
+    const now = Date.now();
+    for (const [k, inv] of this.vipInvites.entries()) {
+      if (now - inv.createdAt > 30 * 60000) {
+        this.vipInvites.delete(k);
+      }
+    }
+    let pin = '';
+    for (let attempt = 0; attempt < 25; attempt += 1) {
+      const candidate = String(1000 + Math.floor(Math.random() * 9000));
+      if (!this.vipInvites.has(candidate)) {
+        pin = candidate;
+        break;
+      }
+    }
+    if (!pin) pin = String(now).slice(-4);
+    const invite = {
+      pin,
+      uniqueId: String(uniqueId || 'vip_host').toLowerCase(),
+      nickname: String(nickname || 'VIP Король').slice(0, 24),
+      avatar: avatar || getDiceBearAvatar(uniqueId || pin),
+      giftName,
+      createdAt: now,
+      expiresAt: now + 15 * 60000,
+      used: false,
+    };
+    this.vipInvites.set(pin, invite);
+    this._addFeed({
+      type: 'system',
+      nickname: `🔑 VIP PIN: ${pin}`,
+      avatar: invite.avatar,
+      text: `Згенеровано VIP-код ${pin} для ${invite.nickname} (діє 15 хв).`,
+    });
+    this.emitChange(true);
+    return invite;
+  }
+
+  verifyVipPin(rawPin) {
+    const pin = String(rawPin || '').trim();
+    const inv = this.vipInvites.get(pin);
+    if (!inv) return { ok: false, error: 'Невірний PIN-код. Перевір цифри у ведучого!' };
+    if (inv.used) return { ok: false, error: 'Цей PIN-код уже використано!' };
+    if (Date.now() > inv.expiresAt) return { ok: false, error: 'Термін дії цього PIN-коду вичерпано!' };
+    return {
+      ok: true,
+      invite: {
+        pin: inv.pin,
+        uniqueId: inv.uniqueId,
+        nickname: inv.nickname,
+        giftName: inv.giftName,
+        expiresAt: inv.expiresAt,
+      },
+    };
+  }
+
+  submitVipWord({ pin, mode = 'word', word = '', topic = '', clue = '' }) {
+    const check = this.verifyVipPin(pin);
+    if (!check.ok) return check;
+    const inv = this.vipInvites.get(String(pin || '').trim());
+    const cleanMode = mode === 'topic' ? 'topic' : 'word';
+    const now = Date.now();
+
+    let request = null;
+    if (cleanMode === 'word') {
+      const cleanWord = String(word || '')
+        .trim()
+        .toUpperCase()
+        .replace(/[^А-ЩЬЮЯЄІЇҐ]/g, '');
+      if (cleanWord.length < 4 || cleanWord.length > 14) {
+        return { ok: false, error: 'Слово має містити від 4 до 14 українських літер без цифр!' };
+      }
+      const cleanClue =
+        String(clue || '').trim().slice(0, 140) || `Таємне слово-челендж від ${inv.nickname}!`;
+      request = {
+        id: `vipreq_${now}_${Math.random().toString(36).slice(2, 6)}`,
+        pin: inv.pin,
+        uniqueId: inv.uniqueId,
+        nickname: inv.nickname,
+        avatar: inv.avatar,
+        mode: 'word',
+        wordSecret: cleanWord,
+        text: cleanWord,
+        clue: cleanClue,
+        category: 'VIP ВІД КОРОЛЯ',
+        createdAt: now,
+        status: 'pending',
+      };
+    } else {
+      const cleanTopic = String(topic || word || '').trim().slice(0, 80);
+      if (cleanTopic.length < 2) {
+        return { ok: false, error: 'Введи тему (мінімум 2 символи)!' };
+      }
+      request = {
+        id: `vipreq_${now}_${Math.random().toString(36).slice(2, 6)}`,
+        pin: inv.pin,
+        uniqueId: inv.uniqueId,
+        nickname: inv.nickname,
+        avatar: inv.avatar,
+        mode: 'topic',
+        wordSecret: '',
+        text: cleanTopic,
+        clue: '',
+        category: 'VIP ТЕМА',
+        createdAt: now,
+        status: 'pending',
+      };
+    }
+
+    inv.used = true;
+    this.pendingVipRequests.unshift(request);
+    if (this.pendingVipRequests.length > 15) this.pendingVipRequests.length = 15;
+    this.onSfx('bell');
+    this._addFeed({
+      type: 'system',
+      nickname: `👑 VIP-заявка (${inv.nickname})`,
+      avatar: inv.avatar,
+      text:
+        request.mode === 'word'
+          ? 'Надіслано секретне слово через /vip [ПРИХОВАНО — чекає підтвердження в пульті]'
+          : `Замовлено тему для раунду: «${request.text}»`,
+    });
+    this.emitChange(true);
+    return {
+      ok: true,
+      request: {
+        id: request.id,
+        mode: request.mode,
+        nickname: request.nickname,
+      },
+    };
+  }
+
+  approveVipRequest(requestId, generatedWordObj = null) {
+    const idx = this.pendingVipRequests.findIndex((r) => r.id === requestId);
+    if (idx === -1) return false;
+    const req = this.pendingVipRequests[idx];
+    this.pendingVipRequests.splice(idx, 1);
+
+    if (generatedWordObj?.word) {
+      return this.setCustomWord({
+        ...generatedWordObj,
+        donorName: req.nickname,
+      });
+    }
+    if (req.mode === 'word' && req.wordSecret) {
+      return this.setCustomWord({
+        word: req.wordSecret,
+        category: 'VIP ВІД КОРОЛЯ',
+        clue: req.clue || `Таємне слово від ${req.nickname}!`,
+        hint1: 'Підказку знає лише Король ефіру та ведучий!',
+        hint2: `Загадав гравець ${req.nickname}`,
+        hostJoke: `Ого! Це слово особисто загадав Король ${req.nickname}!`,
+        donorName: req.nickname,
+      });
+    }
+    this.emitChange(true);
+    return false;
+  }
+
+  rejectVipRequest(requestId) {
+    const idx = this.pendingVipRequests.findIndex((r) => r.id === requestId);
+    if (idx === -1) return false;
+    const [req] = this.pendingVipRequests.splice(idx, 1);
+    this._addFeed({
+      type: 'system',
+      nickname: `VIP ${req.nickname}`,
+      text: 'VIP-заявку на слово відхилено ведучим.',
+    });
+    this.emitChange(true);
+    return true;
   }
 
   revealHint(which = 1) {
@@ -880,7 +1397,7 @@ export class GameEngineCore {
         nickname: 'Глядачі Чату',
         avatar: getDiceBearAvatar('chat'),
       };
-      const wordPts = clampInt(this.settings.scoring?.pointsPerWord, 0, 25000, 300);
+      const wordPts = clampInt(this.settings.scoring?.pointsPerWord, 0, 25000, 250);
       this._winRound(winner, wordPts);
       return true;
     }
@@ -892,10 +1409,11 @@ export class GameEngineCore {
     const ptsPerWord =
       basePoints !== null
         ? basePoints
-        : clampInt(this.settings.scoring?.pointsPerWord, 0, 25000, 300);
+        : clampInt(this.settings.scoring?.pointsPerWord, 0, 25000, 250);
     const mult = this._getScoreMultiplier();
     const bonusPoints = ptsPerWord * mult;
     const p = this._ensurePlayer(player);
+    this._touchPlayerActivity(p);
     p.score += bonusPoints;
 
     if (this.lastWinnerId === p.uniqueId) {
@@ -909,6 +1427,9 @@ export class GameEngineCore {
     this.roundStatus = 'won';
     this.roundWonAt = Date.now();
     this.blitzActive = false;
+    this.blitzMultiplier = 2;
+    this.roundBonusMultiplier = 1;
+    this.turboChallenge = null;
     this.revealedMask = this.revealedMask.map(() => true);
 
     const delayMs = clampInt(this.settings.gameRules?.autoNextDelaySec, 3, 15, 5) * 1000;
@@ -919,6 +1440,17 @@ export class GameEngineCore {
       avatar: p.avatar,
       text: `Вгадав слово «${this.currentWord.word}» (+${bonusPoints}${mult > 1 ? ` x${mult}` : ''})${streakNote}`,
     });
+
+    if (p.streak >= 2) {
+      this._triggerAutoMeme({
+        emoji: '🔥',
+        text: `${p.nickname} НА КУРАЖІ! Стрік ×${p.streak}!`,
+        accent: '#FFB800',
+        memeSlot: 11,
+        cooldownMs: 16000,
+      });
+    }
+    this._checkLeaderChange();
 
     this.enqueueEvent({
       type: 'ROUND_WIN',
@@ -937,7 +1469,6 @@ export class GameEngineCore {
       },
     });
 
-    // Guaranteed fallback transition timer if autoNextRound is on
     if (this.nextRoundTimer) {
       clearTimeout(this.nextRoundTimer);
       this.nextRoundTimer = null;
@@ -951,10 +1482,10 @@ export class GameEngineCore {
       }, delayMs + 800);
     }
 
-    this._triggerBotEvent(
-      'win',
-      `Браво, ${p.nickname}! Слово ${this.currentWord.word} розгадано! Плюс ${bonusPoints} балів у рейтинг!`
-    );
+    this._triggerDynamicBotEvent('win', 'win', {
+      nickname: p.nickname,
+      points: bonusPoints,
+    });
     this.emitChange(true);
   }
 
@@ -969,13 +1500,28 @@ export class GameEngineCore {
     }
 
     this.usedLetters.add(letter);
-    const mult = this._getScoreMultiplier();
-    const ptsPerLetter = clampInt(this.settings.scoring?.pointsPerLetter, 0, 5000, 50);
+    const now = Date.now();
+    const mult = this._getScoreMultiplier(now);
+    const ptsPerLetter = clampInt(this.settings.scoring?.pointsPerLetter, 0, 5000, 40);
 
     if (opened > 0) {
       this.roundStagnationSec = 0;
       this.wrongStreak = 0;
-      const pts = opened * ptsPerLetter * mult;
+      let turboBonus = 0;
+      if (this.turboChallenge && now < this.turboChallenge.endsAt) {
+        turboBonus = this.turboChallenge.reward || 500;
+        this.turboChallenge = null;
+        this.onSfx('fanfare');
+        this._showAutoToast('⚡', `${player.nickname} забрав Турбо-Челендж +${turboBonus}!`, '#00F5A0', 3600);
+        this._addFeed({
+          type: 'system',
+          nickname: player.nickname,
+          avatar: player.avatar,
+          text: `⚡ Виконав 20с Турбо-Челендж за літеру «${letter}» (+${turboBonus} б.)!`,
+        });
+      }
+
+      const pts = opened * ptsPerLetter * mult + turboBonus;
       player.score += pts;
       this.letterWave.lastResult = {
         letter,
@@ -984,7 +1530,7 @@ export class GameEngineCore {
         points: pts,
         openerName: player.nickname,
         openerAvatar: player.avatar,
-        ts: Date.now(),
+        ts: now,
       };
       if (this.settings.letterMemesEnabled) {
         this.onLetterMeme(letter);
@@ -997,9 +1543,27 @@ export class GameEngineCore {
         avatar: player.avatar,
         text: `Відкрив літеру «${letter}» ×${opened} (+${pts})!`,
       });
+      this._checkLeaderChange();
+
       const won = this._checkAllLettersRevealed(player);
-      if (!won && this.settings.aiMode === 'autopilot') {
-        this._speakAutopilotThrottled(`Є літера ${letter}! ${player.nickname} забирає ${pts} балів!`, 8500);
+      if (!won) {
+        const remainingCount = this.revealedMask.filter((v) => !v).length;
+        if (remainingCount === 1) {
+          this._triggerAutoMeme({
+            emoji: '😱',
+            text: 'ОСТАННЯ ЛІТЕРА! Хто встигне першим?!',
+            accent: '#FF2A54',
+            sfxId: 'tension',
+            cooldownMs: 18000,
+          });
+        }
+        if (this.settings.aiMode === 'autopilot') {
+          this._speakAutopilotDynamic(
+            'letter_open',
+            { nickname: player.nickname, letter, points: pts },
+            8500
+          );
+        }
       }
       return { found: true, opened, pts };
     }
@@ -1013,12 +1577,18 @@ export class GameEngineCore {
       points: 0,
       openerName: player.nickname,
       openerAvatar: player.avatar,
-      ts: Date.now(),
+      ts: now,
     };
     this.onSfx('wrong');
     if (this.wrongStreak >= 3) {
       this.wrongStreak = 0;
-      this._triggerAiMeme(9); // Epic fail trombone on 3 misses in a row
+      this._triggerAutoMeme({
+        emoji: '🧠',
+        text: 'IQ ЧАТУ ВПАВ — три промахи поспіль!',
+        accent: '#FF2A54',
+        memeSlot: 9,
+        cooldownMs: 18000,
+      });
     }
     return { found: false, opened: 0, pts: 0 };
   }
@@ -1032,6 +1602,38 @@ export class GameEngineCore {
     this._recomputeTrafficMetrics(now);
 
     const player = this._ensurePlayer(user);
+    this._touchPlayerActivity(player, now);
+
+    // Priority check: 90-sec DJ Song Window for Tier 2 (99-198 coins) donors
+    const djWin = this.djWindows.get(player.uniqueId);
+    if (djWin) {
+      if (now >= djWin.expiresAt) {
+        this.djWindows.delete(player.uniqueId);
+      } else {
+        const preParsed = parseChatAttempt(text);
+        if (preParsed.type !== 'letter' && text.length > 2) {
+          this.djWindows.delete(player.uniqueId);
+          this._addFeed({
+            type: 'chat',
+            uniqueId: player.uniqueId,
+            nickname: player.nickname,
+            avatar: player.avatar,
+            text,
+            chatBadge: '🎵 DJ Замовлення',
+          });
+          this._addDjTrack({
+            uniqueId: player.uniqueId,
+            nickname: player.nickname,
+            avatar: player.avatar,
+            trackTitle: text.slice(0, 120),
+            giftName: djWin.giftName || 'Кепка DJ',
+          });
+          this.emitChange(true);
+          return;
+        }
+      }
+    }
+
     const radar = scoreCommentForRoast(text, this.currentWord?.word || '');
 
     const feedItem = this._addFeed({
@@ -1062,7 +1664,25 @@ export class GameEngineCore {
         chars.includes(letter) && chars.every((c, idx) => c !== letter || this.revealedMask[idx]);
       const isAlreadyTriedWrong = this.usedWrongLetters.has(letter);
 
-      if (isAlreadyAllOpen || isAlreadyTriedWrong) {
+      if (isAlreadyAllOpen) {
+        const prevRep = this.playerRepeatOpenCount.get(player.uniqueId) || 0;
+        const nextRep = prevRep + 1;
+        this.playerRepeatOpenCount.set(player.uniqueId, nextRep);
+        if (nextRep >= 2) {
+          this.playerRepeatOpenCount.set(player.uniqueId, 0);
+          this._triggerAutoMeme({
+            emoji: '👀',
+            text: `${player.nickname}, очі відкрий! «${letter}» вже відкрита!`,
+            accent: '#38BDF8',
+            memeSlot: 4,
+            cooldownMs: 18000,
+          });
+        }
+        this.emitChange(false);
+        return;
+      }
+
+      if (isAlreadyTriedWrong) {
         this.emitChange(false);
         return;
       }
@@ -1093,7 +1713,6 @@ export class GameEngineCore {
         return;
       }
 
-      // Wave mode: track voted letters per user without blocking other valid letters later in same wave
       let votedSet = this.letterWave.voters.get(player.uniqueId);
       if (!votedSet) {
         votedSet = new Set();
@@ -1152,8 +1771,9 @@ export class GameEngineCore {
   handleLike(user, rawCount = 1) {
     const count = Math.max(1, Number(rawCount || 1));
     const player = this._ensurePlayer(user);
+    this._touchPlayerActivity(player);
     const mult = this._getScoreMultiplier();
-    player.score += Math.min(25, Math.max(1, Math.round(count / 5))) * mult;
+    player.score += Math.min(25, Math.max(1, Math.round(count / 10))) * mult;
 
     const target = this._getLikeTarget();
     this.likeMeter.current += count;
@@ -1167,9 +1787,9 @@ export class GameEngineCore {
 
       this._addFeed({
         type: 'system',
-        nickname: '⚡ ЗАРЯД ЧАТУ 100%',
+        nickname: '⚡ НАРОДНИЙ СПІН (100%)',
         avatar: player.avatar,
-        text: `Шкала лайків заповнена (${target})! Безкоштовний Спін!`,
+        text: `Шкала лайків заповнена (${target.toLocaleString('uk-UA')})! Безкоштовний Спін!`,
       });
 
       this.enqueueEvent({
@@ -1187,88 +1807,103 @@ export class GameEngineCore {
     this.emitChange(false);
   }
 
-  _emitGiftBannerAndPoints(player, giftName, unitDiamonds, repeatCount) {
+  _emitGiftBannerAndPoints(player, { giftName, tier, unitDiamonds, repeatCount, customHeadline = '' }) {
     const scoring = this.settings.scoring || DEFAULT_SCORING;
-    const baseBonus = clampInt(scoring.giftBaseBonus, 0, 5000, 50);
-    const perCoin = clampInt(scoring.pointsPerDiamond, 0, 5000, 25);
+    const perCoin = clampInt(scoring.pointsPerDiamond, 0, 5000, 5);
     const roundMult = this._getScoreMultiplier();
     const totalDiamonds = Math.max(1, unitDiamonds * repeatCount);
-    const giftPoints = Math.round((baseBonus + totalDiamonds * perCoin) * roundMult);
 
+    let tierBase = clampInt(scoring.tier1BasePoints, 0, 25000, 500);
+    let coinRate = perCoin;
+    if (tier === 2) tierBase = clampInt(scoring.tier2BasePoints, 0, 25000, 1000);
+    else if (tier === 3) tierBase = clampInt(scoring.tier3BasePoints, 0, 50000, 2000);
+    else if (tier === 4) {
+      tierBase = clampInt(scoring.tier4BasePoints, 0, 50000, 5000);
+      coinRate = perCoin * 2;
+    }
+
+    const giftPoints = Math.round((tierBase + totalDiamonds * coinRate) * roundMult);
     player.score += giftPoints;
+    this._checkLeaderChange();
 
     if (scoring.giftAlertsEnabled !== false) {
       const now = Date.now();
+      const dur = tier >= 2 ? 4500 : 3500;
       const alertObj = {
         id: `gift_${now}_${Math.random().toString(36).slice(2, 6)}`,
         uniqueId: player.uniqueId,
         nickname: player.nickname,
         avatar: player.avatar,
         giftName,
+        tier,
         count: repeatCount,
         diamondCount: totalDiamonds,
         points: giftPoints,
+        headline: customHeadline ? customHeadline.replace('{{POINTS}}', String(giftPoints)) : '',
         ts: now,
-        endsAt: now + 3500,
+        endsAt: now + dur,
       };
       this.activeGiftAlert = alertObj;
       this.onGiftAlert(alertObj);
-      this.onSfx('cash');
+      this.onSfx(tier >= 2 ? 'fanfare' : 'cash');
     }
 
     return { totalDiamonds, giftPoints };
   }
 
   handleGift(user, giftInfo) {
-    const player = this._ensurePlayer(user);
+    const scoring = this.settings.scoring || DEFAULT_SCORING;
+    const t1Min = clampInt(scoring.tier1MinCoins, 1, 5000, 30);
+    const t2Min = clampInt(scoring.tier2MinCoins, t1Min + 1, 10000, Math.max(t1Min + 1, 99));
+    const t3Min = clampInt(scoring.tier3MinCoins, t2Min + 1, 20000, Math.max(t2Min + 1, 199));
+    const t4Min = clampInt(scoring.tier4MinCoins, t3Min + 1, 50000, Math.max(t3Min + 1, 500));
+
     const unitDiamonds = Math.max(
-      1,
-      Number(giftInfo?.unitDiamonds ?? giftInfo?.diamondCount ?? 1)
+      0,
+      Number(giftInfo?.unitDiamonds ?? giftInfo?.diamondCount ?? 0)
     );
     const repeatCount = Math.max(1, Number(giftInfo?.repeatCount ?? giftInfo?.comboCount ?? 1));
-    const totalDiamonds = Math.max(unitDiamonds, Number(giftInfo?.diamondCount || unitDiamonds * repeatCount));
+    const totalDiamonds = Math.max(
+      unitDiamonds,
+      Number(giftInfo?.diamondCount ?? unitDiamonds * repeatCount)
+    );
     const giftName = giftInfo?.giftName || 'Подарунок';
-    const actionMode = this.settings.scoring?.giftActionMode || 'points_banner_spin';
+    const actionMode = scoring.giftActionMode || 'points_banner_spin';
 
-    // Explicit demo combo aggregation only when aggregateCombo: true
-    if (giftInfo?.aggregateCombo && totalDiamonds < 100 && actionMode === 'points_banner_spin') {
-      let buf = this.giftComboBuffers.get(player.uniqueId);
-      if (buf) {
-        buf.unitDiamonds = unitDiamonds;
-        buf.diamonds += totalDiamonds;
-        buf.count += repeatCount;
-        buf.giftName = giftName;
-        buf.user = player;
-        this.emitChange(false);
-        return;
-      }
-      buf = {
-        user: player,
-        unitDiamonds,
-        diamonds: totalDiamonds,
-        count: repeatCount,
-        giftName,
-        timer: setTimeout(() => this._flushGiftCombo(player.uniqueId), COMBO_WINDOW_MS),
-      };
-      this.giftComboBuffers.set(player.uniqueId, buf);
+    // STRICT FILTER: Ignore ANY gift whose unit value is below Tier 1 threshold (< 30 coins)
+    if (unitDiamonds < t1Min) {
+      const uid = String(user?.uniqueId || user?.nickname || 'guest').toLowerCase();
+      const nick = String(user?.nickname || user?.uniqueId || 'Гість').slice(0, 24);
+      const avatar = user?.avatar || getDiceBearAvatar(uid);
       this._addFeed({
-        type: 'gift',
-        uniqueId: player.uniqueId,
-        nickname: player.nickname,
-        avatar: player.avatar,
+        type: 'gift_ignored',
+        uniqueId: uid,
+        nickname: nick,
+        avatar,
         giftName,
+        unitDiamonds,
         diamondCount: totalDiamonds,
-        tier: totalDiamonds >= 16 ? 2 : 1,
-        text: `кинув ${giftName} ×${repeatCount} (${totalDiamonds}💎)… (збір комбо 3с)`,
+        text: `ігнор <${t1Min}🪙 (${giftName} ${unitDiamonds}🪙 ×${repeatCount})`,
       });
       this.emitChange(false);
-      return;
+      return { ignored: true, unitDiamonds };
     }
 
-    // Immediate guaranteed points + top banner notification for EVERY gift (even 1 Rose!)
-    const { giftPoints } = this._emitGiftBannerAndPoints(player, giftName, unitDiamonds, repeatCount);
+    const player = this._ensurePlayer(user);
+    this._touchPlayerActivity(player);
+
+    let tier = 1;
+    if (unitDiamonds >= t4Min) tier = 4;
+    else if (unitDiamonds >= t3Min) tier = 3;
+    else if (unitDiamonds >= t2Min) tier = 2;
 
     if (actionMode === 'points_banner_only') {
+      const { giftPoints } = this._emitGiftBannerAndPoints(player, {
+        giftName,
+        tier,
+        unitDiamonds,
+        repeatCount,
+      });
       this._addFeed({
         type: 'gift',
         uniqueId: player.uniqueId,
@@ -1276,15 +1911,56 @@ export class GameEngineCore {
         avatar: player.avatar,
         giftName,
         diamondCount: totalDiamonds,
-        tier: totalDiamonds >= 500 ? 4 : totalDiamonds >= 100 ? 3 : totalDiamonds >= 16 ? 2 : 1,
-        text: `надіслав ${giftName} ×${repeatCount} (${totalDiamonds}💎) → +${giftPoints} балів!`,
+        tier,
+        text: `надіслав ${giftName} ×${repeatCount} (${totalDiamonds}🪙) → +${giftPoints} балів!`,
       });
       this.emitChange(true);
-      return;
+      return { ignored: false, tier, giftPoints };
     }
 
-    // Tier 4: God Mode (500+ coins)
-    if (totalDiamonds >= 500) {
+    // TIER 4: КОРОЛЬ ЕФІРУ (500+ coins)
+    if (tier === 4) {
+      const preTop = this._getSortedLeaderboard()[0];
+      const { giftPoints } = this._emitGiftBannerAndPoints(player, {
+        giftName,
+        tier: 4,
+        unitDiamonds,
+        repeatCount,
+        customHeadline: `💸 КОРОЛЬ ${player.nickname} • +${totalDiamonds}🪙 • БЛІЦ x3 + 🔑 /vip!`,
+      });
+
+      let raidText = '';
+      if (preTop && preTop.uniqueId !== player.uniqueId && preTop.score > 0) {
+        const victim = this.players.get(preTop.uniqueId);
+        if (victim) {
+          const cut = Math.round(victim.score * 0.5);
+          victim.score = Math.max(0, victim.score - cut);
+          raidText = ` • -50% (${cut}) у ${victim.nickname}`;
+        }
+      }
+
+      this.blitzActive = true;
+      this.blitzSecondsLeft = 45;
+      this.blitzMultiplier = 3;
+
+      const vipInvite = this.createVipPin({
+        uniqueId: player.uniqueId,
+        nickname: player.nickname,
+        avatar: player.avatar,
+        giftName,
+      });
+
+      this._showVipNotice({
+        nickname: player.nickname,
+        avatar: player.avatar,
+        giftName,
+        diamondCount: totalDiamonds,
+        title: `💸 КОРОЛЬ ЕФІРУ: ${player.nickname}`,
+        subtitle: `СУПЕР-БЛІЦ x3 (45с)${raidText} • VIP-Слово (/vip)`,
+        accent: '#FFB800',
+        durationMs: 5200,
+      });
+
       this._addFeed({
         type: 'gift',
         uniqueId: player.uniqueId,
@@ -1293,18 +1969,69 @@ export class GameEngineCore {
         giftName,
         diamondCount: totalDiamonds,
         tier: 4,
-        text: `надіслав ${giftName} ×${repeatCount} (${totalDiamonds}💎) → +${giftPoints} і КОРОЛЬ ЕФІРУ! 👑`,
+        text: `надіслав ${giftName} ×${repeatCount} (${totalDiamonds}🪙) → +${giftPoints}, -50% лідеру, БЛІЦ x3 та VIP PIN ${vipInvite.pin}! 💸`,
       });
-      this.enqueueGodMode(player);
-      this._triggerBotEvent(
-        'gift',
-        `Увага! ${player.nickname} залетів із ${giftName}! Усім на коліна, це Король ефіру!`
-      );
-      return;
+
+      this.enqueueGodMode(player, giftPoints);
+      this._triggerDynamicBotEvent('gift', 'gift_tier4', {
+        nickname: player.nickname,
+        giftName,
+        points: giftPoints,
+      });
+      this.emitChange(true);
+      return { ignored: false, tier: 4, giftPoints, vipPin: vipInvite.pin };
     }
 
-    // Tier 3: Sniper (100–499 coins)
-    if (totalDiamonds >= 100) {
+    // TIER 3: РЕЙД БОСА (199–499 coins)
+    if (tier === 3) {
+      const preTop = this._getSortedLeaderboard()[0];
+      const { giftPoints } = this._emitGiftBannerAndPoints(player, {
+        giftName,
+        tier: 3,
+        unitDiamonds,
+        repeatCount,
+      });
+
+      let raidText = '';
+      if (preTop && preTop.uniqueId !== player.uniqueId && preTop.score > 0) {
+        const victim = this.players.get(preTop.uniqueId);
+        const stolen = Math.max(100, Math.round(victim.score * 0.3));
+        victim.score = Math.max(0, victim.score - stolen);
+        player.score += stolen;
+        raidText = `Вкрав -${stolen} (30%) у ${victim.nickname}!`;
+      } else {
+        player.hasShield = true;
+        this.roundBonusMultiplier = Math.max(this.roundBonusMultiplier, 2);
+        raidText = '🛡️ Щит Анти-Банкроту + x2 бали на раунд!';
+      }
+
+      this.revealRandomLetter(2);
+      this.onSfx('airhorn');
+      this._checkLeaderChange();
+
+      this._showVipNotice({
+        nickname: player.nickname,
+        avatar: player.avatar,
+        giftName,
+        diamondCount: totalDiamonds,
+        title: `🕶️ РЕЙД БОСА: ${player.nickname}`,
+        subtitle: `${raidText} • +2 літери + Супер-Спін x2!`,
+        accent: '#A855F7',
+        durationMs: 4500,
+      });
+
+      this.enqueueEvent({
+        type: 'BOSS_RAID',
+        vip: true,
+        durationMs: 4200,
+        payload: {
+          player: { uniqueId: player.uniqueId, nickname: player.nickname, avatar: player.avatar },
+          points: giftPoints,
+          raidText,
+        },
+      });
+      this.enqueueSpin(player, { comboCount: repeatCount, multiplier: 2, vip: true });
+
       this._addFeed({
         type: 'gift',
         uniqueId: player.uniqueId,
@@ -1313,15 +2040,48 @@ export class GameEngineCore {
         giftName,
         diamondCount: totalDiamonds,
         tier: 3,
-        text: `надіслав ${giftName} ×${repeatCount} (${totalDiamonds}💎) → +${giftPoints} і СНАЙПЕР-УДАР! 🎯`,
+        text: `надіслав ${giftName} (${totalDiamonds}🪙) → +${giftPoints}, +2 літ., ${raidText} + Супер-Спін x2! 🕶️`,
       });
-      this.enqueueSniper(player);
-      this._triggerBotEvent('gift', `Снайпер-удар від ${player.nickname}! Дві літери летять на табло!`);
-      return;
+      this._triggerDynamicBotEvent('gift', 'gift_tier3', {
+        nickname: player.nickname,
+        giftName,
+        points: giftPoints,
+      });
+      this.emitChange(true);
+      return { ignored: false, tier: 3, giftPoints };
     }
 
-    // Tier 2: Black Box (16–99 coins)
-    if (totalDiamonds >= 16) {
+    // TIER 2: DJ ЕФІРУ — ЗАМОВЛЕННЯ ПІСНІ (99–198 coins)
+    if (tier === 2) {
+      const { giftPoints } = this._emitGiftBannerAndPoints(player, {
+        giftName,
+        tier: 2,
+        unitDiamonds,
+        repeatCount,
+        customHeadline: `🎵 DJ ${player.nickname} • +{{POINTS}} БАЛІВ! Пиши назву пісні в чат!`,
+      });
+
+      const now = Date.now();
+      this.djWindows.set(player.uniqueId, {
+        uniqueId: player.uniqueId,
+        nickname: player.nickname,
+        avatar: player.avatar,
+        giftName,
+        expiresAt: now + 90000,
+      });
+
+      this.revealRandomLetter(1);
+      this._showVipNotice({
+        nickname: player.nickname,
+        avatar: player.avatar,
+        giftName,
+        diamondCount: totalDiamonds,
+        title: `🎵 DJ ${player.nickname} • +${giftPoints} БАЛІВ!`,
+        subtitle: '90с вікно відкрито — пиши назву пісні в чат TikTok!',
+        accent: '#00F5A0',
+        durationMs: 4500,
+      });
+
       this._addFeed({
         type: 'gift',
         uniqueId: player.uniqueId,
@@ -1330,14 +2090,25 @@ export class GameEngineCore {
         giftName,
         diamondCount: totalDiamonds,
         tier: 2,
-        text: `надіслав ${giftName} ×${repeatCount} (${totalDiamonds}💎) → +${giftPoints} і ЧОРНА СКРИНЬКА! 📦`,
+        text: `надіслав ${giftName} (${totalDiamonds}🪙) → +${giftPoints}, +1 літ. + DJ-слот 90с! 🧢`,
       });
-      this.enqueueBlackBox(player);
-      this._triggerBotEvent('gift', `Чорна скринька летить у центр для ${player.nickname}!`);
-      return;
+      this._triggerDynamicBotEvent('gift', 'gift_tier2', {
+        nickname: player.nickname,
+        giftName,
+        points: giftPoints,
+      });
+      this.emitChange(true);
+      return { ignored: false, tier: 2, giftPoints };
     }
 
-    // Tier 1: Rose / Heart / 1-15 coins -> Spin 3D Wheel
+    // TIER 1: ЗАРЯД (30–98 coins) -> +500 + bonus + VIP 3D Spin
+    const { giftPoints } = this._emitGiftBannerAndPoints(player, {
+      giftName,
+      tier: 1,
+      unitDiamonds,
+      repeatCount,
+      customHeadline: `🍩 ${player.nickname} • ${giftName} • +{{POINTS}} БАЛІВ + VIP-СПІН!`,
+    });
     const mult = repeatCount >= 2 ? Math.min(8, 1 + Math.floor(Math.log2(repeatCount) + 0.5)) : 1;
     this._addFeed({
       type: 'gift',
@@ -1347,9 +2118,16 @@ export class GameEngineCore {
       giftName,
       diamondCount: totalDiamonds,
       tier: 1,
-      text: `надіслав ${giftName} ×${repeatCount} (${totalDiamonds}💎) → +${giftPoints} і крутить 3D-Барабан! 🎡`,
+      text: `надіслав ${giftName} ×${repeatCount} (${totalDiamonds}🪙) → +${giftPoints} і крутить 3D-Барабан! 🍩`,
     });
     this.enqueueSpin(player, { comboCount: repeatCount, multiplier: mult });
+    this._triggerDynamicBotEvent('gift', 'gift_tier1', {
+      nickname: player.nickname,
+      giftName,
+      points: giftPoints,
+    });
+    this.emitChange(true);
+    return { ignored: false, tier: 1, giftPoints };
   }
 
   _flushGiftCombo(uniqueId) {
@@ -1368,12 +2146,22 @@ export class GameEngineCore {
     });
   }
 
-  enqueueSpin(user, { comboCount = 1, multiplier = 1 } = {}) {
+  enqueueSpin(
+    user,
+    { comboCount = 1, multiplier = 1, vip = false, forcedSectorIndex = null, durationMs = 6100 } = {}
+  ) {
     const player = this._ensurePlayer(user);
-    const sectorIndex = Math.floor(Math.random() * WHEEL_SECTORS.length);
+    const hasForced =
+      typeof forcedSectorIndex === 'number' &&
+      forcedSectorIndex >= 0 &&
+      forcedSectorIndex < WHEEL_SECTORS.length;
+    const sectorIndex = hasForced
+      ? forcedSectorIndex
+      : Math.floor(Math.random() * WHEEL_SECTORS.length);
     this.enqueueEvent({
       type: 'SPIN',
-      durationMs: 6100,
+      vip: Boolean(vip),
+      durationMs,
       payload: {
         spinner: { uniqueId: player.uniqueId, nickname: player.nickname, avatar: player.avatar },
         sectorIndex,
@@ -1384,33 +2172,125 @@ export class GameEngineCore {
     });
   }
 
+  triggerTestSector(sectorIdOrIndex, user = null) {
+    let idx = -1;
+    if (typeof sectorIdOrIndex === 'number') {
+      idx = sectorIdOrIndex;
+    } else {
+      idx = WHEEL_SECTORS.findIndex((s) => s.id === sectorIdOrIndex);
+    }
+    if (idx < 0 || idx >= WHEEL_SECTORS.length) idx = 0;
+
+    const top = this._getSortedLeaderboard()[0];
+    const targetUser = user ||
+      top || {
+        uniqueId: 'test_spinner',
+        nickname: 'ТестКолеса',
+        avatar: getDiceBearAvatar('test_spinner'),
+      };
+    const p = this._ensurePlayer(targetUser);
+    this._touchPlayerActivity(p);
+    if (p.score < 500) p.score = 1200;
+    this.enqueueSpin(p, {
+      comboCount: 1,
+      multiplier: 1,
+      vip: true,
+      forcedSectorIndex: idx,
+      durationMs: 2800,
+    });
+    this._addFeed({
+      type: 'system',
+      nickname: '🧪 Тест сектора',
+      avatar: p.avatar,
+      text: `Примусовий запуск колеса на «${WHEEL_SECTORS[idx].label}» для ${p.nickname}`,
+    });
+    this.emitChange(true);
+    return WHEEL_SECTORS[idx];
+  }
+
+  triggerTestEvent(kind, user = null) {
+    const bot = SIM_BOTS[Math.floor(Math.random() * SIM_BOTS.length)];
+    const targetUser = user || {
+      uniqueId: bot.uniqueId,
+      nickname: bot.nickname,
+      avatar: getDiceBearAvatar(bot.uniqueId),
+    };
+    if (kind === 'ignored1' || kind === 'rose') {
+      return this.handleGift(targetUser, {
+        giftName: 'Троянда 🌹',
+        unitDiamonds: 1,
+        repeatCount: 1,
+        diamondCount: 1,
+      });
+    }
+    if (kind === 'tier1') {
+      return this.handleGift(targetUser, {
+        giftName: 'Пончик 🍩',
+        unitDiamonds: 30,
+        repeatCount: 1,
+        diamondCount: 30,
+      });
+    }
+    if (kind === 'tier2' || kind === 'box') {
+      return this.handleGift(targetUser, {
+        giftName: 'Кепка DJ 🧢',
+        unitDiamonds: 99,
+        repeatCount: 1,
+        diamondCount: 99,
+      });
+    }
+    if (kind === 'tier3' || kind === 'sniper') {
+      return this.handleGift(targetUser, {
+        giftName: 'Окуляри Боса 🕶️',
+        unitDiamonds: 199,
+        repeatCount: 1,
+        diamondCount: 199,
+      });
+    }
+    if (kind === 'tier4' || kind === 'galaxy') {
+      return this.handleGift(targetUser, {
+        giftName: 'Грошовий пістолет 💸',
+        unitDiamonds: 500,
+        repeatCount: 1,
+        diamondCount: 500,
+      });
+    }
+    if (kind === 'like100') {
+      return this.handleLike(targetUser, this._getLikeTarget());
+    }
+    if (kind === 'blitz') {
+      return this.triggerBlitzRound(2);
+    }
+    if (kind === 'win' && this.currentWord?.word) {
+      return this.handleChatMessage(targetUser, this.currentWord.word);
+    }
+    return null;
+  }
+
   enqueueBlackBox(user) {
     const player = this._ensurePlayer(user);
-    const outcomes = ['open_2', 'steal_40', 'plus_1200', 'challenge', 'shield'];
+    const outcomes = ['plus_1200', 'open_2', 'round_x2', 'fart_troll'];
     const pick = outcomes[Math.floor(Math.random() * outcomes.length)];
 
     let effectTitle = '';
     let effectDesc = '';
-    if (pick === 'open_2') {
+    if (pick === 'plus_1200') {
+      effectTitle = 'КІБЕР-КЕШ +1200 💰';
+      effectDesc = '+1200 балів прямо в рейтинг!';
+    } else if (pick === 'open_2') {
       effectTitle = 'ПОДВІЙНЕ ВІДКРИТТЯ 🔓';
       effectDesc = '+2 літери на 3D-табло та +300 балів!';
-    } else if (pick === 'steal_40') {
-      effectTitle = 'МЕГА ГОП-СТОП 🦝';
-      effectDesc = 'Краде 40% балів у поточного ТОП-1!';
-    } else if (pick === 'plus_1200') {
-      effectTitle = 'КІБЕР-КЕШ +1200 💎';
-      effectDesc = '+1200 балів прямо в рейтинг!';
-    } else if (pick === 'challenge') {
-      effectTitle = 'ПАСТКА ВЕДУЧОМУ 🔥';
-      effectDesc = 'Ведучий отримує терміновий челендж!';
+    } else if (pick === 'round_x2') {
+      effectTitle = 'ТУРБО-РАУНД x2 🔥';
+      effectDesc = 'Усі бали в цьому раунді множаться на x2!';
     } else {
-      effectTitle = 'ЩИТ АНТИ-БАНКРОТ 🛡️';
-      effectDesc = 'Захист від наступного Банкрота + 400 балів!';
+      effectTitle = '🤡 МЕМ-ТРОЛІНГ!';
+      effectDesc = '🤡 +1 бал і пук із ревербом 💨';
     }
 
     this.enqueueEvent({
       type: 'BLACK_BOX',
-      durationMs: 4200,
+      durationMs: 4000,
       payload: {
         player: { uniqueId: player.uniqueId, nickname: player.nickname, avatar: player.avatar },
         outcome: pick,
@@ -1430,11 +2310,12 @@ export class GameEngineCore {
       payload: {
         player: { uniqueId: player.uniqueId, nickname: player.nickname, avatar: player.avatar },
         points: 2000 * mult,
+        alreadyCredited: true,
       },
     });
   }
 
-  enqueueGodMode(user) {
+  enqueueGodMode(user, creditedPoints = null) {
     const player = this._ensurePlayer(user);
     const mult = this._getScoreMultiplier();
     this.enqueueEvent({
@@ -1443,7 +2324,8 @@ export class GameEngineCore {
       durationMs: 10000,
       payload: {
         player: { uniqueId: player.uniqueId, nickname: player.nickname, avatar: player.avatar },
-        points: 5000 * mult,
+        points: creditedPoints !== null ? creditedPoints : 5000 * mult,
+        alreadyCredited: creditedPoints !== null,
       },
     });
   }
@@ -1523,11 +2405,15 @@ export class GameEngineCore {
       this._applyBlackBoxOutcome(next);
     } else if (next.type === 'SNIPER') {
       const p = this._ensurePlayer(next.payload.player);
-      p.score += next.payload.points || 2000;
-      this.revealRandomLetter(2);
+      if (!next.payload.alreadyCredited) {
+        p.score += next.payload.points || 2000;
+        this.revealRandomLetter(2);
+      }
     } else if (next.type === 'GOD_MODE') {
       const p = this._ensurePlayer(next.payload.player);
-      p.score += next.payload.points || 5000;
+      if (!next.payload.alreadyCredited) {
+        p.score += next.payload.points || 5000;
+      }
       for (const pl of this.players.values()) pl.isKing = false;
       p.isKing = true;
       this.kingOfStream = {
@@ -1548,24 +2434,22 @@ export class GameEngineCore {
     if (out === 'open_2') {
       p.score += 300 * mult;
       this.revealRandomLetter(2);
-    } else if (out === 'steal_40') {
-      const top = this._getSortedLeaderboard()[0];
-      if (top && top.uniqueId !== p.uniqueId && top.score > 0) {
-        const stolen = Math.max(100, Math.round(top.score * 0.4));
-        const victim = this.players.get(top.uniqueId);
-        if (victim) victim.score = Math.max(0, victim.score - stolen);
-        p.score += stolen;
-      } else {
-        p.score += 800 * mult;
-      }
+      this.onSfx('bell');
     } else if (out === 'plus_1200') {
       p.score += 1200 * mult;
-    } else if (out === 'challenge') {
-      this.enqueueChallenge(p);
-    } else if (out === 'shield') {
-      p.hasShield = true;
-      p.score += 400 * mult;
+      this.onSfx('cash');
+    } else if (out === 'round_x2') {
+      this.roundBonusMultiplier = Math.max(this.roundBonusMultiplier, 2);
+      this.onSfx('fanfare');
+    } else if (out === 'fart_troll') {
+      p.score += 1;
+      this.onSfx('fart');
+      this.onMemeAuto(2);
+    } else {
+      p.score += 600 * mult;
+      this.onSfx('box');
     }
+    this._checkLeaderChange();
   }
 
   resolveSpinEvent(eventId) {
@@ -1580,101 +2464,126 @@ export class GameEngineCore {
     let resultBanner = `${sector.label}`;
 
     if (sector.type === 'points' || sector.type === 'jackpot') {
-      const gain = sector.value * totalMult;
+      const gain = (sector.value || (sector.type === 'jackpot' ? 1000 : 500)) * totalMult;
       spinner.score += gain;
-      resultBanner = `${spinner.nickname}: +${gain} балів${spinMult > 1 ? ` (МЕГА ×${spinMult}!)` : ''}`;
+      resultBanner = `${spinner.nickname}: +${gain} балів${spinMult > 1 ? ` (×${spinMult}!)` : ''}`;
       if (sector.type === 'jackpot') {
         ev.payload.outcomeVisual = 'jackpot';
         this.onSfx('fanfare');
-        this._triggerAiMeme(10);
+        this.onMemeAuto(10);
       } else {
-        this.onSfx('letter');
+        ev.payload.outcomeVisual = 'gold';
+        this.onSfx(sector.value === 777 ? 'bell' : 'cash');
       }
     } else if (sector.type === 'double') {
-      const gained = (spinner.score > 0 ? spinner.score : 400) * Math.max(1, spinMult);
-      spinner.score += gained;
-      resultBanner = `${spinner.nickname}: x2 БАЛІВ (+${gained})!`;
+      this.roundBonusMultiplier = Math.max(this.roundBonusMultiplier, 2);
+      ev.payload.outcomeVisual = 'gold';
+      resultBanner = `⚡ x2 БАЛІВ! Усі бали раунду ×${this.roundBonusMultiplier} для всіх!`;
       this.onSfx('fanfare');
     } else if (sector.type === 'open_letter') {
-      const gain = 200 * totalMult;
+      const gain = (sector.value || 300) * totalMult;
       spinner.score += gain;
       this.revealRandomLetter(spinMult >= 3 ? 2 : 1);
-      resultBanner = `${spinner.nickname}: відкрив літеру (+${gain})!`;
+      resultBanner = `🔓 ЛІТЕРА+! ${spinner.nickname} відкриває літеру +${gain} б.!`;
     } else if (sector.type === 'bankrupt') {
       if (spinner.hasShield) {
         spinner.hasShield = false;
-        resultBanner = `🛡️ Щит Анти-Банкрот врятував ${spinner.nickname}!`;
-        this.onSfx('bell');
-      } else if (spinner.score > 0) {
-        const burned = Math.round(spinner.score * 0.5);
-        spinner.score = Math.max(0, spinner.score - burned);
-        resultBanner = `💀 БАНКРОТ! ${spinner.nickname} втратив ${burned} балів!`;
-        ev.payload.outcomeVisual = 'bankrupt';
-        this.onSfx('bankrupt');
-        this._triggerAiMeme(1);
-        this._triggerBotEvent('bankrupt', `Ой-ой! ${spinner.nickname} ловить Банкрот і спалює половину балів!`);
+        ev.payload.outcomeVisual = 'shield';
+        resultBanner = `🛡️ Щит врятував ${spinner.nickname} від БАНКРОТУ!`;
+        this.onSfx('shield_break');
       } else {
-        const leaderTop = this._getSortedLeaderboard().find((pl) => pl.score > 0);
-        if (leaderTop) {
-          const leader = this.players.get(leaderTop.uniqueId);
-          const burned = Math.round(leader.score * 0.3);
-          leader.score = Math.max(0, leader.score - burned);
-          resultBanner = `💀 БАНКРОТ у 0! Спалено 30% (${burned}) у ТОП-1 ${leader.nickname}!`;
-          this._triggerBotEvent('bankrupt', `Жорсткий Банкрот у нуль забирає тридцять відсотків у лідера ${leader.nickname}!`);
-        } else {
-          resultBanner = `💀 БАНКРОТ! Але у всіх по нулях!`;
-        }
+        const burned = spinner.score < 300 ? spinner.score : Math.round(spinner.score * 0.5);
+        spinner.score = Math.max(0, spinner.score - burned);
+        resultBanner =
+          burned > 0
+            ? `💀 БАНКРОТ! ${spinner.nickname} втратив ${burned} балів!`
+            : `💀 БАНКРОТ у 0 для ${spinner.nickname}!`;
         ev.payload.outcomeVisual = 'bankrupt';
         this.onSfx('bankrupt');
-        this._triggerAiMeme(1);
+        this._triggerAutoMeme({
+          emoji: '💀',
+          text: `БАНКРОТ для ${spinner.nickname}!`,
+          accent: '#FF2A54',
+          memeSlot: 1,
+          cooldownMs: 12000,
+        });
+        this._triggerDynamicBotEvent('bankrupt', 'bankrupt', {
+          nickname: spinner.nickname,
+        });
       }
     } else if (sector.type === 'gop_stop') {
       const sorted = this._getSortedLeaderboard();
       const victimRow = sorted.find((pl) => pl.uniqueId !== spinner.uniqueId && pl.score > 0);
       if (victimRow) {
         const victim = this.players.get(victimRow.uniqueId);
-        const stolen = Math.max(100, Math.round(victim.score * 0.35));
+        const stolen = Math.max(50, Math.round(victim.score * 0.25));
         victim.score = Math.max(0, victim.score - stolen);
         spinner.score += stolen;
-        resultBanner = `🦝 ГОП-СТОП! ${spinner.nickname} забрав ${stolen} у ${victim.nickname}!`;
-        this._triggerAiMeme(8);
+        resultBanner = `🔫 ГОП-СТОП! ${spinner.nickname} гопнув ${victim.nickname} на +${stolen} балів!`;
+        this.onMemeAuto(8);
       } else {
-        const gain = 350 * totalMult;
+        const gain = 400 * totalMult;
         spinner.score += gain;
-        resultBanner = `🦝 ГОП-СТОП! Бонус +${gain} для ${spinner.nickname}!`;
+        resultBanner = `🔫 ГОП-СТОП! +${gain} балів для ${spinner.nickname}!`;
       }
       this.onSfx('airhorn');
     } else if (sector.type === 'black_box') {
-      resultBanner = `📦 ЧОРНА СКРИНЬКА для ${spinner.nickname}!`;
+      resultBanner = `📦 ЧОРНА СКРИНЬКА летить для ${spinner.nickname}!`;
       this.enqueueBlackBox(spinner);
     } else if (sector.type === 'hint') {
+      let gain = (sector.value || 250) * totalMult;
       if (!this.hint1Visible) this.hint1Visible = true;
-      else this.hint2Visible = true;
-      const gain = 150 * totalMult;
+      else if (!this.hint2Visible) this.hint2Visible = true;
+      else gain = 450 * totalMult;
       spinner.score += gain;
-      resultBanner = `🎤 Підказка на екрані! (+${gain} ${spinner.nickname})`;
+      resultBanner = `💡 Підказка відкрита! +${gain} балів (${spinner.nickname})`;
       this.onSfx('bell');
     } else if (sector.type === 'castling') {
       const sorted = this._getSortedLeaderboard();
-      if (sorted.length >= 2) {
-        const p1 = this.players.get(sorted[0].uniqueId);
-        const p2 = this.players.get(sorted[1].uniqueId);
-        if (p1 && p2) {
-          const tmp = p1.score;
-          p1.score = p2.score;
-          p2.score = tmp;
+      const top3Others = sorted.slice(0, 3).filter((pl) => pl.uniqueId !== spinner.uniqueId);
+      if (top3Others.length > 0) {
+        const pickRow = top3Others[Math.floor(Math.random() * top3Others.length)];
+        const target = this.players.get(pickRow.uniqueId);
+        const oldSpinnerScore = spinner.score;
+        const oldTargetScore = target.score;
+        spinner.score = oldTargetScore;
+        target.score = oldSpinnerScore;
+        if (spinner.score > oldSpinnerScore) {
+          resultBanner = `🔄 РОКІРОВКА: СЮДИИИ! ${spinner.nickname} забрав ${spinner.score} б. у ${target.nickname}!`;
+          this.onSfx('fanfare');
+        } else {
+          resultBanner = `🔄 РОКІРОВКА: 💀 ОЙ, НЕ ТУДИ! ${spinner.nickname} помінявся з ${target.nickname}!`;
+          this.onSfx('wrong');
+          if (this.settings.letterMemesEnabled) this.onLetterMeme('Б');
         }
-        resultBanner = `🔄 РОКІРОВКА! ${sorted[0].nickname} ↔ ${sorted[1].nickname} + літера!`;
       } else {
-        resultBanner = `🔄 РОКІРОВКА відкрила літеру!`;
+        const gain = 200 * totalMult;
+        spinner.score += gain;
+        this.revealRandomLetter(1);
+        resultBanner = `🔄 РОКІРОВКА відкрила літеру +${gain} б.!`;
+        this.onSfx('box');
       }
-      this.revealRandomLetter(1);
-      this.onSfx('box');
     } else if (sector.type === 'challenge') {
-      resultBanner = `🔥 ЧЕЛЕНДЖ ВЕДУЧОМУ від ${spinner.nickname}!`;
-      this.enqueueChallenge(spinner);
+      const now = Date.now();
+      const reward = sector.value || 500;
+      this.turboChallenge = {
+        id: `turbo_${now}`,
+        reward,
+        endsAt: now + 20000,
+        byNickname: spinner.nickname,
+        text: `⚡ ЧЕЛЕНДЖ 20с! Наступна правильна літера = +${reward} балів!`,
+      };
+      resultBanner = `🔥 ЧЕЛЕНДЖ 20с! Наступна правильна літера = +${reward} б.!`;
+      this.onSfx('airhorn');
+    } else if (sector.type === 'shield') {
+      spinner.hasShield = true;
+      const gain = (sector.value || 300) * totalMult;
+      spinner.score += gain;
+      resultBanner = `🛡️ ${spinner.nickname} отримує Щит Анти-Банкроту + ${gain} б.!`;
+      this.onSfx('bell');
     }
 
+    this._checkLeaderChange();
     ev.payload.resultBanner = resultBanner;
     ev.endsAt = Math.min(ev.endsAt, Date.now() + 1400);
     this._addFeed({
@@ -1706,6 +2615,64 @@ export class GameEngineCore {
       dirty = true;
     }
 
+    if (this.activeVipNotice && now >= this.activeVipNotice.endsAt) {
+      this.activeVipNotice = null;
+      dirty = true;
+    }
+
+    if (this.activeAutoToast && now >= this.activeAutoToast.endsAt) {
+      this.activeAutoToast = null;
+      dirty = true;
+    }
+
+    if (this.turboChallenge && now >= this.turboChallenge.endsAt) {
+      this.turboChallenge = null;
+      dirty = true;
+    }
+
+    for (const [uid, win] of this.djWindows.entries()) {
+      if (now >= win.expiresAt) {
+        this.djWindows.delete(uid);
+        dirty = true;
+      }
+    }
+
+    // AFK Eviction check every 5 seconds
+    this.afkCheckCounter = (this.afkCheckCounter + 1) % 5;
+    const afkMin = clampInt(this.settings.gameRules?.afkTimeoutMinutes, 0, 60, 5);
+    if (this.afkCheckCounter === 0 && afkMin > 0 && this.players.size > 0) {
+      const timeoutMs = afkMin * 60000;
+      const warnMs = Math.max(15000, timeoutMs - 30000);
+      for (const [uid, p] of Array.from(this.players.entries())) {
+        if (this.activeDjTrack?.uniqueId === uid) continue;
+        if (this.isSpinning && this.currentSpinner?.uniqueId === uid) continue;
+        const idleMs = now - (p.lastActiveAt || now);
+        if (idleMs >= timeoutMs) {
+          this.players.delete(uid);
+          this.djWindows.delete(uid);
+          if (this.kingOfStream?.uniqueId === uid) this.kingOfStream = null;
+          if (this.lastWinnerId === uid) this.lastWinnerId = null;
+          this._checkLeaderChange();
+          this._addFeed({
+            type: 'system',
+            nickname: '⏳ AFK-виліт',
+            text: `${p.nickname} вибув через ${afkMin} хв без активності.`,
+          });
+          dirty = true;
+        } else if (idleMs >= warnMs && !p.afkWarning) {
+          p.afkWarning = true;
+          p.afkWarnedAt = now;
+          this._showAutoToast(
+            '⏳',
+            `${p.nickname}, напиши літеру або слово — виліт через 30с!`,
+            '#F59E0B',
+            3500
+          );
+          dirty = true;
+        }
+      }
+    }
+
     // Active event queue lifecycle
     if (this.activeEvent) {
       if (this.activeEvent.type === 'SPIN' && !this.activeEventSpinResolved) {
@@ -1735,6 +2702,7 @@ export class GameEngineCore {
       if (this.blitzSecondsLeft <= 0) {
         this.blitzActive = false;
         this.blitzSecondsLeft = 0;
+        this.blitzMultiplier = 2;
         this.onSfx('bell');
         this._addFeed({
           type: 'system',
@@ -1758,23 +2726,19 @@ export class GameEngineCore {
 
         if (!this.roundIntroSpoken && this.roundElapsedSec >= 2 && this.currentWord) {
           this.roundIntroSpoken = true;
-          this._speakAutopilotThrottled(
-            `Раунд ${this.roundNumber}. Категорія: ${this.currentWord.category}. ${this.currentWord.clue}`,
-            2000
-          );
+          this._speakAutopilotDynamic('round_start', {}, 2000);
         } else if (!this.roundJokeSpoken && this.roundElapsedSec >= 22 && this.currentWord?.hostJoke) {
           this.roundJokeSpoken = true;
           this._speakAutopilotThrottled(this.currentWord.hostJoke, 8000);
         } else if (!this.hint1Visible && this.roundStagnationSec >= h1Sec && this.currentWord?.hint1) {
           this.revealHint(1);
-          this._speakAutopilotThrottled(`Підказка один від ШІ: ${this.currentWord.hint1}`, 6000);
+          this._speakAutopilotDynamic('hint1', {}, 6000);
         } else if (!this.hint2Visible && this.roundStagnationSec >= h2Sec && this.currentWord?.hint2) {
           this.revealHint(2);
-          this._speakAutopilotThrottled(`Рятувальна підказка два: ${this.currentWord.hint2}`, 6000);
+          this._speakAutopilotDynamic('hint2', {}, 6000);
         } else if (now - this.lastChatAt >= 20000 && now - this.lastBotProvokeAt >= 20000) {
           this.lastBotProvokeAt = now;
-          const line = BOT_PROVOKE_LINES[Math.floor(Math.random() * BOT_PROVOKE_LINES.length)];
-          this._speakAutopilotThrottled(line, 10000);
+          this._speakAutopilotDynamic('quiet', {}, 10000);
         }
       } else if (
         this.settings.botEnabled &&
@@ -1783,12 +2747,11 @@ export class GameEngineCore {
         now - this.lastBotProvokeAt >= 25000
       ) {
         this.lastBotProvokeAt = now;
-        const line = BOT_PROVOKE_LINES[Math.floor(Math.random() * BOT_PROVOKE_LINES.length)];
-        this._triggerBotEvent('quiet', line);
+        this._triggerDynamicBotEvent('quiet', 'quiet', {});
       }
     }
 
-    // Letter wave adaptive countdown (never blocked by non-win active events!)
+    // Letter wave adaptive countdown
     if (this.roundStatus === 'playing' && !this.letterWave.paused) {
       this.lastWaveTickAt = now;
       if (this._getEffectiveLetterMode() === 'wave') {
@@ -1834,6 +2797,17 @@ export class GameEngineCore {
     const revealedLetters = chars.map((ch, idx) => (this.revealedMask[idx] ? ch : null));
     const hypeActive = this._isHypeActive(now);
 
+    const activeVipInvites = includeSecret
+      ? Array.from(this.vipInvites.values())
+          .filter((inv) => !inv.used && now < inv.expiresAt)
+          .sort((a, b) => b.createdAt - a.createdAt)
+      : [];
+
+    const pendingVipList = includeSecret ? this.pendingVipRequests.slice() : [];
+    const activeDjWinList = includeSecret
+      ? Array.from(this.djWindows.values()).filter((w) => now < w.expiresAt)
+      : [];
+
     return {
       round: {
         roundNumber: this.roundNumber,
@@ -1856,6 +2830,8 @@ export class GameEngineCore {
         status: this.roundStatus,
         blitzActive: this.blitzActive,
         blitzSecondsLeft: this.blitzSecondsLeft,
+        blitzMultiplier: this.blitzMultiplier,
+        roundBonusMultiplier: this.roundBonusMultiplier,
       },
       leaderboard: this._getSortedLeaderboard(),
       letterWave: {
@@ -1879,9 +2855,23 @@ export class GameEngineCore {
         overflows: this.likeMeter.overflows,
         lastChargeAt: this.likeMeter.lastChargeAt,
       },
+      djQueue: this.djQueue.slice(),
+      activeDjTrack: this.activeDjTrack,
+      activeDjWindows: activeDjWinList,
+      turboChallenge:
+        this.turboChallenge && now < this.turboChallenge.endsAt
+          ? {
+              ...this.turboChallenge,
+              secondsLeft: Math.max(0, Math.ceil((this.turboChallenge.endsAt - now) / 1000)),
+            }
+          : null,
+      vipInvites: activeVipInvites,
+      pendingVipRequests: pendingVipList,
       activeEvent: this.activeEvent,
       activeRoast: this.activeRoast,
       activeGiftAlert: this.activeGiftAlert,
+      activeVipNotice: this.activeVipNotice,
+      activeAutoToast: this.activeAutoToast,
       isSpinning: this.isSpinning,
       blackBoxActive: this.blackBoxActive,
       queueLength: this.eventQueue.length,

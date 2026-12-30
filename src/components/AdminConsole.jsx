@@ -34,9 +34,16 @@ import {
   Gamepad2,
   Coins,
   RefreshCw,
+  Crown,
+  Search,
+  Square,
+  Shield,
+  UserX,
+  Pencil,
 } from 'lucide-react';
 import { useGameBridge } from '../engine/useGameBridge.js';
 import {
+  WHEEL_SECTORS,
   MEME_SLOTS,
   LETTER_MEMES_33,
   ROAST_STAMPS,
@@ -90,7 +97,7 @@ export default function AdminConsole() {
 
   const [viewMode, setViewMode] = useState('live'); // 'live' | 'settings'
   const [memeSheetTab, setMemeSheetTab] = useState('soundboard'); // 'soundboard' | 'alphabet'
-  const [chatFilter, setChatFilter] = useState('all'); // 'all' | 'gift' | 'ai'
+  const [chatFilter, setChatFilter] = useState('all'); // 'all' | 'gift' | 'ai' | 'top'
   const [showMirrorModal, setShowMirrorModal] = useState(false);
 
   const [micMode, setMicMode] = useState('toggle'); // 'toggle' | 'ptt'
@@ -100,6 +107,12 @@ export default function AdminConsole() {
   const [expandedChatId, setExpandedChatId] = useState(null);
   const [selectedStampId, setSelectedStampId] = useState('clown');
   const [roastBusyId, setRoastBusyId] = useState(null);
+  const [topicBusyId, setTopicBusyId] = useState(null);
+  const [vipBusyId, setVipBusyId] = useState(null);
+  const [editingDjId, setEditingDjId] = useState(null);
+  const [editingDjTitle, setEditingDjTitle] = useState('');
+  const [testSectorId, setTestSectorId] = useState(WHEEL_SECTORS[0]?.id || 'bankrupt');
+  const [copiedVipPin, setCopiedVipPin] = useState('');
 
   const [uploadStatus, setUploadStatus] = useState(null);
 
@@ -380,7 +393,10 @@ export default function AdminConsole() {
   const lastEventAgoLabel = tiktok.lastTikTokEventAt
     ? `${Math.max(0, Math.floor((nowSecTick - tiktok.lastTikTokEventAt) / 1000))}с тому`
     : 'ще не було';
-  const rosePreviewPoints = Number(scoring.giftBaseBonus || 0) + Number(scoring.pointsPerDiamond || 0);
+
+  const tier1PreviewPoints =
+    Number(scoring.tier1BasePoints ?? 500) +
+    Number(scoring.tier1MinCoins ?? 30) * Number(scoring.pointsPerDiamond ?? 5);
 
   const aiMode = gameState?.aiMode || settings?.aiMode || 'copilot';
   const aiConfig = gameState?.aiConfig || settings?.aiConfig || {};
@@ -389,19 +405,76 @@ export default function AdminConsole() {
   const maskedWord = (round?.revealedLetters || []).map((ch) => ch || '_').join(' ');
 
   const musicEnabled = Boolean(settings?.musicEnabled ?? true);
+  const botSoundEnabled = settings?.botSoundEnabled !== false;
   const letterMemesEnabled = Boolean(settings?.letterMemesEnabled ?? true);
+
+  const djQueue = gameState?.djQueue || [];
+  const activeDjTrack = gameState?.activeDjTrack || null;
+  const vipInvites = gameState?.vipInvites || [];
+  const pendingVipRequests = gameState?.pendingVipRequests || [];
+  const leaderboard = gameState?.leaderboard || [];
 
   const isLiveSocket = conn.mode === 'live';
   const isConnected = isLiveSocket ? socketStatus === 'connected' : true;
   const likePct = Math.min(
     100,
-    Math.round(((likeMeter?.current || 0) / Math.max(1, likeMeter?.target || 150)) * 100)
+    Math.round(((likeMeter?.current || 0) / Math.max(1, likeMeter?.target || 10000)) * 100)
   );
 
   const cycleAiMode = () => {
     const order = ['off', 'copilot', 'autopilot'];
     const next = order[(order.indexOf(aiMode) + 1) % order.length];
     actions.setAiMode(next);
+  };
+
+  const handleFindDjTrack = (track) => {
+    try {
+      navigator.clipboard?.writeText(track.trackTitle);
+    } catch {
+      // ignore clipboard errors
+    }
+    const q = encodeURIComponent(track.trackTitle);
+    window.open(`https://www.youtube.com/results?search_query=${q}`, '_blank', 'noopener,noreferrer');
+  };
+
+  const handleChatTopicWord = async (ev) => {
+    if (!ev?.text) return;
+    setTopicBusyId(ev.id);
+    try {
+      await actions.aiGenerateWord({
+        topic: ev.text,
+        donorName: ev.nickname,
+        launchImmediately: true,
+      });
+      setExpandedChatId(null);
+    } finally {
+      setTopicBusyId(null);
+    }
+  };
+
+  const handleApproveVip = async (req) => {
+    setVipBusyId(req.id);
+    try {
+      await actions.approveVipRequest(req.id, req);
+    } finally {
+      setVipBusyId(null);
+    }
+  };
+
+  const handleCopyVipLink = async (pin) => {
+    if (typeof window === 'undefined') return;
+    const base = `${window.location.origin}/vip?pin=${encodeURIComponent(pin)}`;
+    const full =
+      conn.mode === 'live' && conn.backendUrl
+        ? `${base}&server=${encodeURIComponent(conn.backendUrl)}`
+        : base;
+    try {
+      await navigator.clipboard?.writeText(full);
+      setCopiedVipPin(pin);
+      setTimeout(() => setCopiedVipPin(''), 2000);
+    } catch {
+      // ignore
+    }
   };
 
   const activeAiMeta = AI_MODES.find((m) => m.id === aiMode) || AI_MODES[1];
@@ -412,7 +485,9 @@ export default function AdminConsole() {
 
   const filteredEvents = useMemo(() => {
     const list = recentEvents.slice(0, 50);
-    if (chatFilter === 'gift') return list.filter((e) => e.type === 'gift');
+    if (chatFilter === 'gift') {
+      return list.filter((e) => e.type === 'gift' || e.type === 'gift_ignored');
+    }
     if (chatFilter === 'ai') return list.filter((e) => e.aiPick);
     return list;
   }, [recentEvents, chatFilter]);
@@ -440,7 +515,7 @@ export default function AdminConsole() {
             onPointerCancel={handleMicPressEnd}
             onPointerLeave={handleMicPressEnd}
             aria-label={micState.transmitting ? 'Мікрофон в ефірі' : 'Увімкнути мікрофон'}
-            className={`relative flex h-9 items-center gap-1 overflow-hidden rounded-full border px-2.5 text-[11px] font-black transition active:scale-95 ${
+            className={`relative flex h-9 items-center gap-1 overflow-hidden rounded-full border px-2 text-[11px] font-black transition active:scale-95 ${
               micState.transmitting
                 ? 'border-emerald-300 bg-emerald-500 text-slate-950 shadow-[0_0_14px_rgba(0,245,160,0.45)]'
                 : 'border-amber-400/35 bg-[#111831] text-slate-100'
@@ -475,7 +550,7 @@ export default function AdminConsole() {
             type="button"
             onClick={cycleAiMode}
             title={`ШІ-Режисер: ${activeAiMeta.label}`}
-            className={`font-score flex h-9 items-center gap-1 rounded-full border px-2 text-[9.5px] transition active:scale-95 ${
+            className={`font-score flex h-9 items-center gap-0.5 rounded-full border px-1.5 text-[9.5px] transition active:scale-95 ${
               aiMode === 'autopilot'
                 ? 'border-emerald-300 bg-emerald-500/25 text-emerald-200 shadow-[0_0_12px_rgba(0,245,160,0.3)]'
                 : aiMode === 'copilot'
@@ -485,6 +560,21 @@ export default function AdminConsole() {
           >
             <span>{activeAiMeta.icon}</span>
             <span>{activeAiMeta.short}</span>
+          </button>
+
+          {/* Instant Bot Sound Mute Toggle (Hard Mute Fix) */}
+          <button
+            type="button"
+            onClick={() => actions.updateAudioSettings({ botSoundEnabled: !botSoundEnabled })}
+            aria-label={botSoundEnabled ? 'Вимкнути озвучку AI-бота' : 'Увімкнути озвучку AI-бота'}
+            title={botSoundEnabled ? 'AI-Бот: Звук УВІМК' : 'AI-Бот: MUTE'}
+            className={`flex h-9 items-center justify-center rounded-full border px-2 text-[11px] font-black transition active:scale-95 ${
+              botSoundEnabled
+                ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200'
+                : 'border-rose-400/70 bg-rose-950/75 text-rose-200'
+            }`}
+          >
+            <span>{botSoundEnabled ? '🤖🔊' : '🤖🔇'}</span>
           </button>
         </div>
 
@@ -510,7 +600,7 @@ export default function AdminConsole() {
             className="flex h-9 items-center gap-1 rounded-full border border-amber-400/45 bg-[#121933] px-2 text-[9.5px] font-extrabold text-amber-200 hover:bg-[#192347]"
           >
             <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
-            <span className="hidden xs:inline">Дзеркало</span>
+            <span className="hidden xs:inline">Дзерк.</span>
           </button>
 
           <button
@@ -557,7 +647,7 @@ export default function AdminConsole() {
               {maskedWord || '—'}
             </span>
             <div className="flex shrink-0 items-center gap-1.5 font-extrabold">
-              <span className="truncate max-w-[96px] text-slate-200">{wheelStatusLabel}</span>
+              <span className="max-w-[96px] truncate text-slate-200">{wheelStatusLabel}</span>
               <span className="text-rose-300">❤️{likePct}%</span>
               <span className={traffic?.hypeActive ? 'text-amber-300' : 'text-slate-300'}>
                 🔥{traffic?.cpm ?? 0}
@@ -629,7 +719,6 @@ export default function AdminConsole() {
               </button>
             )}
 
-            {/* 4 compact chips in 1 row: П1 ↗ | П2 ↗ | ⚡ Бліц | ✨ ШІ-Слово */}
             <div className="mt-1.5 grid grid-cols-12 gap-1">
               <button
                 type="button"
@@ -689,10 +778,184 @@ export default function AdminConsole() {
             </div>
           </section>
 
-          {/* 4. Розумна стрічка чату + ШІ Копілот репліки + Фільтри */}
+          {/* 3.5 VIP-ЗАЯВКИ (/vip) ТА DJ-ЧЕРГА ПІСЕНЬ (ПОКАЗУЮТЬСЯ ТІЛЬКИ КОЛИ Є АКТИВНІ) */}
+          {(vipInvites.length > 0 || pendingVipRequests.length > 0 || djQueue.length > 0 || activeDjTrack) && (
+            <section
+              aria-label="VIP заявки та DJ черга"
+              className="subtle-scroll max-h-[145px] shrink-0 space-y-1.5 overflow-y-auto border-b border-emerald-400/20 bg-[#070d1e] px-2.5 py-1.5"
+            >
+              {vipInvites.slice(0, 2).map((inv) => (
+                <div
+                  key={inv.pin}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-amber-400/40 bg-amber-950/40 px-2 py-1 text-[10px]"
+                >
+                  <div className="min-w-0 truncate font-bold text-amber-200">
+                    🔑 VIP PIN <span className="font-score text-white">{inv.pin}</span> для{' '}
+                    <span className="text-amber-300">{inv.nickname}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyVipLink(inv.pin)}
+                    className="shrink-0 rounded-lg border border-amber-400/45 bg-amber-500/20 px-2 py-0.5 text-[9.5px] font-black text-amber-200"
+                  >
+                    {copiedVipPin === inv.pin ? '✓ Скопійовано' : 'Лінк /vip'}
+                  </button>
+                </div>
+              ))}
+
+              {pendingVipRequests.map((req) => (
+                <div
+                  key={req.id}
+                  className="rounded-xl border border-amber-400/65 bg-gradient-to-r from-amber-950/75 to-[#151233] p-2 text-[10.5px]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1 font-black text-amber-300">
+                      <Crown className="h-3.5 w-3.5 shrink-0" />
+                      <span>ЗАЯВКА ВІД КОРОЛЯ: {req.nickname}</span>
+                    </span>
+                    <span className="rounded bg-white/10 px-1.5 py-0.5 text-[8.5px] font-black text-slate-200">
+                      {req.mode === 'word' ? 'СЛОВО' : 'ТЕМА'}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 font-extrabold text-white">
+                    {req.mode === 'word' ? (
+                      <>
+                        Слово: <span className="font-score text-emerald-300">{req.wordSecret}</span>
+                        {req.clue && <span className="ml-1.5 font-semibold text-slate-300">— {req.clue}</span>}
+                      </>
+                    ) : (
+                      <>Тема: «{req.text}»</>
+                    )}
+                  </div>
+                  <div className="mt-1.5 flex gap-1.5">
+                    <button
+                      type="button"
+                      disabled={vipBusyId === req.id}
+                      onClick={() => handleApproveVip(req)}
+                      className="flex h-7 flex-1 items-center justify-center gap-1 rounded-lg bg-emerald-400 text-[10px] font-black text-slate-950 disabled:opacity-50"
+                    >
+                      <Check className="h-3 w-3" />
+                      <span>{vipBusyId === req.id ? 'Генерація…' : 'Поставити в ефір'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => actions.rejectVipRequest(req.id)}
+                      className="flex h-7 items-center justify-center gap-1 rounded-lg border border-rose-400/50 bg-rose-950/60 px-2.5 text-[10px] font-black text-rose-200"
+                    >
+                      <X className="h-3 w-3" />
+                      <span>Відхилити</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+
+              {(djQueue.length > 0 || activeDjTrack) && (
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-[9.5px] font-black text-emerald-300">
+                    <span>🎵 DJ-ЧЕРГА ПІСЕНЬ ({djQueue.length})</span>
+                    {activeDjTrack && (
+                      <span className="animate-pulse text-amber-300">▶ Грає (фон на паузі)</span>
+                    )}
+                  </div>
+                  {djQueue.map((tr) => {
+                    const isPlaying = activeDjTrack?.id === tr.id || tr.status === 'playing';
+                    const isEditing = editingDjId === tr.id;
+                    return (
+                      <div
+                        key={tr.id}
+                        className={`rounded-xl border p-1.5 text-[10px] ${
+                          isPlaying
+                            ? 'border-emerald-400/70 bg-emerald-950/55'
+                            : 'border-white/15 bg-[#0c1328]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1.5">
+                          <div className="min-w-0 flex-1">
+                            <span className="font-black text-emerald-300">{tr.nickname}: </span>
+                            {isEditing ? (
+                              <input
+                                type="text"
+                                value={editingDjTitle}
+                                onChange={(e) => setEditingDjTitle(e.target.value)}
+                                className="mt-0.5 w-full rounded border border-amber-400/60 bg-black/60 px-1.5 py-0.5 text-[10.5px] font-bold text-white"
+                              />
+                            ) : (
+                              <span className="font-bold text-white">{tr.trackTitle}</span>
+                            )}
+                          </div>
+                          {isEditing ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                actions.editDjTrack(tr.id, editingDjTitle);
+                                setEditingDjId(null);
+                              }}
+                              className="h-6 rounded bg-emerald-400 px-2 text-[9px] font-black text-black"
+                            >
+                              OK
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingDjId(tr.id);
+                                setEditingDjTitle(tr.trackTitle);
+                              }}
+                              title="Редагувати назву"
+                              className="grid h-6 w-6 shrink-0 place-items-center rounded border border-white/15 bg-black/30 text-slate-300"
+                            >
+                              <Pencil className="h-2.5 w-2.5" />
+                            </button>
+                          )}
+                        </div>
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleFindDjTrack(tr)}
+                            className="flex h-6 items-center gap-1 rounded-lg border border-sky-400/45 bg-sky-950/60 px-2 text-[9px] font-black text-sky-200"
+                          >
+                            <Search className="h-2.5 w-2.5" />
+                            <span>Знайти</span>
+                          </button>
+                          {!isPlaying ? (
+                            <button
+                              type="button"
+                              onClick={() => actions.playDjTrack(tr.id)}
+                              className="flex h-6 flex-1 items-center justify-center gap-1 rounded-lg bg-emerald-400 px-2 text-[9px] font-black text-slate-950"
+                            >
+                              <Play className="h-2.5 w-2.5" />
+                              <span>Грає в ефірі</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => actions.stopDjTrack(tr.id)}
+                              className="flex h-6 flex-1 items-center justify-center gap-1 rounded-lg bg-amber-400 px-2 text-[9px] font-black text-slate-950"
+                            >
+                              <Square className="h-2.5 w-2.5" />
+                              <span>Завершити трек</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => actions.rejectDjTrack(tr.id)}
+                            className="flex h-6 items-center gap-1 rounded-lg border border-rose-400/50 bg-rose-950/60 px-2 text-[9px] font-black text-rose-200"
+                          >
+                            <X className="h-2.5 w-2.5" />
+                            <span>Відхилити</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* 4. Розумна стрічка чату + ТОП-3 кік + ШІ Копілот репліки + Фільтри */}
           <section aria-label="Розумна стрічка чату" className="flex min-h-0 flex-1 flex-col bg-[#050711]">
             <div className="shrink-0 space-y-1 border-b border-white/10 bg-[#080c1b] px-2.5 py-1.5">
-              {/* Contextual Co-Pilot Suggestions OR cheatsheet phrase */}
               {coPilotSuggestions.length > 0 ? (
                 <div className="grid grid-cols-2 gap-1">
                   {coPilotSuggestions.map((sg) => (
@@ -717,13 +980,14 @@ export default function AdminConsole() {
                 </button>
               )}
 
-              {/* Chat Filters (Всі | 🎁 Донати | ✨ ШІ-Топ) + Quick Bot Input */}
+              {/* Chat Filters (Всі | 🎁 | ✨ШІ | 🏆 ТОП) + Quick Bot Input */}
               <div className="flex items-center gap-1">
                 <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-white/10 bg-[#050711] p-0.5">
                   {[
                     { id: 'all', label: 'Всі' },
                     { id: 'gift', label: '🎁' },
                     { id: 'ai', label: '✨ШІ' },
+                    { id: 'top', label: `🏆${leaderboard.length ? leaderboard.length : ''}` },
                   ].map((f) => (
                     <button
                       key={f.id}
@@ -763,7 +1027,61 @@ export default function AdminConsole() {
             </div>
 
             <div className="subtle-scroll min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain px-2.5 py-1.5">
-              {filteredEvents.length === 0 ? (
+              {chatFilter === 'top' ? (
+                leaderboard.length === 0 ? (
+                  <div className="py-5 text-center text-xs font-semibold text-slate-500">
+                    Рейтинг поки порожній…
+                  </div>
+                ) : (
+                  leaderboard.map((p, idx) => (
+                    <div
+                      key={p.uniqueId}
+                      className="flex items-center gap-2 rounded-xl border border-amber-400/20 bg-[#0b1124] px-2 py-1.5 text-[11px]"
+                    >
+                      <span className="font-score w-5 shrink-0 text-center text-xs text-amber-300">
+                        #{idx + 1}
+                      </span>
+                      <img
+                        src={resolveAvatarUrl(p.avatar, conn.backendUrl)}
+                        alt=""
+                        className="h-7 w-7 shrink-0 rounded-full object-cover ring-1 ring-amber-400/40"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1">
+                          <span className="truncate font-extrabold text-white">{p.nickname}</span>
+                          {p.isKing && <span title="Король ефіру">👑</span>}
+                          {p.hasShield && (
+                            <span title="Щит Анти-Банкроту" className="inline-flex items-center text-sky-300">
+                              <Shield className="h-3 w-3" />
+                            </span>
+                          )}
+                          {p.afkWarning && (
+                            <span
+                              title="Попередження AFK (виліт за 30с)"
+                              className="afk-blink rounded bg-amber-500/25 px-1 text-[9px] font-black text-amber-300"
+                            >
+                              ⏳ AFK
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[9.5px] font-bold text-slate-400">{p.title}</div>
+                      </div>
+                      <span className="font-score shrink-0 text-xs text-emerald-300 tabular-nums">
+                        {p.score}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => actions.kickPlayer(p.uniqueId)}
+                        title="Вилучити гравця з ТОПу"
+                        aria-label={`Вилучити ${p.nickname}`}
+                        className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-rose-500/40 bg-rose-950/60 text-rose-300 hover:bg-rose-900/70"
+                      >
+                        <UserX className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))
+                )
+              ) : filteredEvents.length === 0 ? (
                 <div className="py-5 text-center text-xs font-semibold text-slate-500">
                   {chatFilter === 'ai'
                     ? 'ШІ-Радар чекає смішні коментарі…'
@@ -774,6 +1092,7 @@ export default function AdminConsole() {
               ) : (
                 filteredEvents.map((ev) => {
                   const isGift = ev.type === 'gift';
+                  const isIgnoredGift = ev.type === 'gift_ignored';
                   const isSystem = ev.type === 'system';
                   const isChat = ev.type === 'chat';
                   const isExpanded = isChat && expandedChatId === ev.id;
@@ -784,13 +1103,15 @@ export default function AdminConsole() {
                       className={`rounded-xl border px-2 py-1 text-[11px] transition ${
                         isGift
                           ? 'border-amber-400/55 bg-gradient-to-r from-amber-950/80 to-[#141a33]'
-                          : isSystem
-                            ? 'border-emerald-400/35 bg-emerald-950/40'
-                            : ev.aiPick
-                              ? 'border-purple-400/65 bg-gradient-to-r from-purple-950/55 to-[#0c1124]'
-                              : isExpanded
-                                ? 'border-amber-400/60 bg-[#121936]'
-                                : 'border-white/5 bg-[#0c1124]'
+                          : isIgnoredGift
+                            ? 'border-white/5 bg-[#090c17] opacity-65'
+                            : isSystem
+                              ? 'border-emerald-400/35 bg-emerald-950/40'
+                              : ev.aiPick
+                                ? 'border-purple-400/65 bg-gradient-to-r from-purple-950/55 to-[#0c1124]'
+                                : isExpanded
+                                  ? 'border-amber-400/60 bg-[#121936]'
+                                  : 'border-white/5 bg-[#0c1124]'
                       }`}
                     >
                       <div
@@ -814,9 +1135,11 @@ export default function AdminConsole() {
                               className={`truncate font-extrabold ${
                                 isGift
                                   ? 'text-amber-300'
-                                  : isSystem
-                                    ? 'text-emerald-300'
-                                    : 'text-slate-200'
+                                  : isIgnoredGift
+                                    ? 'text-slate-400'
+                                    : isSystem
+                                      ? 'text-emerald-300'
+                                      : 'text-slate-200'
                               }`}
                             >
                               {ev.nickname}
@@ -889,9 +1212,32 @@ export default function AdminConsole() {
                             type="button"
                             disabled={roastBusyId === ev.id}
                             onClick={() => handleAiRoast(ev)}
-                            className="ml-auto h-7 rounded-lg border border-purple-400/70 bg-purple-600/35 px-2 text-[9.5px] font-black text-purple-100 disabled:opacity-50"
+                            className="h-7 rounded-lg border border-purple-400/70 bg-purple-600/35 px-2 text-[9.5px] font-black text-purple-100 disabled:opacity-50"
                           >
-                            {roastBusyId === ev.id ? '⏳…' : '🤖 Прожарити ШІ'}
+                            {roastBusyId === ev.id ? '⏳…' : '🤖 Прожарити'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={topicBusyId === ev.id}
+                            onClick={() => handleChatTopicWord(ev)}
+                            className="h-7 rounded-lg border border-amber-300/60 bg-amber-500/25 px-2 text-[9.5px] font-black text-amber-100 disabled:opacity-50"
+                          >
+                            {topicBusyId === ev.id ? '⏳…' : '👑 Слово по темі'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              actions.addDjTrackManual({
+                                uniqueId: ev.uniqueId,
+                                nickname: ev.nickname,
+                                avatar: ev.avatar,
+                                trackTitle: ev.text,
+                              });
+                              setExpandedChatId(null);
+                            }}
+                            className="h-7 rounded-lg border border-emerald-400/55 bg-emerald-500/20 px-2 text-[9.5px] font-black text-emerald-200"
+                          >
+                            🎵 В трек
                           </button>
                         </div>
                       )}
@@ -1051,23 +1397,40 @@ export default function AdminConsole() {
 
               <button
                 type="button"
-                onClick={() => actions.triggerTestEvent('rose')}
-                className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-rose-400/55 bg-rose-950/65 px-1.5 py-2 text-center text-[10px] font-black text-rose-100 transition active:scale-95"
+                onClick={() => actions.triggerTestEvent('tier1')}
+                className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-amber-400/55 bg-amber-950/65 px-1.5 py-2 text-center text-[10px] font-black text-amber-100 transition active:scale-95"
               >
-                <span className="text-sm leading-none" aria-hidden="true">🌹</span>
-                <span>Тест Троянди</span>
+                <span className="text-sm leading-none" aria-hidden="true">🍩</span>
+                <span>Тест Спіну (30🪙)</span>
               </button>
             </div>
           </div>
 
           {/* =======================================================
-              🎮 ПРАВИЛА ГРИ
+              🎮 ПРАВИЛА ГРИ + SAFE ZONE + AFK
              ======================================================= */}
           <div className="space-y-2.5 rounded-2xl border border-sky-400/40 bg-[#0a1024] p-3">
             <h2 className="font-score flex items-center gap-1.5 text-xs text-sky-300">
               <Gamepad2 className="h-4 w-4" aria-hidden="true" />
-              <span>🎮 ПРАВИЛА ГРИ</span>
+              <span>🎮 ПРАВИЛА ГРИ ТА ЕКРАН</span>
             </h2>
+
+            <div>
+              <div className="flex justify-between text-[11px] font-bold text-slate-200">
+                <label htmlFor="safe-zone-range">Відступ зверху (Safe Zone TikTok)</label>
+                <span className="tabular-nums text-amber-300">{gameRules.topSafeZonePx ?? 114}px</span>
+              </div>
+              <input
+                id="safe-zone-range"
+                type="range"
+                min="80"
+                max="180"
+                step="2"
+                value={gameRules.topSafeZonePx ?? 114}
+                onChange={(e) => actions.updateGameRules({ topSafeZonePx: Number(e.target.value) })}
+                className="w-full accent-amber-400"
+              />
+            </div>
 
             <div>
               <div className="mb-1 text-[11px] font-bold text-slate-300">
@@ -1175,6 +1538,80 @@ export default function AdminConsole() {
               />
             </div>
 
+            <div>
+              <div className="flex justify-between text-[11px] font-bold text-slate-200">
+                <label htmlFor="like-goal-range">Ціль Лайків для Народного Спіну</label>
+                <span className="tabular-nums text-rose-300">
+                  ❤️ {Number(gameRules.likeGoal ?? 10000).toLocaleString('uk-UA')}
+                </span>
+              </div>
+              <input
+                id="like-goal-range"
+                type="range"
+                min="1000"
+                max="50000"
+                step="500"
+                value={gameRules.likeGoal ?? 10000}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  actions.updateGameRules({ likeGoal: val });
+                }}
+                className="w-full accent-rose-400"
+              />
+              <div className="mt-1 grid grid-cols-4 gap-1">
+                {[1000, 5000, 10000, 25000].map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    onClick={() => actions.updateGameRules({ likeGoal: v })}
+                    className={`rounded-lg border py-1 text-[9.5px] font-black ${
+                      Number(gameRules.likeGoal ?? 10000) === v
+                        ? 'border-rose-400 bg-rose-500/20 text-rose-200'
+                        : 'border-white/10 bg-[#050711] text-slate-400'
+                    }`}
+                  >
+                    {v / 1000}k
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-[11px]">
+              <div>
+                <label htmlFor="afk-timeout-select" className="mb-1 block font-bold text-slate-300">
+                  AFK-виліт із рейтингу
+                </label>
+                <select
+                  id="afk-timeout-select"
+                  value={gameRules.afkTimeoutMinutes ?? 5}
+                  onChange={(e) =>
+                    actions.updateGameRules({ afkTimeoutMinutes: Number(e.target.value) })
+                  }
+                  className="w-full rounded-xl border border-white/15 bg-[#050711] px-2.5 py-2 text-xs font-bold text-white"
+                >
+                  <option value="2">Через 2 хв</option>
+                  <option value="3">Через 3 хв</option>
+                  <option value="5">Через 5 хв (стандарт)</option>
+                  <option value="10">Через 10 хв</option>
+                  <option value="0">Вимкнено</option>
+                </select>
+              </div>
+
+              <label className="flex cursor-pointer items-center justify-between self-end rounded-xl border border-white/10 bg-[#050711]/75 px-2.5 py-2 font-bold text-slate-200">
+                <span>Авто-меми</span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  switch=""
+                  checked={gameRules.autoMemesEnabled !== false}
+                  onChange={(e) =>
+                    actions.updateGameRules({ autoMemesEnabled: e.target.checked })
+                  }
+                  className="h-4 w-7"
+                />
+              </label>
+            </div>
+
             <div className="grid grid-cols-2 gap-2 text-[11px]">
               <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-[#050711]/75 px-2.5 py-2 font-bold text-slate-200">
                 <span>Авто-перехід раунду</span>
@@ -1207,87 +1644,152 @@ export default function AdminConsole() {
           </div>
 
           {/* =======================================================
-              🎁 ОЧКИ ТА ПОДАРУНКИ
+              🎁 4-TIER ПОДАРУНКИ, ОЧКИ ТА /vip КОД
              ======================================================= */}
           <div className="space-y-2.5 rounded-2xl border border-amber-400/45 bg-[#0a1024] p-3">
-            <h2 className="font-score flex items-center gap-1.5 text-xs text-amber-300">
-              <Coins className="h-4 w-4" aria-hidden="true" />
-              <span>🎁 ОЧКИ ТА ПОДАРУНКИ</span>
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-score flex items-center gap-1.5 text-xs text-amber-300">
+                <Coins className="h-4 w-4" aria-hidden="true" />
+                <span>🎁 ОЧКИ, 4-TIER ТА /vip</span>
+              </h2>
+              <button
+                type="button"
+                onClick={async () => {
+                  const inv = await actions.createVipPin({
+                    nickname: 'Король Чату',
+                    giftName: 'Ручний VIP PIN',
+                  });
+                  if (inv?.pin) handleCopyVipLink(inv.pin);
+                }}
+                className="flex items-center gap-1 rounded-xl border border-amber-400/60 bg-amber-500/20 px-2.5 py-1 text-[10px] font-black text-amber-200 hover:bg-amber-500/30"
+              >
+                <KeyRound className="h-3 w-3" />
+                <span>Створити VIP-код</span>
+              </button>
+            </div>
 
-            <div className="grid grid-cols-2 gap-2 text-[11px]">
+            {vipInvites.length > 0 && (
+              <div className="space-y-1">
+                {vipInvites.slice(0, 3).map((inv) => (
+                  <div
+                    key={inv.pin}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-amber-400/35 bg-amber-950/35 px-2.5 py-1.5 text-[10.5px]"
+                  >
+                    <span className="font-bold text-amber-200">
+                      🔑 PIN: <strong className="font-score text-white">{inv.pin}</strong> ({inv.nickname})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyVipLink(inv.pin)}
+                      className="rounded-lg bg-amber-400 px-2 py-0.5 text-[9.5px] font-black text-black"
+                    >
+                      {copiedVipPin === inv.pin ? 'Скопійовано ✓' : 'Копіювати /vip'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="grid grid-cols-3 gap-2 text-[11px]">
               <div>
                 <label htmlFor="pts-per-letter" className="mb-1 block font-bold text-slate-300">
-                  Бали за літеру
+                  За літеру
                 </label>
                 <input
                   id="pts-per-letter"
                   type="number"
                   min="0"
                   max="5000"
-                  step="10"
-                  value={scoring.pointsPerLetter ?? 50}
+                  step="5"
+                  value={scoring.pointsPerLetter ?? 40}
                   onChange={(e) =>
                     actions.updateScoringSettings({ pointsPerLetter: Number(e.target.value) })
                   }
-                  className="w-full rounded-xl border border-white/15 bg-[#050711] px-2.5 py-1.5 text-xs font-extrabold text-white"
+                  className="w-full rounded-xl border border-white/15 bg-[#050711] px-2 py-1.5 text-xs font-extrabold text-white"
                 />
               </div>
               <div>
                 <label htmlFor="pts-per-word" className="mb-1 block font-bold text-slate-300">
-                  Бали за слово
+                  За слово
                 </label>
                 <input
                   id="pts-per-word"
                   type="number"
                   min="0"
                   max="25000"
-                  step="50"
-                  value={scoring.pointsPerWord ?? 300}
+                  step="25"
+                  value={scoring.pointsPerWord ?? 250}
                   onChange={(e) =>
                     actions.updateScoringSettings({ pointsPerWord: Number(e.target.value) })
                   }
-                  className="w-full rounded-xl border border-white/15 bg-[#050711] px-2.5 py-1.5 text-xs font-extrabold text-white"
+                  className="w-full rounded-xl border border-white/15 bg-[#050711] px-2 py-1.5 text-xs font-extrabold text-white"
                 />
               </div>
               <div>
                 <label htmlFor="pts-per-diamond" className="mb-1 block font-bold text-slate-300">
-                  Бали за 1 монету (💎)
+                  За 1🪙 бонус
                 </label>
                 <input
                   id="pts-per-diamond"
                   type="number"
                   min="0"
                   max="5000"
-                  step="5"
-                  value={scoring.pointsPerDiamond ?? 25}
+                  step="1"
+                  value={scoring.pointsPerDiamond ?? 5}
                   onChange={(e) =>
                     actions.updateScoringSettings({ pointsPerDiamond: Number(e.target.value) })
                   }
-                  className="w-full rounded-xl border border-white/15 bg-[#050711] px-2.5 py-1.5 text-xs font-extrabold text-white"
-                />
-              </div>
-              <div>
-                <label htmlFor="gift-base-bonus" className="mb-1 block font-bold text-slate-300">
-                  Мін. бонус подарунка
-                </label>
-                <input
-                  id="gift-base-bonus"
-                  type="number"
-                  min="0"
-                  max="5000"
-                  step="10"
-                  value={scoring.giftBaseBonus ?? 50}
-                  onChange={(e) =>
-                    actions.updateScoringSettings({ giftBaseBonus: Number(e.target.value) })
-                  }
-                  className="w-full rounded-xl border border-white/15 bg-[#050711] px-2.5 py-1.5 text-xs font-extrabold text-white"
+                  className="w-full rounded-xl border border-white/15 bg-[#050711] px-2 py-1.5 text-xs font-extrabold text-white"
                 />
               </div>
             </div>
 
-            <p className="rounded-lg border border-amber-400/20 bg-amber-950/30 px-2.5 py-1 text-[10.5px] font-bold text-amber-200">
-              🌹 Зараз 1 Троянда (1💎) одразу дає +{rosePreviewPoints} балів у рейтинг
+            <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+              {[
+                { label: '🍩 Tier 1 (Спін)', minKey: 'tier1MinCoins', ptsKey: 'tier1BasePoints', defMin: 30, defPts: 500 },
+                { label: '🧢 Tier 2 (DJ)', minKey: 'tier2MinCoins', ptsKey: 'tier2BasePoints', defMin: 99, defPts: 1000 },
+                { label: '🕶️ Tier 3 (Рейд)', minKey: 'tier3MinCoins', ptsKey: 'tier3BasePoints', defMin: 199, defPts: 2000 },
+                { label: '💸 Tier 4 (Король)', minKey: 'tier4MinCoins', ptsKey: 'tier4BasePoints', defMin: 500, defPts: 5000 },
+              ].map((t) => (
+                <div
+                  key={t.minKey}
+                  className="rounded-xl border border-white/10 bg-[#050711]/85 p-2 space-y-1"
+                >
+                  <div className="font-black text-amber-200">{t.label}</div>
+                  <div className="flex items-center gap-1">
+                    <span className="text-slate-400">від</span>
+                    <input
+                      type="number"
+                      min="1"
+                      max="50000"
+                      value={scoring[t.minKey] ?? t.defMin}
+                      onChange={(e) =>
+                        actions.updateScoringSettings({ [t.minKey]: Number(e.target.value) })
+                      }
+                      aria-label={`${t.label} мін монет`}
+                      className="w-14 rounded border border-white/15 bg-[#0b1124] px-1.5 py-0.5 text-[11px] font-black text-white"
+                    />
+                    <span className="text-slate-400">🪙</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max="50000"
+                      step="100"
+                      value={scoring[t.ptsKey] ?? t.defPts}
+                      onChange={(e) =>
+                        actions.updateScoringSettings({ [t.ptsKey]: Number(e.target.value) })
+                      }
+                      aria-label={`${t.label} бали`}
+                      className="w-16 rounded border border-white/15 bg-[#0b1124] px-1.5 py-0.5 text-[11px] font-black text-emerald-300"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <p className="rounded-lg border border-amber-400/20 bg-amber-950/30 px-2.5 py-1.5 text-[10.5px] font-bold text-amber-200">
+              🚫 Подарунки &lt; {scoring.tier1MinCoins ?? 30}🪙 ігноруються. 🍩 Пончик (
+              {scoring.tier1MinCoins ?? 30}🪙) дає одразу +{tier1PreviewPoints} б. і крутить барабан!
             </p>
 
             <div>
@@ -1748,12 +2250,12 @@ export default function AdminConsole() {
 
             <div className="grid grid-cols-2 gap-1.5">
               {[
-                { k: 'rose', label: '🌹 Троянда' },
-                { k: 'combo', label: '🔥 Комбо ×5' },
-                { k: 'box', label: '📦 Чорна скринька' },
-                { k: 'sniper', label: '🎯 Снайпер-удар' },
-                { k: 'galaxy', label: '👑 Галактика' },
-                { k: 'like100', label: '⚡ 100% Лайків' },
+                { k: 'ignored1', label: '🚫 Тест 1🪙 (ігнор)' },
+                { k: 'tier1', label: '🍩 Тест Tier 1 (30🪙)' },
+                { k: 'tier2', label: '🧢 Тест Tier 2 DJ (99🪙)' },
+                { k: 'tier3', label: '🕶️ Тест Tier 3 Рейд (199🪙)' },
+                { k: 'tier4', label: '💸 Тест Tier 4 Король (500🪙)' },
+                { k: 'like100', label: '⚡ 100% Лайків (Народний)' },
                 { k: 'blitz', label: '🚨 Бліц x2' },
                 { k: 'win', label: '🏆 Вгадали слово' },
               ].map((t) => (
@@ -1761,11 +2263,34 @@ export default function AdminConsole() {
                   key={t.k}
                   type="button"
                   onClick={() => actions.triggerTestEvent(t.k)}
-                  className="rounded-xl border border-white/15 bg-[#121936] px-2.5 py-2 text-left text-[11px] font-extrabold text-slate-100 hover:border-amber-400/50 active:scale-95"
+                  className="rounded-xl border border-white/15 bg-[#121936] px-2 py-2 text-left text-[10.5px] font-extrabold text-slate-100 hover:border-amber-400/50 active:scale-95"
                 >
                   {t.label}
                 </button>
               ))}
+            </div>
+
+            <div className="flex gap-1.5 border-t border-white/10 pt-2">
+              <select
+                id="wheel-sector-test-select"
+                aria-label="Сектор колеса для тесту"
+                value={testSectorId}
+                onChange={(e) => setTestSectorId(e.target.value)}
+                className="min-w-0 flex-1 rounded-xl border border-white/15 bg-[#050711] px-2.5 py-2 text-xs font-bold text-white"
+              >
+                {WHEEL_SECTORS.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => actions.triggerTestSector(testSectorId)}
+                className="shrink-0 rounded-xl bg-amber-400 px-3 py-2 text-xs font-black text-slate-950 active:scale-95"
+              >
+                🎡 Тест сектора
+              </button>
             </div>
           </div>
 
@@ -1861,21 +2386,20 @@ export default function AdminConsole() {
 
             <div>
               <label htmlFor="like-target-select" className="mb-1 block text-xs font-bold text-slate-300">
-                Ціль Шкали Лайків
+                Швидкий вибір Цілі Лайків
               </label>
               <select
                 id="like-target-select"
-                value={likeMeter?.customTarget || 'AUTO'}
-                onChange={(e) =>
-                  actions.setLikeTarget(e.target.value === 'AUTO' ? null : Number(e.target.value))
-                }
+                value={likeMeter?.target || 10000}
+                onChange={(e) => actions.updateGameRules({ likeGoal: Number(e.target.value) })}
                 className="w-full rounded-xl border border-white/15 bg-[#050711] px-3 py-2 text-xs font-bold text-white"
               >
-                <option value="AUTO">Адаптивна (150 тихо / 500 норм / 1000 натовп)</option>
-                <option value="150">Фіксована: 150 лайків</option>
-                <option value="500">Фіксована: 500 лайків</option>
-                <option value="1000">Фіксована: 1000 лайків</option>
-                <option value="1500">Фіксована: 1500 лайків</option>
+                <option value="1000">1 000 лайків</option>
+                <option value="3000">3 000 лайків</option>
+                <option value="5000">5 000 лайків</option>
+                <option value="10000">10 000 лайків (стандарт)</option>
+                <option value="25000">25 000 лайків</option>
+                <option value="50000">50 000 лайків</option>
               </select>
             </div>
 

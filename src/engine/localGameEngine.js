@@ -32,6 +32,7 @@ export class LocalDemoEngine {
     onLetterMemeSync,
     onMusicSync,
     onBotSpeak,
+    onBotStop,
     onRoast,
     onGiftAlert,
     onLikeExplosion,
@@ -45,6 +46,7 @@ export class LocalDemoEngine {
     this.onLetterMemeSync = onLetterMemeSync || (() => {});
     this.onMusicSync = onMusicSync || (() => {});
     this.onBotSpeak = onBotSpeak || (() => {});
+    this.onBotStop = onBotStop || (() => {});
     this.onRoast = onRoast || (() => {});
     this.onGiftAlert = onGiftAlert || (() => {});
     this.onLikeExplosion = onLikeExplosion || (() => {});
@@ -110,6 +112,12 @@ export class LocalDemoEngine {
         this.onBotSpeak(payload);
         if (this.role === 'admin') {
           this.channel?.postMessage({ type: 'bot:speak', payload });
+        }
+      },
+      onBotStop: () => {
+        this.onBotStop();
+        if (this.role === 'admin') {
+          this.channel?.postMessage({ type: 'bot:stop' });
         }
       },
       onRoast: (payload) => {
@@ -183,6 +191,18 @@ export class LocalDemoEngine {
         this.onMusicSync({ requestTrack: true });
       } else if (msg.type === 'wheel:landed') {
         this.core.resolveSpinEvent(msg.eventId);
+      } else if (msg.type === 'vip:verify') {
+        this.channel?.postMessage({
+          type: 'vip:verify-res',
+          requestId: msg.requestId,
+          result: this.core.verifyVipPin(msg.pin),
+        });
+      } else if (msg.type === 'vip:submit') {
+        this.channel?.postMessage({
+          type: 'vip:submit-res',
+          requestId: msg.requestId,
+          result: this.core.submitVipWord(msg.payload || {}),
+        });
       }
     } else {
       if (msg.type === 'admin:hello' || (msg.type === 'state:sync' && msg.from === 'admin')) {
@@ -200,6 +220,8 @@ export class LocalDemoEngine {
         this.onLetterMeme(msg.payload);
       } else if (msg.type === 'bot:speak') {
         this.onBotSpeak(msg.payload);
+      } else if (msg.type === 'bot:stop') {
+        this.onBotStop();
       } else if (msg.type === 'roast:trigger') {
         this.onRoast(msg.payload);
       } else if (msg.type === 'gift:alert') {
@@ -318,6 +340,46 @@ export class LocalDemoEngine {
     this.core?.speakCustomBotText(text, true);
   }
 
+  playDjTrack(trackId) {
+    return this.core?.playDjTrack(trackId);
+  }
+
+  stopDjTrack(trackId = null) {
+    return this.core?.stopDjTrack(trackId);
+  }
+
+  rejectDjTrack(trackId) {
+    return this.core?.rejectDjTrack(trackId);
+  }
+
+  editDjTrack(trackId, title) {
+    return this.core?.editDjTrack(trackId, title);
+  }
+
+  addDjTrackManual(payload) {
+    return this.core?.addDjTrackManual(payload);
+  }
+
+  kickPlayer(uniqueId) {
+    return this.core?.kickPlayer(uniqueId);
+  }
+
+  createVipPin(payload) {
+    return this.core?.createVipPin(payload);
+  }
+
+  approveVipRequest(requestId, generatedWordObj = null) {
+    return this.core?.approveVipRequest(requestId, generatedWordObj);
+  }
+
+  rejectVipRequest(requestId) {
+    return this.core?.rejectVipRequest(requestId);
+  }
+
+  triggerTestSector(sectorIdOrIndex) {
+    return this.core?.triggerTestSector(sectorIdOrIndex);
+  }
+
   playSfx(sfxId) {
     this.onSfx(sfxId);
     this.channel?.postMessage({ type: 'sfx:play', sfxId });
@@ -417,7 +479,6 @@ export class LocalDemoEngine {
       avatar: getDiceBearAvatar(bot.uniqueId),
     };
 
-    // Simulate TikTok tap-likes alongside messages
     if (Math.random() < (profile === 'crowd' ? 0.85 : 0.45)) {
       const likeCount = profile === 'crowd' ? 10 + Math.floor(Math.random() * 25) : 3 + Math.floor(Math.random() * 9);
       this.core.handleLike(user, likeCount);
@@ -438,10 +499,12 @@ export class LocalDemoEngine {
       const guess = FUNNY_WRONG_GUESSES[Math.floor(Math.random() * FUNNY_WRONG_GUESSES.length)];
       this.core.handleChatMessage(user, guess);
     } else if (roll < 0.96) {
-      const isTier2 = Math.random() < 0.25;
+      const isDonut = Math.random() < 0.35;
       this.core.handleGift(user, {
-        giftName: isTier2 ? 'Капелюх 🎩' : 'Троянда 🌹',
-        diamondCount: isTier2 ? 29 : 1,
+        giftName: isDonut ? 'Пончик 🍩' : 'Троянда 🌹',
+        unitDiamonds: isDonut ? 30 : 1,
+        repeatCount: 1,
+        diamondCount: isDonut ? 30 : 1,
       });
     } else {
       const openCount = this.core.revealedMask.filter(Boolean).length;
@@ -455,58 +518,8 @@ export class LocalDemoEngine {
   }
 
   triggerTestEvent(kind) {
-    if (!this.core) return;
-    const bot = SIM_BOTS[Math.floor(Math.random() * SIM_BOTS.length)];
-    const user = {
-      uniqueId: bot.uniqueId,
-      nickname: bot.nickname,
-      avatar: getDiceBearAvatar(bot.uniqueId),
-    };
-    if (kind === 'rose') {
-      this.core.handleGift(user, {
-        giftName: 'Троянда 🌹',
-        unitDiamonds: 1,
-        repeatCount: 1,
-        diamondCount: 1,
-      });
-    } else if (kind === 'combo') {
-      for (let i = 0; i < 5; i += 1) {
-        this.core.handleGift(user, {
-          giftName: 'Троянда 🌹',
-          unitDiamonds: 1,
-          repeatCount: 1,
-          diamondCount: 1,
-          aggregateCombo: true,
-        });
-      }
-    } else if (kind === 'box') {
-      this.core.handleGift(user, {
-        giftName: 'Неонова Скринька 📦',
-        unitDiamonds: 49,
-        repeatCount: 1,
-        diamondCount: 49,
-      });
-    } else if (kind === 'sniper') {
-      this.core.handleGift(user, {
-        giftName: 'Снайпер-Промінь 🎯',
-        unitDiamonds: 199,
-        repeatCount: 1,
-        diamondCount: 199,
-      });
-    } else if (kind === 'galaxy') {
-      this.core.handleGift(user, {
-        giftName: 'Галактика 🌌',
-        unitDiamonds: 1000,
-        repeatCount: 1,
-        diamondCount: 1000,
-      });
-    } else if (kind === 'like100') {
-      this.core.handleLike(user, Math.max(150, this.core.likeMeter.target));
-    } else if (kind === 'blitz') {
-      this.core.triggerBlitzRound();
-    } else if (kind === 'win') {
-      this.core.handleChatMessage(user, this.core.currentWord.word);
-    }
+    if (!this.core) return null;
+    return this.core.triggerTestEvent(kind);
   }
 
   destroy() {

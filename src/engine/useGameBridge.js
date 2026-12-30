@@ -86,6 +86,7 @@ function loadHostPrefs() {
   const defaults = {
     gameRules: { ...DEFAULT_GAME_RULES },
     scoring: { ...DEFAULT_SCORING },
+    botSoundEnabled: true,
   };
   try {
     const raw = localStorage.getItem(HOST_PREFS_KEY);
@@ -94,6 +95,8 @@ function loadHostPrefs() {
       return {
         gameRules: { ...DEFAULT_GAME_RULES, ...(parsed?.gameRules || {}) },
         scoring: { ...DEFAULT_SCORING, ...(parsed?.scoring || {}) },
+        botSoundEnabled:
+          typeof parsed?.botSoundEnabled === 'boolean' ? parsed.botSoundEnabled : true,
       };
     }
   } catch {
@@ -236,13 +239,15 @@ export function useGameBridge(role = 'viewer', options = {}) {
     setConn(next);
   }, []);
 
-  // Sync background music engine preset + play state + host voice auto-ducking
+  // Sync background music engine preset + play state + DJ pause + host voice auto-ducking
   useEffect(() => {
     if (silentMirror) return;
     const settings = gameState?.settings;
+    const djPlaying = Boolean(gameState?.activeDjTrack);
     const musicShouldPlay =
       audioUnlocked &&
       settings?.musicEnabled !== false &&
+      !djPlaying &&
       (role === 'viewer' || localMusicPreview);
 
     if (settings?.effectiveMusicPreset) {
@@ -253,6 +258,7 @@ export function useGameBridge(role = 'viewer', options = {}) {
     audioUnlocked,
     gameState?.settings?.musicEnabled,
     gameState?.settings?.effectiveMusicPreset,
+    gameState?.activeDjTrack,
     localMusicPreview,
     role,
     silentMirror,
@@ -261,13 +267,17 @@ export function useGameBridge(role = 'viewer', options = {}) {
   useEffect(() => {
     if (silentMirror) return;
     const botPreset = gameState?.settings?.botVoicePreset || 'announcer';
+    const soundOn = gameState?.settings?.botSoundEnabled !== false;
     const botEnabled =
-      gameState?.settings?.aiMode === 'autopilot' || gameState?.settings?.botEnabled !== false;
+      soundOn &&
+      (gameState?.settings?.aiMode === 'autopilot' || gameState?.settings?.botEnabled !== false);
     ttsBot.setPreset(botPreset);
+    ttsBot.setMuted(!soundOn);
     ttsBot.setEnabled(botEnabled);
   }, [
     gameState?.settings?.botVoicePreset,
     gameState?.settings?.botEnabled,
+    gameState?.settings?.botSoundEnabled,
     gameState?.settings?.aiMode,
     silentMirror,
   ]);
@@ -348,8 +358,14 @@ export function useGameBridge(role = 'viewer', options = {}) {
     };
 
     const handleBotSpeak = (payload) => {
-      if (!silentMirror && role === 'viewer' && payload?.text) {
+      if (!silentMirror && role === 'viewer' && payload?.text && !ttsBot.muted && ttsBot.enabled) {
         ttsBot.speak(payload);
+      }
+    };
+
+    const handleBotStop = () => {
+      if (!silentMirror) {
+        ttsBot.stop();
       }
     };
 
@@ -391,6 +407,7 @@ export function useGameBridge(role = 'viewer', options = {}) {
         },
         onLetterMeme: handleLetterMemePlay,
         onBotSpeak: handleBotSpeak,
+        onBotStop: handleBotStop,
         onRoast: handleRoastTrigger,
         onGiftAlert: handleGiftAlert,
         onLikeExplosion: handleLikeExplosion,
@@ -424,6 +441,9 @@ export function useGameBridge(role = 'viewer', options = {}) {
       if (role === 'admin') {
         engine.updateGameRules(hostPrefsRef.current.gameRules);
         engine.updateScoringSettings(hostPrefsRef.current.scoring);
+        if (typeof hostPrefsRef.current.botSoundEnabled === 'boolean') {
+          engine.updateAudioSettings({ botSoundEnabled: hostPrefsRef.current.botSoundEnabled });
+        }
       }
       setGameState(engine.getState());
 
@@ -495,6 +515,11 @@ export function useGameBridge(role = 'viewer', options = {}) {
         rtcHostRef.current?.setSocket(socket);
         socket.emit('admin:set-game-rules', hostPrefsRef.current.gameRules);
         socket.emit('admin:set-scoring', hostPrefsRef.current.scoring);
+        if (typeof hostPrefsRef.current.botSoundEnabled === 'boolean') {
+          socket.emit('admin:set-audio-settings', {
+            botSoundEnabled: hostPrefsRef.current.botSoundEnabled,
+          });
+        }
         Object.values(customMemesRef.current).forEach((item) => {
           if (item?.slot && item?.dataUrl) socket.emit('meme:upload', item);
         });
@@ -535,6 +560,7 @@ export function useGameBridge(role = 'viewer', options = {}) {
 
     socket.on('letter:meme-play', handleLetterMemePlay);
     socket.on('bot:speak', handleBotSpeak);
+    socket.on('bot:stop', handleBotStop);
     socket.on('roast:trigger', handleRoastTrigger);
     socket.on('gift:alert', handleGiftAlert);
     socket.on('like:explosion', handleLikeExplosion);
@@ -812,6 +838,17 @@ export function useGameBridge(role = 'viewer', options = {}) {
       }
     },
     updateAudioSettings: (patch) => {
+      if (typeof patch?.botSoundEnabled === 'boolean') {
+        hostPrefsRef.current = {
+          ...hostPrefsRef.current,
+          botSoundEnabled: patch.botSoundEnabled,
+        };
+        saveHostPrefs(hostPrefsRef.current);
+        ttsBot.setMuted(!patch.botSoundEnabled);
+        if (!patch.botSoundEnabled) {
+          ttsBot.stop();
+        }
+      }
       if (conn.mode === 'live' && socketRef.current?.connected) {
         socketRef.current.emit('admin:set-audio-settings', patch);
       } else {
@@ -1014,6 +1051,94 @@ export function useGameBridge(role = 'viewer', options = {}) {
         demoRef.current?.speakBotText(roast.roastText);
       }
       return { ok: true, roast };
+    },
+    playDjTrack: (trackId) => {
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('admin:dj-play', { trackId });
+      } else {
+        demoRef.current?.playDjTrack(trackId);
+      }
+    },
+    stopDjTrack: (trackId = null) => {
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('admin:dj-stop', { trackId });
+      } else {
+        demoRef.current?.stopDjTrack(trackId);
+      }
+    },
+    rejectDjTrack: (trackId) => {
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('admin:dj-reject', { trackId });
+      } else {
+        demoRef.current?.rejectDjTrack(trackId);
+      }
+    },
+    editDjTrack: (trackId, title) => {
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('admin:dj-edit', { trackId, title });
+      } else {
+        demoRef.current?.editDjTrack(trackId, title);
+      }
+    },
+    addDjTrackManual: (payload) => {
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('admin:dj-add', payload);
+      } else {
+        demoRef.current?.addDjTrackManual(payload);
+      }
+    },
+    kickPlayer: (uniqueId) => {
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('admin:kick-player', { uniqueId });
+      } else {
+        demoRef.current?.kickPlayer(uniqueId);
+      }
+    },
+    createVipPin: async (payload = {}) => {
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        return new Promise((resolve) => {
+          socketRef.current.emit('admin:vip-create-pin', payload, (res) => {
+            resolve(res?.invite || null);
+          });
+        });
+      }
+      return demoRef.current?.createVipPin(payload) || null;
+    },
+    approveVipRequest: async (requestId, reqObj = null) => {
+      const apiKey = geminiKeyRef.current || '';
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        return new Promise((resolve) => {
+          socketRef.current.emit('admin:vip-approve', { requestId, apiKey }, (res) => {
+            resolve(res || { ok: false });
+          });
+        });
+      }
+      if (reqObj?.mode === 'topic') {
+        const generated = await generateMemeWord({
+          apiKey,
+          topic: reqObj.text,
+          donorName: reqObj.nickname,
+          allWords: WORDS,
+        });
+        const ok = demoRef.current?.approveVipRequest(requestId, generated);
+        return { ok: Boolean(ok), result: generated };
+      }
+      const ok = demoRef.current?.approveVipRequest(requestId);
+      return { ok: Boolean(ok) };
+    },
+    rejectVipRequest: (requestId) => {
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('admin:vip-reject', { requestId });
+      } else {
+        demoRef.current?.rejectVipRequest(requestId);
+      }
+    },
+    triggerTestSector: (sectorId) => {
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('admin:test-sector', { sectorId });
+      } else {
+        demoRef.current?.triggerTestSector(sectorId);
+      }
     },
   };
 

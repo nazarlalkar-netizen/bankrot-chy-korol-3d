@@ -116,6 +116,16 @@ app.get('/avatar', async (req, res) => {
   }
 });
 
+app.post('/api/vip/verify', (req, res) => {
+  const result = engine.verifyVipPin(req.body?.pin);
+  return res.status(200).json(result);
+});
+
+app.post('/api/vip/submit', (req, res) => {
+  const result = engine.submitVipWord(req.body || {});
+  return res.status(200).json(result);
+});
+
 const server = http.createServer(app);
 const io = new SocketIOServer(server, {
   maxHttpBufferSize: 8 * 1024 * 1024, // Supports custom MP3 meme, letter-alphabet, and bg music sync
@@ -150,6 +160,9 @@ export const engine = new GameEngineCore(WORDS, {
   },
   onBotSpeak: (payload) => {
     io.to('viewers').emit('bot:speak', payload);
+  },
+  onBotStop: () => {
+    io.to('viewers').emit('bot:stop');
   },
   onRoast: (payload) => {
     io.to('viewers').emit('roast:trigger', payload);
@@ -209,12 +222,12 @@ function emitOneSimPacket(profile) {
   } else if (roll < 0.91) {
     engine.handleLike(user, profile === 'crowd' ? 35 : 15);
   } else if (roll < 0.97) {
-    const tier2 = Math.random() < 0.25;
+    const isDonut = Math.random() < 0.38;
     engine.handleGift(user, {
-      giftName: tier2 ? 'Капелюх 🎩' : 'Троянда 🌹',
-      unitDiamonds: tier2 ? 29 : 1,
-      repeatCount: profile === 'crowd' ? 3 : 1,
-      diamondCount: tier2 ? 29 : profile === 'crowd' ? 3 : 1,
+      giftName: isDonut ? 'Пончик 🍩' : 'Троянда 🌹',
+      unitDiamonds: isDonut ? 30 : 1,
+      repeatCount: profile === 'crowd' && !isDonut ? 3 : 1,
+      diamondCount: isDonut ? 30 : profile === 'crowd' ? 3 : 1,
     });
   } else {
     const openCount = engine.revealedMask.filter(Boolean).length;
@@ -361,13 +374,13 @@ export function handleIncomingGiftPacket(data, targetEngine = engine) {
   const groupId = String(data?.groupId ?? '');
   const repeatCount = Math.max(1, Number(data?.repeatCount || data?.comboCount || 1));
   const unitDiamonds = Math.max(
-    1,
+    0,
     Number(
-      data?.gift?.diamondCount ??
+      data?.diamondCount ??
+        data?.gift?.diamondCount ??
         data?.giftDetails?.diamondCount ??
-        data?.diamondCount ??
         data?.extendedGiftInfo?.diamond_count ??
-        1
+        0
     )
   );
   const giftName =
@@ -738,6 +751,56 @@ io.on('connection', (socket) => {
   socket.on('admin:roast-comment', (payload) => engine.roastComment(payload));
   socket.on('admin:bot-speak', ({ text }) => engine.speakCustomBotText(text, true));
 
+  // DJ Queue controls
+  socket.on('admin:dj-play', ({ trackId }) => engine.playDjTrack(trackId));
+  socket.on('admin:dj-stop', ({ trackId } = {}) => engine.stopDjTrack(trackId));
+  socket.on('admin:dj-reject', ({ trackId }) => engine.rejectDjTrack(trackId));
+  socket.on('admin:dj-edit', ({ trackId, title }) => engine.editDjTrack(trackId, title));
+  socket.on('admin:dj-add', (payload) => engine.addDjTrackManual(payload || {}));
+
+  // Player moderation
+  socket.on('admin:kick-player', ({ uniqueId }) => engine.kickPlayer(uniqueId));
+
+  // VIP Secret Word controls
+  socket.on('admin:vip-create-pin', (payload, ack) => {
+    const inv = engine.createVipPin(payload || {});
+    ack?.({ ok: true, invite: inv });
+  });
+  socket.on('admin:vip-approve', async ({ requestId, apiKey } = {}, ack) => {
+    try {
+      const reqItem = (engine.pendingVipRequests || []).find((r) => r.id === requestId);
+      if (!reqItem) {
+        ack?.({ ok: false, error: 'Заявку не знайдено' });
+        return;
+      }
+      if (reqItem.mode === 'topic') {
+        const key = String(apiKey || process.env.GEMINI_API_KEY || '').trim();
+        const generated = await generateMemeWord({
+          apiKey: key,
+          topic: reqItem.text,
+          donorName: reqItem.nickname,
+          allWords: WORDS,
+          seenIds: Array.from(engine.seenWordIds || []),
+        });
+        const ok = engine.approveVipRequest(requestId, generated);
+        ack?.({ ok, result: generated });
+        return;
+      }
+      const ok = engine.approveVipRequest(requestId);
+      ack?.({ ok });
+    } catch (err) {
+      ack?.({ ok: false, error: err?.message || 'VIP approve error' });
+    }
+  });
+  socket.on('admin:vip-reject', ({ requestId }) => engine.rejectVipRequest(requestId));
+
+  socket.on('vip:verify', ({ pin }, ack) => {
+    ack?.(engine.verifyVipPin(pin));
+  });
+  socket.on('vip:submit', (payload, ack) => {
+    ack?.(engine.submitVipWord(payload || {}));
+  });
+
   socket.on('admin:ai-verify-key', async ({ apiKey }, ack) => {
     const key = String(apiKey || process.env.GEMINI_API_KEY || '').trim();
     const res = await verifyGeminiApiKey(key);
@@ -859,58 +922,15 @@ io.on('connection', (socket) => {
   socket.on('admin:sim-toggle', ({ running, intensity, profile }) =>
     setServerSimulator(running, intensity, profile)
   );
+  socket.on('admin:test-sector', ({ sectorId }) => {
+    engine.triggerTestSector(sectorId);
+  });
   socket.on('admin:test-event', ({ kind }) => {
-    const bot = SIM_BOTS[Math.floor(Math.random() * SIM_BOTS.length)];
-    const user = {
-      uniqueId: bot.uniqueId,
-      nickname: bot.nickname,
-      avatar: getDiceBearAvatar(bot.uniqueId),
-    };
-    if (kind === 'rose') {
+    if (['ignored1', 'rose', 'tier1', 'tier2', 'tier3', 'tier4', 'box', 'sniper', 'galaxy'].includes(kind)) {
       engine.tiktokStatus.lastTikTokEventAt = Date.now();
       engine.tiktokStatus.giftsCount = (engine.tiktokStatus.giftsCount || 0) + 1;
-      engine.handleGift(user, {
-        giftName: 'Троянда 🌹',
-        unitDiamonds: 1,
-        repeatCount: 1,
-        diamondCount: 1,
-      });
-    } else if (kind === 'combo') {
-      engine.handleGift(user, {
-        giftName: 'Троянда 🌹',
-        unitDiamonds: 1,
-        repeatCount: 5,
-        diamondCount: 5,
-      });
-    } else if (kind === 'box') {
-      engine.handleGift(user, {
-        giftName: 'Неонова Скринька 📦',
-        unitDiamonds: 49,
-        repeatCount: 1,
-        diamondCount: 49,
-      });
-    } else if (kind === 'sniper') {
-      engine.handleGift(user, {
-        giftName: 'Снайпер-Промінь 🎯',
-        unitDiamonds: 199,
-        repeatCount: 1,
-        diamondCount: 199,
-      });
-    } else if (kind === 'galaxy') {
-      engine.handleGift(user, {
-        giftName: 'Галактика 🌌',
-        unitDiamonds: 1000,
-        repeatCount: 1,
-        diamondCount: 1000,
-      });
-    } else if (kind === 'like100') {
-      const need = Math.max(150, engine._getLikeTarget() - engine.likeMeter.current);
-      engine.handleLike(user, need);
-    } else if (kind === 'blitz') {
-      engine.triggerBlitzRound();
-    } else if (kind === 'win') {
-      engine.handleChatMessage(user, engine.currentWord.word);
     }
+    engine.triggerTestEvent(kind);
   });
 
   socket.on('wheel:landed', ({ eventId }) => engine.resolveSpinEvent(eventId));

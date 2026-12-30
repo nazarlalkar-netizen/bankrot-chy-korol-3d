@@ -204,7 +204,10 @@ class SoundEngine {
       if (ok) return;
     }
 
-    if (this.staticProbeCache.get(`slot:${s}`) !== false) {
+    if (
+      import.meta.env?.VITE_STATIC_SOUNDS === 'true' &&
+      this.staticProbeCache.get(`slot:${s}`) !== false
+    ) {
       const staticUrl = `/sounds/memes/slot-${s}.mp3`;
       const ok = await this._playAudioUrl(`static:slot:${s}`, staticUrl, true);
       if (ok) {
@@ -587,6 +590,16 @@ class SoundEngine {
         break;
       case 'cash':
         this.playMeme(8);
+        break;
+      case 'fart':
+        this.playLetterMeme('Ь');
+        break;
+      case 'shield_break':
+        this.playBoxOpen();
+        this.playWrongLetter();
+        break;
+      case 'tension':
+        this.playDrumroll();
         break;
       case 'wrong':
         this.playWrongLetter();

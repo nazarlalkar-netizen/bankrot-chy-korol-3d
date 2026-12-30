@@ -44,8 +44,8 @@ function drawWheelCanvas(canvas) {
   const ctx = canvas.getContext('2d');
   const cx = size / 2;
   const cy = size / 2;
-  const outerR = size * 0.475;
-  const innerR = size * 0.165;
+  const outerR = size * 0.478;
+  const innerR = size * 0.185;
   const count = WHEEL_SECTORS.length;
   const step = (Math.PI * 2) / count;
 
@@ -60,9 +60,10 @@ function drawWheelCanvas(canvas) {
 
     const grad = ctx.createRadialGradient(cx, cy, innerR, cx, cy, outerR);
     grad.addColorStop(0, '#070914');
-    grad.addColorStop(0.25, sec.color);
-    grad.addColorStop(0.88, sec.color);
-    grad.addColorStop(1, '#080A16');
+    grad.addColorStop(0.22, sec.color);
+    grad.addColorStop(0.68, sec.color);
+    grad.addColorStop(0.92, '#10162B');
+    grad.addColorStop(1, '#05070E');
 
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(startAngle) * innerR, cy + Math.sin(startAngle) * innerR);
@@ -72,41 +73,61 @@ function drawWheelCanvas(canvas) {
     ctx.fillStyle = grad;
     ctx.fill();
 
-    // Accent outer bevel band
+    // Accent outer bevel band & subtle inner metallic arc
     ctx.beginPath();
     ctx.arc(cx, cy, outerR - 18, startAngle + 0.012, endAngle - 0.012);
     ctx.strokeStyle = sec.accent;
     ctx.lineWidth = 14;
     ctx.stroke();
 
-    // Crisp gold divider spoke
+    ctx.beginPath();
+    ctx.arc(cx, cy, innerR + 148, startAngle + 0.018, endAngle - 0.018);
+    ctx.strokeStyle = 'rgba(255, 224, 125, 0.22)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Crisp dark border + gold divider spoke
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(startAngle) * innerR, cy + Math.sin(startAngle) * innerR);
+    ctx.lineTo(cx + Math.cos(startAngle) * outerR, cy + Math.sin(startAngle) * outerR);
+    ctx.strokeStyle = '#05070e';
+    ctx.lineWidth = 10;
+    ctx.stroke();
+
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(startAngle) * innerR, cy + Math.sin(startAngle) * innerR);
     ctx.lineTo(cx + Math.cos(startAngle) * outerR, cy + Math.sin(startAngle) * outerR);
     ctx.strokeStyle = '#FFB800';
-    ctx.lineWidth = 6;
+    ctx.lineWidth = 5;
     ctx.stroke();
 
-    // Crisp high-contrast radial typography (Exo 2 900 + thick dark stroke outline)
+    // Crisp white sector text with thick black contour + drop shadow BEFORE fillText
     ctx.save();
     ctx.translate(cx, cy);
     ctx.rotate(midAngle);
     ctx.textBaseline = 'middle';
 
     ctx.textAlign = 'right';
-    ctx.font = '900 64px "Exo 2", "Unbounded", sans-serif';
+    ctx.font = '900 66px "Exo 2", "Unbounded", sans-serif';
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#04060E';
-    ctx.lineWidth = 16;
-    const labelMaxWidth = outerR - innerR - 208;
-    ctx.strokeText(sec.shortLabel, outerR - 54, 0, labelMaxWidth);
-    ctx.fillStyle = sec.textColor || '#E8EFFA';
-    ctx.fillText(sec.shortLabel, outerR - 54, 0, labelMaxWidth);
+    ctx.miterLimit = 2;
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+    ctx.shadowBlur = 7;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 3;
+    ctx.strokeStyle = '#05070e';
+    ctx.lineWidth = 11;
+    const labelMaxWidth = outerR - innerR - 196;
+    ctx.strokeText(sec.shortLabel, outerR - 52, 0, labelMaxWidth);
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillText(sec.shortLabel, outerR - 52, 0, labelMaxWidth);
 
-    // Icon strictly inside inner dedicated track
+    // Icon strictly inside inner dedicated track outside center medallion
     ctx.textAlign = 'center';
-    ctx.font = '54px sans-serif';
-    ctx.fillText(sec.icon, innerR + 96, 2);
+    ctx.font = '52px sans-serif';
+    ctx.fillText(sec.icon, innerR + 82, 2);
     ctx.restore();
   });
 
@@ -594,31 +615,32 @@ export default function Studio3D({
     wheelTex.colorSpace = THREE.SRGBColorSpace;
     wheelTex.anisotropy = 8;
 
-    const wheelRadius = 2.08;
+    const wheelRadius = 2.16;
 
     const wheelFace = new THREE.Mesh(
       new THREE.CircleGeometry(wheelRadius, 72),
       new THREE.MeshStandardMaterial({
         map: wheelTex,
         color: '#FFFFFF',
-        roughness: 0.82,
+        roughness: 0.85,
         metalness: 0.0,
-        envMapIntensity: 0.1,
+        envMapIntensity: 0.08,
+        toneMapped: true,
       })
     );
     wheelFace.position.z = 0.36;
     wheelSpinner.add(wheelFace);
 
     const wheelDrum = new THREE.Mesh(
-      new THREE.CylinderGeometry(wheelRadius + 0.08, wheelRadius + 0.24, 0.86, 72),
+      new THREE.CylinderGeometry(wheelRadius + 0.09, wheelRadius + 0.27, 0.94, 72),
       new THREE.MeshStandardMaterial({
-        color: '#161F38',
-        roughness: 0.2,
-        metalness: 0.92,
+        color: '#131B33',
+        roughness: 0.18,
+        metalness: 0.94,
       })
     );
     wheelDrum.rotation.x = Math.PI / 2;
-    wheelDrum.position.z = -0.16;
+    wheelDrum.position.z = -0.18;
     wheelSpinner.add(wheelDrum);
 
     const goldRimMat = new THREE.MeshStandardMaterial({
@@ -629,25 +651,45 @@ export default function Studio3D({
       metalness: 0.96,
     });
     const wheelOuterBezel = new THREE.Mesh(
-      new THREE.TorusGeometry(wheelRadius + 0.09, 0.088, 20, 72),
+      new THREE.TorusGeometry(wheelRadius + 0.1, 0.088, 20, 72),
       goldRimMat
     );
     wheelOuterBezel.position.z = 0.31;
     wheelSpinner.add(wheelOuterBezel);
 
-    const wheelMidBezel = new THREE.Mesh(
-      new THREE.TorusGeometry(wheelRadius + 0.17, 0.042, 14, 72),
+    // Second stepped inner gold lip for richer depth
+    const wheelStepBezel = new THREE.Mesh(
+      new THREE.TorusGeometry(wheelRadius + 0.015, 0.045, 16, 72),
       goldRimMat
     );
-    wheelMidBezel.position.z = -0.12;
+    wheelStepBezel.position.z = 0.37;
+    wheelSpinner.add(wheelStepBezel);
+
+    const wheelMidBezel = new THREE.Mesh(
+      new THREE.TorusGeometry(wheelRadius + 0.19, 0.045, 14, 72),
+      goldRimMat
+    );
+    wheelMidBezel.position.z = -0.14;
     wheelSpinner.add(wheelMidBezel);
 
     const wheelBackBezel = new THREE.Mesh(
-      new THREE.TorusGeometry(wheelRadius + 0.23, 0.06, 14, 72),
+      new THREE.TorusGeometry(wheelRadius + 0.25, 0.065, 14, 72),
       goldRimMat
     );
-    wheelBackBezel.position.z = -0.52;
+    wheelBackBezel.position.z = -0.56;
     wheelSpinner.add(wheelBackBezel);
+
+    // 12 Volumetric Metallic Sector Spoke Dividers
+    const spokeLen = wheelRadius - 0.62;
+    const spokeGeo = new THREE.BoxGeometry(0.028, spokeLen, 0.032);
+    const spokeMidR = 0.60 + spokeLen / 2;
+    for (let i = 0; i < WHEEL_SECTORS.length; i++) {
+      const phi = (i * Math.PI * 2) / WHEEL_SECTORS.length;
+      const spoke = new THREE.Mesh(spokeGeo, goldRimMat);
+      spoke.position.set(Math.sin(phi) * spokeMidR, Math.cos(phi) * spokeMidR, 0.375);
+      spoke.rotation.z = -phi;
+      wheelSpinner.add(spoke);
+    }
 
     // 24 Volumetric Gold LED Bulbs around outer bezel
     const bulbCount = 24;
@@ -664,9 +706,9 @@ export default function Studio3D({
       });
       const bulb = new THREE.Mesh(bulbGeo, bMat);
       bulb.position.set(
-        Math.sin(phi) * (wheelRadius + 0.09),
-        Math.cos(phi) * (wheelRadius + 0.09),
-        0.395
+        Math.sin(phi) * (wheelRadius + 0.1),
+        Math.cos(phi) * (wheelRadius + 0.1),
+        0.398
       );
       wheelSpinner.add(bulb);
       bulbMeshes.push(bulb);
@@ -674,7 +716,7 @@ export default function Studio3D({
 
     // 24 Metallic Gold Pegs
     const pegCount = 24;
-    const pegGeo = new THREE.CylinderGeometry(0.032, 0.042, 0.22, 12);
+    const pegGeo = new THREE.CylinderGeometry(0.034, 0.044, 0.24, 12);
     const pegMat = new THREE.MeshStandardMaterial({
       color: '#FFE07D',
       emissive: '#FFB800',
@@ -687,55 +729,62 @@ export default function Studio3D({
       const peg = new THREE.Mesh(pegGeo, pegMat);
       peg.rotation.x = Math.PI / 2;
       peg.position.set(
-        Math.sin(phi) * (wheelRadius - 0.03),
-        Math.cos(phi) * (wheelRadius - 0.03),
-        0.39
+        Math.sin(phi) * (wheelRadius - 0.02),
+        Math.cos(phi) * (wheelRadius - 0.02),
+        0.398
       );
       wheelSpinner.add(peg);
     }
 
-    // Massive Center 3D Medallion + Voice-Reactive Ring + King 3D Crown
+    // Enlarged (+25%) Bloom-Proof Center 3D Medallion + Voice-Reactive Ring + King 3D Crown
     const medallionGroup = new THREE.Group();
-    medallionGroup.position.z = 0.4;
+    medallionGroup.position.z = 0.41;
     wheelAnchor.add(medallionGroup);
 
     const medallionHousing = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.5, 0.54, 0.18, 48),
+      new THREE.CylinderGeometry(0.61, 0.65, 0.18, 48),
       goldRimMat
     );
     medallionHousing.rotation.x = Math.PI / 2;
     medallionGroup.add(medallionHousing);
 
-    const avatarFallbackTex = createFallbackAvatarTexture('3D');
-    const avatarMat = new THREE.MeshBasicMaterial({ map: avatarFallbackTex, color: '#D8DFEA' });
-    const avatarDisc = new THREE.Mesh(new THREE.CircleGeometry(0.41, 48), avatarMat);
-    avatarDisc.position.z = 0.098;
-    medallionGroup.add(avatarDisc);
-
-    const glassCover = new THREE.Mesh(
-      new THREE.CircleGeometry(0.42, 48),
-      new THREE.MeshPhysicalMaterial({
-        color: '#ffffff',
-        transparent: true,
-        opacity: 0.05,
-        roughness: 0.1,
-        metalness: 0.05,
-        clearcoat: 0.9,
-        clearcoatRoughness: 0.08,
-        envMapIntensity: 0.28,
-      })
+    const avatarContrastRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.525, 0.575, 56),
+      new THREE.MeshBasicMaterial({ color: '#04060E', toneMapped: true })
     );
-    glassCover.position.z = 0.106;
-    medallionGroup.add(glassCover);
+    avatarContrastRing.position.z = 0.102;
+    medallionGroup.add(avatarContrastRing);
+
+    const avatarGoldRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.58, 0.024, 16, 56),
+      goldRimMat
+    );
+    avatarGoldRing.position.z = 0.102;
+    medallionGroup.add(avatarGoldRing);
+
+    const avatarFallbackTex = createFallbackAvatarTexture('3D');
+    const avatarMat = new THREE.MeshStandardMaterial({
+      map: avatarFallbackTex,
+      color: '#E6ECF5',
+      emissive: '#000000',
+      emissiveIntensity: 0,
+      roughness: 0.9,
+      metalness: 0.0,
+      envMapIntensity: 0.05,
+      toneMapped: true,
+    });
+    const avatarDisc = new THREE.Mesh(new THREE.CircleGeometry(0.53, 56), avatarMat);
+    avatarDisc.position.z = 0.1;
+    medallionGroup.add(avatarDisc);
 
     const voiceRingMat = new THREE.MeshStandardMaterial({
       color: '#FFE07D',
       emissive: '#FFB800',
-      emissiveIntensity: 1.35,
+      emissiveIntensity: 1.25,
       roughness: 0.15,
       metalness: 0.8,
     });
-    const voiceRing = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.032, 16, 56), voiceRingMat);
+    const voiceRing = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.032, 16, 56), voiceRingMat);
     voiceRing.position.z = 0.092;
     medallionGroup.add(voiceRing);
 
@@ -746,7 +795,7 @@ export default function Studio3D({
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
-    const voiceGlowHalo = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.66, 48), voiceGlowHaloMat);
+    const voiceGlowHalo = new THREE.Mesh(new THREE.RingGeometry(0.63, 0.80, 48), voiceGlowHaloMat);
     voiceGlowHalo.position.z = 0.06;
     medallionGroup.add(voiceGlowHalo);
 
@@ -769,7 +818,7 @@ export default function Studio3D({
         roughness: 0.12,
       })
     );
-    kingCrownMesh.position.set(0, 0.92, 0.25);
+    kingCrownMesh.position.set(0, 1.04, 0.25);
     kingCrownMesh.visible = false;
     medallionGroup.add(kingCrownMesh);
 
@@ -1025,14 +1074,14 @@ export default function Studio3D({
       boardGroup.position.set(0, boardWorldY, 0);
       wheelAnchor.position.set(0, wheelWorldY, 0);
 
-      // Total wheel + top pointer crystal height in local units ~5.05
-      const wheelDiameterH = 5.05;
-      const wheelDiameterW = wheelRadius * 2 + 0.58;
+      // Total wheel + top pointer crystal height in local units ~4.95
+      const wheelDiameterH = 4.95;
+      const wheelDiameterW = wheelRadius * 2 + 0.42;
       const wheelScale = Math.min(
-        (wheelSlot.maxH * 0.90) / wheelDiameterH,
-        (wheelSlot.maxW * 0.90) / wheelDiameterW
+        (wheelSlot.maxH * 0.99) / wheelDiameterH,
+        (wheelSlot.maxW * 0.97) / wheelDiameterW
       );
-      wheelAnchor.scale.setScalar(Math.max(0.28, wheelScale));
+      wheelAnchor.scale.setScalar(Math.max(0.32, wheelScale));
 
       rebuildBoardGeometry();
     }
@@ -1206,11 +1255,11 @@ export default function Studio3D({
         cameraShake = 0.24;
         camPunchZ = 0.35;
         soundEngine.playBoxOpen();
-      } else if (event.type === 'SNIPER') {
-        cameraShake = 0.26;
-        camPunchZ = 0.42;
-        spawnShockwave(new THREE.Vector3(0, boardWorldY, 0.6), '#C084FC', 6.4);
-        spawnSparks(new THREE.Vector3(0, boardWorldY, 0.4), '#C084FC', 34);
+      } else if (event.type === 'SNIPER' || event.type === 'BOSS_RAID') {
+        cameraShake = 0.28;
+        camPunchZ = 0.45;
+        spawnShockwave(new THREE.Vector3(0, boardWorldY, 0.6), '#C084FC', 6.8);
+        spawnSparks(new THREE.Vector3(0, boardWorldY, 0.4), '#C084FC', 36);
         soundEngine.playAirhorn();
       } else if (event.type === 'GOD_MODE') {
         cameraShake = 0.34;
@@ -1311,7 +1360,7 @@ export default function Studio3D({
       );
       if (kingCrownMesh.visible && !isReduced) {
         kingCrownMesh.rotation.y += dt * 1.6;
-        kingCrownMesh.position.y = 0.92 + Math.sin(tSec * 3.0) * 0.05;
+        kingCrownMesh.position.y = 1.04 + Math.sin(tSec * 3.0) * 0.05;
       }
 
       // 1. Voice-reactive Medallion & Volumetric Scanning Spotlights
@@ -1406,7 +1455,7 @@ export default function Studio3D({
         emberGeo.attributes.position.needsUpdate = true;
       }
 
-      // 3. Wheel Spin Physics & Pointer Clicks
+      // 3. Wheel Spin Physics, Sparks & Pointer Clicks
       if (spinAnim.active) {
         spinAnim.elapsed += dt;
         const tNorm = Math.min(1, spinAnim.elapsed / spinAnim.duration);
@@ -1426,6 +1475,10 @@ export default function Studio3D({
           pointerAngle = Math.min(0.68, 0.25 + omega * 0.025);
           pointerVelocity = -4.6;
           soundEngine.playTick(omega);
+          if (omega > 2.2) {
+            const topWorld = new THREE.Vector3(0, wheelWorldY + wheelRadius * wheelAnchor.scale.y * 0.85, 0.65);
+            spawnSparks(topWorld, '#FFE07D', omega > 8 ? 5 : 2);
+          }
         }
 
         if (tNorm >= 1) {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bankrot-korol-v5';
+const CACHE_NAME = 'bankrot-korol-v6';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

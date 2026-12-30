@@ -2,10 +2,12 @@ import { Suspense, lazy } from 'react';
 
 const BroadcastScreen = lazy(() => import('./components/BroadcastScreen.jsx'));
 const AdminConsole = lazy(() => import('./components/AdminConsole.jsx'));
+const VipPage = lazy(() => import('./components/VipPage.jsx'));
 
 export default function App() {
   const path = typeof window !== 'undefined' ? window.location.pathname.toLowerCase() : '/';
   const isAdmin = path.startsWith('/admin');
+  const isVip = path.startsWith('/vip');
 
   return (
     <Suspense
@@ -15,7 +17,7 @@ export default function App() {
         </div>
       }
     >
-      {isAdmin ? <AdminConsole /> : <BroadcastScreen />}
+      {isAdmin ? <AdminConsole /> : isVip ? <VipPage /> : <BroadcastScreen />}
     </Suspense>
   );
 }

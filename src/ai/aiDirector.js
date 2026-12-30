@@ -455,3 +455,321 @@ export async function generateAiRoast({
     stampId: /лол|крінж|ахах/i.test(text) ? 'clown' : 'wtf',
   };
 }
+
+// =========================================================
+// CONTEXTUAL AI BOT BRAIN (85+ TEMPLATES + ANTI-REPEAT 15)
+// =========================================================
+const CONTEXTUAL_BANK = {
+  leader_gap: [
+    ({ top1, top2, gap }) =>
+      `До трону ${top1} лишилось усього ${gap} балів — ${top2}, один Пончик чи Кепка і ти перший!`,
+    ({ top1, top2, gap }) =>
+      `Гаряча погоня в ТОП-3! Між ${top1} і ${top2} розрив лише ${gap} балів!`,
+    ({ top1, gap }) =>
+      `Корона ${top1} під загрозою: перевага всього ${gap} балів! Хто кине Рейд 199 або забере слово?!`,
+    ({ top1, top2, gap }) =>
+      `${top2} дихає в спину лідеру ${top1} — усього ${gap} балів різниці!`,
+    ({ top1, gap }) =>
+      `Увага! До першого місця ${top1} бракує буквально ${gap} балів — вгадана літера чи спін усе перевернуть!`,
+    ({ top1, top2, gap }) =>
+      `${top1} тримає корону, але ${top2} відстає на жалюгідні ${gap} балів!`,
+    ({ top1, gap }) =>
+      `Тривога для ${top1}! Відрив скоротився до ${gap} балів — зараз почнеться заруба!`,
+    ({ top1, top2 }) =>
+      `Дуель ефіру: ${top1} проти ${top2}! Хто перший дотягнеться до наступної літери?`,
+    ({ top1, gap }) =>
+      `Справжній трилер: ${top1} попереду на ${gap} балів. Один Рейд Боса — і на троні новий король!`,
+    ({ top2, gap }) =>
+      `${top2}, не спати! Забирай це слово цілком — тобі треба всього ${gap} балів до ТОП-1!`,
+  ],
+  finisher: [
+    ({ hidden, category }) =>
+      `Лишилось усього ${hidden} закритих літери в темі «${category}»! Хто забере слово першим?!`,
+    ({ hidden, wordLen }) =>
+      `Слово з ${wordLen} літер майже відкрите — залишилось ${hidden}! Пишіть повну відповідь у чат!`,
+    ({ hidden, top1 }) =>
+      `Фінальний ривок: ${hidden} літери до кінця! ${top1} напружується, бо зараз хтось вирве +250 балів!`,
+    ({ hidden }) =>
+      `Один крок до перемоги! Закрито лише ${hidden} плитки — хто найшвидший у чаті?`,
+    ({ hidden, clue }) =>
+      `Підказую ритм: ${hidden} літери лишилось! Перечитайте загадку ще раз і добийте її!`,
+    ({ hidden }) =>
+      `Саспенс на максимумі — усього ${hidden} букви до розгадки! Не підглядати в Ґуґл!`,
+    ({ hidden }) =>
+      `Всього ${hidden} закритих плитки! Хто зараз напише правильне слово цілком — забирає овації студії!`,
+    ({ hidden }) =>
+      `Ну вже ж очевидно! ${hidden} літери лишилось — тисніть газ у коментарях!`,
+  ],
+  wheel_gop_stop: [
+    ({ actor, victim, stolen }) =>
+      `Оце гоп-стоп! ${actor} залетів із криком і віджав ${stolen} балів прямо в ${victim}!`,
+    ({ actor, victim, stolen }) =>
+      `Кримінальна хроніка студії: ${actor} щойно обчистив ${victim} на ${stolen} балів!`,
+    ({ actor, victim }) =>
+      `${victim}, перевір кишені! ${actor} крутонув Гоп-Стоп і забрав чверть твого скарбу!`,
+    ({ actor, stolen }) =>
+      `Нічого особистого, просто бізнес на барабані: ${actor} підняв +${stolen} балів через Гоп-Стоп!`,
+    ({ actor, victim, stolen }) =>
+      `Увага, грабіж століття! ${actor} забрав ${stolen} балів у лідера ${victim}!`,
+    ({ actor, victim }) =>
+      `${victim} не встиг моргнути, як ${actor} зробив гоп-стоп прямо на очах у всього чату!`,
+    ({ actor }) =>
+      `Барабан любить наглих! ${actor} вибиває Гоп-Стоп — тепер у рейтингу спекотно!`,
+    ({ victim }) =>
+      `Оце підстава для ${victim}! Помста через Рейд 199 буде солодкою!`,
+  ],
+  wheel_castling_win: [
+    ({ actor, target }) =>
+      `СЮДИИИ! Рокіровка міняє ${actor} місцями з ${target} — ось це джекпот удачі!`,
+    ({ actor, target }) =>
+      `Офіційний обмін коронами! ${actor} забрав бали у ${target} одним рухом барабана!`,
+    ({ actor, target }) =>
+      `Тримайся за стілець! ${actor} помінявся рейтингом із ${target} і полетів у космос!`,
+    ({ actor }) =>
+      `Квантовий стрибок! ${actor} зірвав рокіровку і підірвав таблицю лідерів!`,
+    ({ target }) =>
+      `Бідний ${target}! Щойно був на висоті, а Рокіровка сказала "посунься"!`,
+  ],
+  wheel_castling_fail: [
+    ({ actor, target }) =>
+      `Ой, не туди! ${actor} вибив Рокіровку і подарував свої бали гравцю ${target}! Брух!`,
+    ({ actor, target }) =>
+      `Щедрість року: ${actor} перекрутився і віддав свій рахунок ${target}! Чат сміється!`,
+    ({ actor }) =>
+      `Ухх, ${actor}, це була найболючіша рокіровка вечора! Співчуває вся студія!`,
+    ({ actor, target }) =>
+      `${target} навіть не крутив, але Рокіровка занесла йому бали від ${actor}!`,
+    ({ actor }) =>
+      `Коли хотів обігнати всіх, але переплутав сторони — тримайся, ${actor}!`,
+  ],
+  wheel_shield_save: [
+    ({ actor }) =>
+      `Щит спрацював як швейцарський годинник! ${actor} відбив Банкрот і зберіг усі бали!`,
+    ({ actor }) =>
+      `Хитрюга ${actor}! Запасний Щит Анти-Банкрот щойно врятував тебе від спалення рейтингу!`,
+    ({ actor }) =>
+      `Бум об броню! ${actor} ламає щит, зате жоден бал не згорів!`,
+    ({ actor }) =>
+      `Той самий момент, коли страховка окупилась на сто відсотків — ${actor} уцілів проти Банкрота!`,
+    ({ actor }) =>
+      `Мінус щит, зате весь кеш цілий! ${actor} посміхається Банкроту прямо в очі!`,
+    ({ actor }) =>
+      `Упс, Банкрот зламав зуби об щит ${actor}! Вчіться, як треба грати в шоу!`,
+  ],
+  wheel_bankrupt: [
+    ({ actor, burned }) =>
+      `Емоціонал демедж! ${actor} ловить Банкрот і спалює ${burned} балів у попіл!`,
+    ({ actor }) =>
+      `Череп посміхається: ${actor} влетів у Банкрот! Ось чому треба ловити Щит!`,
+    ({ actor, burned }) =>
+      `Мінус пів кишені — ${actor} втрачає ${burned} балів на червоному секторі!`,
+    ({ actor }) =>
+      `Сумний тромбон для ${actor}! Барабан сьогодні не має жодної пощади!`,
+    ({ actor, burned }) =>
+      `Тримайся, ${actor}, згоріло ${burned} балів — відіграєшся наступним словом!`,
+    ({ actor }) =>
+      `Кривавий Банкрот збиває корону з ${actor}! Хто наступний ризикне крутанути?`,
+  ],
+  wheel_black_box: [
+    ({ actor, effectTitle }) =>
+      `Скринька відкрилась! Для ${actor} всередині ховалося: ${effectTitle}!`,
+    ({ actor }) =>
+      `Чорний ящик для ${actor} видає справжній сюрприз — інтрига до останньої секунди!`,
+    ({ actor, effectTitle }) =>
+      `Із темної скриньки вилітає ${effectTitle} спеціально для ${actor}!`,
+    ({ actor }) =>
+      `Оце рулетка всередині рулетки! ${actor} відкриває Чорну скриньку!`,
+    ({ actor }) =>
+      `Навіть ведучий не знав, що в Чорній скриньці для ${actor} — але шоу того варте!`,
+    ({ actor, effectTitle }) =>
+      `Та-даам! ${actor} забирає зі скриньки: ${effectTitle}!`,
+  ],
+  wheel_challenge: [
+    ({ actor }) =>
+      `Турбо-челендж на 20 секунд від ${actor}! Наступна правильна літера дає +500 балів!`,
+    ({ actor }) =>
+      `Запущено Челендж від ${actor}! Хто перший вгадає літеру за 20 секунд — забере жирні +500!`,
+    ({ actor }) =>
+      `Гонка почалась! У вас 20 секунд і +500 балів на кону! Дякуємо ${actor} за драйв!`,
+    ({ actor }) =>
+      `Час пішов! ${actor} активував 20-секундний спринт за +500 бонусних балів!`,
+    ({ actor }) =>
+      `Не гальмуйте! Двадцять секунд на літеру і +500 у кишеню — крутий сектор від ${actor}!`,
+  ],
+  dj_order: [
+    ({ nick, trackTitle }) =>
+      `Опа, замовлення на пульт! DJ ${nick} ставить трек: ${trackTitle}!`,
+    ({ nick }) =>
+      `Кепка 99+ прилетіла! DJ ${nick}, пиши назву своєї пісні прямо в чат — пульт готовий!`,
+    ({ nick, trackTitle }) =>
+      `Увага студії: у нас діджей-сет! ${nick} замовив у ефір «${trackTitle}»!`,
+    ({ nick }) =>
+      `Мінус літера на табло і плюс вайб: ${nick} бере керування музикою в студії!`,
+    ({ nick, trackTitle }) =>
+      `Розкачуємо TikTok! Скоро в ефірі заграє «${trackTitle}» від DJ ${nick}!`,
+  ],
+  boss_raid: [
+    ({ nick, victim, points }) =>
+      `Увага, РЕЙД БОСА! ${nick} забирає +${points} балів, відкриває дві літери і грабує ${victim} на 30%!`,
+    ({ nick }) =>
+      `Тримайтесь за екрани! ${nick} залетів із 199+ монетами — полетів Супер-Спін x2!`,
+    ({ nick, victim }) =>
+      `${victim}, вибачай, це РЕЙД! ${nick} забрав 30% твоїх балів і забирає дві літери на табло!`,
+    ({ nick }) =>
+      `Щит + x2 на весь раунд! ${nick} робить нещадний Рейд Боса!`,
+    ({ nick }) =>
+      `Окуляри донатера заряджені! ${nick} рве таблицю лідерів і крутить колесо з множником два!`,
+  ],
+  king_tier4: [
+    ({ nick, victim }) =>
+      `УСІМ ВСТАТИ! Король ${nick} входить у залу, зносить 50% у ${victim} і вмикає Супер-Бліц x3!`,
+    ({ nick }) =>
+      `КОРОЛЬ ЕФІРУ! ${nick} засипав студію золотом, забрав +5000 балів і може замовити своє слово!`,
+    ({ nick }) =>
+      `Найдорожчий подарунок шоу! ${nick} отримує секретний PIN-код для власного слова!`,
+    ({ nick }) =>
+      `Золота епоха в ефірі! ${nick} став Королем і ввімкнув потрійні бали на 45 секунд!`,
+    ({ nick, victim }) =>
+      `${victim} втрачає половину очок — корону примусово перехоплює новий монарх ${nick}!`,
+  ],
+  quiet: [
+    ({ category, hidden, likeRemaining }) =>
+      `Тема «${category}», лишилось ${hidden} літер! А до безкоштовного спіну ще ${likeRemaining} лайків!`,
+    ({ likeRemaining }) =>
+      `Чат не мовчить! Добивайте ${likeRemaining} тапів серцем і запустимо Народний спін для всіх!`,
+    ({ category }) =>
+      `Хто розкусить цю загадку з категорії «${category}»? Навіть одна літера приносить бали в рейтинг!`,
+    ({ hidden }) =>
+      `На табло ще ${hidden} закритих букв — вмикайте інтуїцію і залітайте в ТОП-3!`,
+    ({ top1 }) =>
+      `Поки всі мовчать, ${top1} спокійно забирає корону! Невже ніхто не переб’є?!`,
+    ({ category }) =>
+      `Нагадую: за правильну літеру +40 балів, за ціле слово +250, а за Пончик 30+ крутиться барабан!`,
+    ({ clue }) =>
+      `Слухайте уважно загадку ще раз: «${String(clue || '').slice(0, 72)}» — які будуть версії?`,
+    ({ hidden }) =>
+      `Відкрито вже майже половину? Ні, ще ${hidden} літер чекають свого героя! Пишіть у чат!`,
+    ({ category }) =>
+      `Коли чат тупить — ведучий підколює! Тема «${category}» простіша, ніж здається!`,
+    ({ likeRemaining }) =>
+      `Поки думаєте над літерою — затисніть екран тапами! Залишилось ${likeRemaining} лайків до заряду!`,
+  ],
+};
+
+function renderContextualPhrase(tpl, ctx) {
+  try {
+    return typeof tpl === 'function' ? tpl(ctx) : String(tpl || '');
+  } catch {
+    return '';
+  }
+}
+
+export function buildContextualBotLine({
+  eventType = 'quiet',
+  gameState = null,
+  extra = {},
+  recentHistory = [],
+} = {}) {
+  const leaderboard = gameState?.leaderboard || [];
+  const round = gameState?.round || {};
+  const likeMeter = gameState?.likeMeter || {};
+  const revealed = round.revealedLetters || [];
+  const hidden = revealed.filter((x) => x === null).length;
+
+  const top1Row = leaderboard[0];
+  const top2Row = leaderboard[1];
+  const top1 = top1Row?.nickname || 'Лідер';
+  const top2 = top2Row?.nickname || 'Претендент';
+  const gap =
+    top1Row && top2Row ? Math.max(1, Number(top1Row.score || 0) - Number(top2Row.score || 0)) : 50;
+
+  let chosenKey = eventType;
+  if (eventType === 'quiet' && top1Row && top2Row && gap <= 450 && Math.random() < 0.45) {
+    chosenKey = 'leader_gap';
+  } else if (eventType === 'quiet' && hidden > 0 && hidden <= 2 && Math.random() < 0.55) {
+    chosenKey = 'finisher';
+  }
+
+  const pool =
+    CONTEXTUAL_BANK[chosenKey] || CONTEXTUAL_BANK[eventType] || CONTEXTUAL_BANK.quiet;
+
+  const ctx = {
+    top1,
+    top2,
+    gap,
+    hidden,
+    wordLen: revealed.length || round.wordLength || 6,
+    category: round.category || 'УКР ЖИЗА',
+    clue: round.clue || '',
+    likeRemaining: Math.max(10, Number(likeMeter.target || 10000) - Number(likeMeter.current || 0)),
+    actor: extra.actor || top1,
+    victim: extra.victim || top2,
+    target: extra.target || top2,
+    stolen: extra.stolen || 0,
+    burned: extra.burned || 0,
+    nick: extra.nick || top1,
+    points: extra.points || 0,
+    effectTitle: extra.effectTitle || 'Сюрприз',
+    trackTitle: extra.trackTitle || 'секретний трек',
+  };
+
+  const recentSet = new Set((recentHistory || []).slice(-15));
+  const candidates = pool
+    .map((fn) => renderContextualPhrase(fn, ctx))
+    .filter((txt) => txt && !recentSet.has(txt));
+
+  const fallbackAll = pool.map((fn) => renderContextualPhrase(fn, ctx)).filter(Boolean);
+  const pickList = candidates.length ? candidates : fallbackAll;
+  const picked = pickList[Math.floor(Math.random() * pickList.length)] || '';
+
+  if (picked && Array.isArray(recentHistory)) {
+    recentHistory.push(picked);
+    if (recentHistory.length > 15) {
+      recentHistory.splice(0, recentHistory.length - 15);
+    }
+  }
+  return picked;
+}
+
+export async function generateContextualGeminiLine({
+  apiKey = '',
+  eventType = 'quiet',
+  gameState = null,
+  extra = {},
+  recentHistory = [],
+} = {}) {
+  const cleanKey = String(apiKey || '').trim();
+  const fallback = buildContextualBotLine({ eventType, gameState, extra, recentHistory });
+  if (!cleanKey) return fallback;
+
+  try {
+    const round = gameState?.round || {};
+    const lb = gameState?.leaderboard || [];
+    const top1 = lb[0] ? `${lb[0].nickname} (${lb[0].score})` : 'немає';
+    const top2 = lb[1] ? `${lb[1].nickname} (${lb[1].score})` : 'немає';
+    const hidden = (round.revealedLetters || []).filter((x) => x === null).length;
+
+    const systemInstruction = `Ти — харизматичний український ШІ-ведучий вірусного TikTok-телешоу «БАНКРОТ ЧИ КОРОЛЬ 3D».
+Говори живою українською, БЕЗ матів і росіянізмів, СТРОГО ОДНЕ коротке речення (до 14 слів), з гумором і азартом. Не розкривай загадане слово!`;
+
+    const prompt = `Подія: ${eventType}. Категорія: ${round.category || 'шоу'}. Загадка: «${round.clue || ''}». Закрито літер: ${hidden}. ТОП-1: ${top1}. ТОП-2: ${top2}. Деталі: ${JSON.stringify(extra)}.`;
+
+    const raw = await callGeminiStructured({
+      apiKey: cleanKey,
+      systemInstruction,
+      prompt,
+      schema: null,
+    });
+    const clean = String(raw || '').replace(/["«»*]/g, '').trim();
+    if (clean.length >= 6 && clean.length <= 160) {
+      if (Array.isArray(recentHistory)) {
+        recentHistory.push(clean);
+        if (recentHistory.length > 15) recentHistory.splice(0, recentHistory.length - 15);
+      }
+      return clean;
+    }
+  } catch {
+    // Smooth local fallback
+  }
+  return fallback;
+}

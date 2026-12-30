@@ -4,6 +4,7 @@ import { musicEngine } from './musicEngine.js';
 class TtsBot {
   constructor() {
     this.enabled = false;
+    this.muted = false;
     this.preset = 'announcer';
     this.volume = 0.9;
     this.ukVoice = null;
@@ -31,10 +32,16 @@ class TtsBot {
 
   setVolume(val) {
     this.volume = Math.max(0, Math.min(1, Number(val) || 0));
+    if (this.volume <= 0) this.stop();
   }
 
   setPreset(preset) {
     this.preset = preset || 'announcer';
+  }
+
+  setMuted(flag) {
+    this.muted = Boolean(flag);
+    if (this.muted) this.stop();
   }
 
   setEnabled(flag) {
@@ -50,6 +57,10 @@ class TtsBot {
   }
 
   speak({ text, preset } = {}) {
+    if (!this.enabled || this.muted || this.volume <= 0) {
+      this.stop();
+      return;
+    }
     if (!text || !this.isSupported()) return;
     this._bindVoices();
 
