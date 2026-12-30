@@ -2,20 +2,22 @@
 
 @layer base {
   :root {
-    --bg-obsidian: #050711;
-    --bg-obsidian-elevated: #0d1226;
-    --gold-primary: #ffb800;
-    --gold-light: #ffe07d;
-    --emerald-neon: #00f5a0;
-    --royal-violet: #7b2cbf;
-    --crimson-bankrupt: #ff2a54;
-    --text-primary: #f8fafc;
+    --bg-obsidian: #04060d;
+    --bg-obsidian-elevated: #0a0d18;
+    --gold-primary: #d8b46a;
+    --gold-deep: #b68a3e;
+    --gold-light: #e8cfa0;
+    --emerald-neon: #10b981;
+    --royal-violet: #6d28d9;
+    --crimson-bankrupt: #e11d48;
+    --text-primary: #f1f5f9;
     --text-muted: #94a3b8;
-    --font-show: 'Dela Gothic One', 'Unbounded', system-ui, sans-serif;
-    --font-score: 'Unbounded', 'Exo 2', system-ui, sans-serif;
-    --font-tech: 'Unbounded', 'Exo 2', system-ui, sans-serif;
-    --font-display: 'Unbounded', 'Exo 2', system-ui, sans-serif;
-    --font-body: 'Exo 2', system-ui, -apple-system, sans-serif;
+    --font-show: 'Unbounded', 'Montserrat', system-ui, sans-serif;
+    --font-score: 'Unbounded', 'Montserrat', system-ui, sans-serif;
+    --font-tech: 'Unbounded', 'Montserrat', system-ui, sans-serif;
+    --font-display: 'Unbounded', 'Montserrat', system-ui, sans-serif;
+    --font-editorial: 'Montserrat', 'Manrope', system-ui, sans-serif;
+    --font-body: 'Manrope', system-ui, -apple-system, sans-serif;
     --target-size: 24px;
     color-scheme: dark;
   }
@@ -66,6 +68,10 @@
   font-family: var(--font-score);
 }
 
+.font-editorial {
+  font-family: var(--font-editorial);
+}
+
 .font-body {
   font-family: var(--font-body);
 }
@@ -74,39 +80,40 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Molten Gold & Crisp 3D Shadow Show Typography */
-.show-title-gold {
-  background: linear-gradient(180deg, #fff8d6 0%, #ffe07d 45%, #ffb800 88%, #d98200 100%);
+/* Satin Luxury Gold & Restraint Show Typography */
+.show-title-gold,
+.text-gold-gradient {
+  background: linear-gradient(180deg, #f3e4c3 0%, #d8b46a 52%, #b68a3e 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 2px 0 #1c1002) drop-shadow(0 4px 12px rgba(255, 184, 0, 0.34));
+  filter: drop-shadow(0 2px 0 rgba(12, 9, 4, 0.85)) drop-shadow(0 3px 10px rgba(216, 180, 106, 0.18));
 }
 
 .show-score-gold {
-  background: linear-gradient(180deg, #ffffff 0%, #ffe89e 55%, #ffb800 100%);
+  background: linear-gradient(180deg, #f8fafc 0%, #e8cfa0 52%, #d8b46a 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 1px 0 #190e02) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.75));
+  filter: drop-shadow(0 1px 0 rgba(12, 9, 4, 0.9)) drop-shadow(0 2px 5px rgba(0, 0, 0, 0.65));
 }
 
 .show-stamp-text {
   paint-order: stroke fill;
-  -webkit-text-stroke: 3.5px #050711;
+  -webkit-text-stroke: 3px #04060d;
   text-shadow:
-    0 3px 0 #050711,
-    0 6px 18px rgba(0, 0, 0, 0.88);
+    0 3px 0 #04060d,
+    0 6px 16px rgba(0, 0, 0, 0.84);
 }
 
-/* 9:16 Luxury Broadcast Stage */
+/* 9:16 Luxury Dark Broadcast Stage */
 .broadcast-viewport {
   position: relative;
   width: 100dvw;
   height: 100dvh;
   display: grid;
   place-items: center;
-  background: radial-gradient(circle at 50% 35%, #0f152d 0%, #050711 70%, #020308 100%);
+  background: radial-gradient(circle at 50% 35%, #090d1a 0%, #04060d 72%, #020308 100%);
   overflow: hidden;
 }
 
@@ -128,19 +135,18 @@
     aspect-ratio: 9 / 16;
     border-radius: 28px;
     box-shadow:
-      0 0 0 1px rgba(255, 184, 0, 0.24),
-      0 32px 96px rgba(0, 0, 0, 0.92),
-      0 0 70px rgba(255, 184, 0, 0.08);
+      0 0 0 1px rgba(216, 180, 106, 0.22),
+      0 32px 96px rgba(0, 0, 0, 0.94);
   }
 }
 
-/* Gold Gradient Border Surface */
+/* Muted Obsidian Card Surface with Satin Gold Border */
 .luxury-gold-card {
-  background: linear-gradient(160deg, rgba(13, 18, 38, 0.88), rgba(6, 9, 20, 0.9));
-  border: 1px solid rgba(255, 184, 0, 0.36);
+  background: linear-gradient(160deg, rgba(10, 13, 24, 0.86), rgba(6, 8, 16, 0.88));
+  border: 1px solid rgba(216, 180, 106, 0.28);
   box-shadow:
-    inset 0 1px 0 rgba(255, 224, 125, 0.14),
-    0 10px 28px rgba(0, 0, 0, 0.52);
+    inset 0 1px 0 rgba(232, 207, 160, 0.08),
+    0 8px 22px rgba(0, 0, 0, 0.45);
 }
 
 /* Native accessible switch styling */
@@ -375,13 +381,13 @@ progress.wave-progress::-webkit-progress-bar {
 }
 
 progress.wave-progress::-webkit-progress-value {
-  background: linear-gradient(90deg, #ffb800, #00f5a0);
+  background: linear-gradient(90deg, #b68a3e, #10b981);
   border-radius: 999px;
   transition: width 0.25s linear;
 }
 
 progress.wave-progress::-moz-progress-bar {
-  background: linear-gradient(90deg, #ffb800, #00f5a0);
+  background: linear-gradient(90deg, #b68a3e, #10b981);
   border-radius: 999px;
 }
 
@@ -403,13 +409,13 @@ progress.like-progress::-webkit-progress-bar {
 }
 
 progress.like-progress::-webkit-progress-value {
-  background: linear-gradient(90deg, #ff2a54, #ffb800, #ffe07d);
+  background: linear-gradient(90deg, #be123c, #b68a3e, #d8b46a);
   border-radius: 999px;
   transition: width 0.25s ease-out;
 }
 
 progress.like-progress::-moz-progress-bar {
-  background: linear-gradient(90deg, #ff2a54, #ffb800, #ffe07d);
+  background: linear-gradient(90deg, #be123c, #b68a3e, #d8b46a);
   border-radius: 999px;
 }
 

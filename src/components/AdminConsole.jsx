@@ -1418,7 +1418,7 @@ export default function AdminConsole() {
             <div>
               <div className="flex justify-between text-[11px] font-bold text-slate-200">
                 <label htmlFor="safe-zone-range">Відступ зверху (Safe Zone TikTok)</label>
-                <span className="tabular-nums text-amber-300">{gameRules.topSafeZonePx ?? 114}px</span>
+                <span className="tabular-nums text-[#d8b46a]">{gameRules.topSafeZonePx ?? 114}px</span>
               </div>
               <input
                 id="safe-zone-range"
@@ -1428,7 +1428,28 @@ export default function AdminConsole() {
                 step="2"
                 value={gameRules.topSafeZonePx ?? 114}
                 onChange={(e) => actions.updateGameRules({ topSafeZonePx: Number(e.target.value) })}
-                className="w-full accent-amber-400"
+                className="w-full accent-[#d8b46a]"
+              />
+            </div>
+
+            <div>
+              <div className="flex justify-between text-[11px] font-bold text-slate-200">
+                <label htmlFor="brightness-range">Яскравість екрана</label>
+                <span className="tabular-nums text-[#d8b46a]">
+                  {gameRules.screenBrightnessPct ?? 88}%
+                </span>
+              </div>
+              <input
+                id="brightness-range"
+                type="range"
+                min="70"
+                max="110"
+                step="1"
+                value={gameRules.screenBrightnessPct ?? 88}
+                onChange={(e) =>
+                  actions.updateGameRules({ screenBrightnessPct: Number(e.target.value) })
+                }
+                className="w-full accent-[#d8b46a]"
               />
             </div>
 
@@ -2250,11 +2271,11 @@ export default function AdminConsole() {
 
             <div className="grid grid-cols-2 gap-1.5">
               {[
-                { k: 'ignored1', label: '🚫 Тест Роза (1🪙 ігнор)' },
-                { k: 'tier1', label: '🍩 Пончик (30🪙)' },
-                { k: 'tier2', label: '🎉 Конфетті DJ (100🪙)' },
-                { k: 'tier3', label: '🥊 Рукавиці Рейд (299🪙)' },
-                { k: 'tier4', label: '💸 Пістолет Король (500🪙)' },
+                { k: 'ignored1', label: '🚫 Роза 1🪙' },
+                { k: 'tier1', label: '🍩 Пончик 30🪙' },
+                { k: 'tier2', label: '🎉 Конфетті DJ 100🪙' },
+                { k: 'tier3', label: '🥊 Рукавиці Рейд 299🪙' },
+                { k: 'tier4', label: '💸 Пістолет Король 500🪙' },
                 { k: 'like100', label: '⚡ 100% Лайків (Народний)' },
                 { k: 'blitz', label: '🚨 Бліц x2' },
                 { k: 'win', label: '🏆 Вгадали слово' },

@@ -140,6 +140,10 @@ export default function BroadcastScreen() {
   const cameraSlotEnabled = Boolean(settings?.cameraSlotEnabled);
 
   const topSafeZonePx = Number(gameRules.topSafeZonePx ?? 114);
+  const screenBrightnessPct = Math.max(
+    70,
+    Math.min(110, Number(gameRules.screenBrightnessPct ?? 88))
+  );
   const safeTopPad =
     topSafeZonePx === 114
       ? 'calc(max(108px, 13.5dvh) + env(safe-area-inset-top))'
@@ -181,7 +185,10 @@ export default function BroadcastScreen() {
 
   return (
     <main className="broadcast-viewport select-none">
-      <div className="stage-9-16 relative flex flex-col overflow-hidden text-slate-100">
+      <div
+        className="stage-9-16 relative flex flex-col overflow-hidden text-slate-100 transition-[filter] duration-150"
+        style={{ filter: `brightness(${screenBrightnessPct / 100})` }}
+      >
         {/* Full-bleed Next-Gen 3D Studio bound strictly to #slot-3d-board and #slot-3d-wheel */}
         <Studio3D
           revealedLetters={round?.revealedLetters || []}
@@ -205,7 +212,7 @@ export default function BroadcastScreen() {
         {hasOverlayModal && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-10 bg-[#04060e]/55 backdrop-blur-[2px] transition-opacity duration-300"
+            className="pointer-events-none absolute inset-0 z-10 bg-[#04060d]/58 backdrop-blur-[2px] transition-opacity duration-300"
           />
         )}
 
@@ -213,17 +220,17 @@ export default function BroadcastScreen() {
         {isGodMode ? (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-10 rounded-[inherit] border-2 border-amber-400/80 shadow-[inset_0_0_55px_rgba(255,184,0,0.34)]"
+            className="pointer-events-none absolute inset-0 z-10 rounded-[inherit] border border-[#d8b46a]/55 shadow-[inset_0_0_38px_rgba(216,180,106,0.18)]"
           />
         ) : isBlitz ? (
           <div
             aria-hidden="true"
-            className="blitz-frame-pulse pointer-events-none absolute inset-0 z-10 rounded-[inherit] border-2 border-rose-500/75"
+            className="blitz-frame-pulse pointer-events-none absolute inset-0 z-10 rounded-[inherit] border border-rose-500/60"
           />
         ) : isHype ? (
           <div
             aria-hidden="true"
-            className="hype-frame-pulse pointer-events-none absolute inset-0 z-10 rounded-[inherit] border-2 border-amber-400/60"
+            className="hype-frame-pulse pointer-events-none absolute inset-0 z-10 rounded-[inherit] border border-[#d8b46a]/45"
           />
         ) : null}
 
@@ -235,23 +242,23 @@ export default function BroadcastScreen() {
           className="pointer-events-none relative z-20 flex shrink-0 items-center justify-between gap-1 px-2.5 pb-1"
         >
           <div className="flex min-w-0 items-center gap-1">
-            <span className="font-show show-title-gold shrink-0 whitespace-nowrap rounded-full border border-amber-400/40 bg-[#070b18]/88 px-2 py-0.5 text-[9.5px] tracking-wide shadow-md backdrop-blur-md">
+            <span className="font-show show-title-gold shrink-0 whitespace-nowrap rounded-full border border-[#d8b46a]/30 bg-[#0a0d18]/85 px-2.5 py-0.5 text-[9.2px] tracking-wide backdrop-blur-md">
               БАНКРОТ ЧИ КОРОЛЬ
             </span>
             {aiMode !== 'off' && (
               <span
                 className={`font-score shrink-0 whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[8px] backdrop-blur-md ${
                   aiMode === 'autopilot'
-                    ? 'border-emerald-400/60 bg-emerald-950/85 text-emerald-200'
-                    : 'border-purple-400/50 bg-purple-950/80 text-purple-200'
+                    ? 'border-emerald-400/40 bg-emerald-950/75 text-emerald-200'
+                    : 'border-purple-400/35 bg-purple-950/70 text-purple-200'
                 }`}
               >
                 {aiMode === 'autopilot' ? '🤖 ШІ' : '🧠 ШІ'}
               </span>
             )}
             {isBlitz && (
-              <span className="font-score tabular-nums flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border border-rose-400/75 bg-rose-950/90 px-1.5 py-0.5 text-[8px] text-rose-200">
-                <Zap className="h-2.5 w-2.5 text-amber-300" aria-hidden="true" />
+              <span className="font-score tabular-nums flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border border-rose-400/50 bg-rose-950/85 px-1.5 py-0.5 text-[8px] text-rose-200">
+                <Zap className="h-2.5 w-2.5 text-[#d8b46a]" aria-hidden="true" />
                 <span>
                   <span className="hidden min-[430px]:inline">БЛІЦ · </span>
                   {round?.blitzSecondsLeft ?? 0}с
@@ -259,8 +266,8 @@ export default function BroadcastScreen() {
               </span>
             )}
             {!isBlitz && isHype && (
-              <span className="font-score tabular-nums flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border border-amber-400/70 bg-amber-950/85 px-1.5 py-0.5 text-[8px] text-amber-200">
-                <Flame className="h-2.5 w-2.5 text-orange-400" aria-hidden="true" />
+              <span className="font-score tabular-nums flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border border-[#d8b46a]/45 bg-[#19140c]/85 px-1.5 py-0.5 text-[8px] text-[#e8cfa0]">
+                <Flame className="h-2.5 w-2.5 text-[#d8b46a]" aria-hidden="true" />
                 <span>x{traffic?.multiplier || 2}</span>
               </span>
             )}
@@ -272,7 +279,7 @@ export default function BroadcastScreen() {
             }`}
           >
             {hostMicLive && (
-              <span className="flex items-center gap-1 whitespace-nowrap rounded-full border border-emerald-400/45 bg-emerald-950/80 px-1.5 py-0.5 text-[8.5px] font-extrabold text-emerald-200 backdrop-blur-md">
+              <span className="font-body flex items-center gap-1 whitespace-nowrap rounded-full border border-emerald-400/40 bg-emerald-950/75 px-1.5 py-0.5 text-[8.5px] font-bold text-emerald-200 backdrop-blur-md">
                 <Mic className="mic-pulse h-2.5 w-2.5 text-emerald-400" aria-hidden="true" />
                 <span>ГОЛОС</span>
               </span>
@@ -281,7 +288,7 @@ export default function BroadcastScreen() {
               <button
                 type="button"
                 onClick={unlockStudioAudio}
-                className="flex items-center gap-1 whitespace-nowrap rounded-full border border-amber-300/70 bg-gradient-to-r from-amber-300 to-amber-500 px-2 py-0.5 text-[8.5px] font-black text-slate-950 shadow-lg shadow-amber-500/30 transition hover:brightness-110 active:scale-95"
+                className="font-body flex items-center gap-1 whitespace-nowrap rounded-full border border-[#d8b46a]/60 bg-gradient-to-r from-[#e2c282] to-[#b68a3e] px-2 py-0.5 text-[8.5px] font-bold text-[#04060d] shadow-md transition hover:brightness-110 active:scale-95"
               >
                 <Volume2 className="h-2.5 w-2.5" aria-hidden="true" />
                 <span>Увімкнути звук</span>
@@ -303,17 +310,15 @@ export default function BroadcastScreen() {
               const isFirst = rank === 1;
               const isSecond = rank === 2;
               const cardBorder = player?.afkWarning
-                ? 'border-amber-300/90 bg-rose-950/85 shadow-[0_0_14px_rgba(255,42,84,0.4)]'
+                ? 'border-rose-400/50 bg-rose-950/80'
                 : isFirst
-                  ? 'border-amber-400/75 bg-gradient-to-b from-amber-950/75 to-[#090d1b]/92 shadow-[0_4px_14px_rgba(255,184,0,0.2)]'
-                  : isSecond
-                    ? 'border-slate-300/45 bg-[#0b1022]/88'
-                    : 'border-orange-500/45 bg-[#120d17]/88';
+                  ? 'border-[#d8b46a]/45 bg-[#0f111d]/90'
+                  : 'border-white/12 bg-[#0a0d18]/85';
               const rankBadge = isFirst
-                ? 'bg-amber-400 text-slate-950'
+                ? 'bg-[#d8b46a] text-[#04060d]'
                 : isSecond
-                  ? 'bg-slate-200 text-slate-950'
-                  : 'bg-orange-400 text-slate-950';
+                  ? 'bg-slate-300 text-[#04060d]'
+                  : 'bg-[#b68a3e] text-[#04060d]';
               const titleBadge = player?.titleBadge || getPlayerTitleBadge(player?.score || 0);
 
               return (
@@ -327,20 +332,20 @@ export default function BroadcastScreen() {
                       alt=""
                       className={`h-6 w-6 rounded-full object-cover ${
                         isFirst
-                          ? 'ring-2 ring-amber-400'
+                          ? 'ring-1 ring-[#d8b46a]/85'
                           : isSecond
-                            ? 'ring-1 ring-slate-300'
-                            : 'ring-1 ring-orange-400'
+                            ? 'ring-1 ring-slate-300/65'
+                            : 'ring-1 ring-[#b68a3e]/65'
                       }`}
                     />
                     {isFirst ? (
                       <Crown
-                        className="absolute -top-1.5 left-1/2 h-3 w-3 -translate-x-1/2 fill-amber-400 text-amber-200 drop-shadow"
+                        className="absolute -top-1.5 left-1/2 h-3 w-3 -translate-x-1/2 fill-[#d8b46a] text-[#e8cfa0]"
                         aria-hidden="true"
                       />
                     ) : (
                       <span
-                        className={`font-score absolute -bottom-0.5 -right-0.5 flex h-3 w-3 items-center justify-center rounded-full text-[7.5px] ${rankBadge}`}
+                        className={`font-score tabular-nums absolute -bottom-0.5 -right-0.5 flex h-3 w-3 items-center justify-center rounded-full text-[7.5px] ${rankBadge}`}
                       >
                         {rank}
                       </span>
@@ -348,7 +353,7 @@ export default function BroadcastScreen() {
                   </div>
 
                   <div className="min-w-0 flex-1 leading-none">
-                    <div className="flex items-center gap-0.5 text-[9.5px] font-extrabold text-slate-100">
+                    <div className="font-editorial flex items-center gap-0.5 text-[9.5px] font-bold text-slate-100">
                       <span className="shrink-0" aria-hidden="true">
                         {titleBadge.emoji}
                       </span>
@@ -363,21 +368,21 @@ export default function BroadcastScreen() {
                       )}
                       {player?.afkWarning && (
                         <span
-                          className="afk-blink shrink-0 text-[9px] font-black text-amber-300"
+                          className="afk-blink shrink-0 text-[9px] font-bold text-[#d8b46a]"
                           title="AFK попередження"
                         >
                           ⏳
                         </span>
                       )}
                       {(player?.streak || 0) >= 2 && (
-                        <span className="shrink-0 text-[8px] font-black text-orange-300">
+                        <span className="shrink-0 text-[8px] font-bold text-orange-300">
                           🔥{player.streak}
                         </span>
                       )}
                     </div>
                     <div
                       className={`font-score tabular-nums mt-0.5 text-[10.5px] ${
-                        isFirst ? 'show-score-gold' : isSecond ? 'text-slate-200' : 'text-orange-300'
+                        isFirst ? 'show-score-gold' : isSecond ? 'text-slate-200' : 'text-[#c9a254]'
                       }`}
                     >
                       {player ? formatScore(player.score) : '0'}
@@ -389,13 +394,13 @@ export default function BroadcastScreen() {
           </div>
         </section>
 
-        {/* Компактна 1-рядкова інструкція для нових глядачів (НЕ зменшує верхній Safe Zone) */}
+        {/* Компактна 1-рядкова інструкція для нових глядачів (Manrope 600, НЕ зменшує верхній Safe Zone) */}
         <div
           aria-label="Як грати"
-          className="pointer-events-none relative z-20 mx-2.5 mt-0.5 flex h-[24px] shrink-0 items-center justify-center rounded-lg border border-amber-400/35 bg-[#091024]/88 px-1.5 text-center shadow backdrop-blur-md"
+          className="pointer-events-none relative z-20 mx-2.5 mt-0.5 flex h-[24px] shrink-0 items-center justify-center rounded-lg border border-[#d8b46a]/30 bg-[#0a0d18]/85 px-1.5 text-center backdrop-blur-md"
         >
-          <span className="w-full whitespace-nowrap text-[clamp(0.51rem,1.35vw+0.27rem,0.65rem)] font-black tracking-tight text-amber-100">
-            ✍️ Пиши букву/слово в чат • 🏆 Бийся за ТОП-1 • 🎁 Подарунки = Суперсили
+          <span className="font-body w-full whitespace-nowrap text-[clamp(0.51rem,1.35vw+0.27rem,0.65rem)] font-semibold tracking-normal text-slate-200">
+            ✍️ Пиши букву/слово в чат  •  🏆 Бийся за ТОП-1  •  🎁 Подарунки = Суперсили
           </span>
         </div>
 
@@ -408,22 +413,22 @@ export default function BroadcastScreen() {
         >
           <div className="luxury-gold-card relative w-full rounded-2xl px-2.5 pt-2 pb-1.5 text-center backdrop-blur-md">
             <div className="absolute -top-2.5 left-1/2 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap">
-              <span className="font-score rounded-full border border-amber-400/60 bg-[#080d1d] px-2.5 py-0.5 text-[8.5px] tracking-wider text-amber-300 shadow">
+              <span className="font-score rounded-full border border-[#d8b46a]/35 bg-[#0a0d18] px-2.5 py-0.5 text-[8.2px] tracking-wide text-[#d8b46a]">
                 {round?.category || 'УКР ЖИЗА 100%'} · #{round?.roundNumber || 1}
               </span>
               {(traffic?.multiplier || 1) > 1 && (
-                <span className="font-score rounded-full border border-rose-400/75 bg-rose-950 px-1.5 py-0.5 text-[8.5px] text-amber-200">
+                <span className="font-score tabular-nums rounded-full border border-rose-400/50 bg-rose-950 px-1.5 py-0.5 text-[8.2px] text-[#e8cfa0]">
                   x{traffic.multiplier}
                 </span>
               )}
               {round?.donorName && (
-                <span className="rounded-full border border-amber-300/75 bg-amber-950 px-1.5 py-0.5 text-[8px] font-black text-amber-200 shadow">
+                <span className="font-editorial rounded-full border border-[#d8b46a]/45 bg-[#1b150c] px-1.5 py-0.5 text-[8px] font-bold text-[#e8cfa0]">
                   👑 СЛОВО ВІД @{truncateNick(round.donorName, 10)}
                 </span>
               )}
             </div>
 
-            <p className="max-h-[54px] overflow-hidden text-[clamp(0.73rem,1.7vw+0.4rem,0.85rem)] font-extrabold leading-snug text-slate-50 line-clamp-3">
+            <p className="font-editorial max-h-[54px] overflow-hidden text-[clamp(0.73rem,1.7vw+0.4rem,0.85rem)] font-bold leading-snug text-slate-100 line-clamp-3">
               {round?.clue || 'Готуємо нову загадку…'}
             </p>
           </div>
@@ -521,28 +526,28 @@ export default function BroadcastScreen() {
             {/* Compact Top Row: Spinner / Wheel Outcome */}
             <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-0.5 text-[9.5px]">
               {activeEvent?.type === 'SPIN' && activeEvent.payload?.resultBanner ? (
-                <span className="font-score mx-auto truncate text-amber-300">
+                <span className="font-score mx-auto truncate text-[#e8cfa0]">
                   {activeEvent.payload.resultBanner}
                 </span>
               ) : (
                 <>
                   <div className="flex min-w-0 items-center gap-1.5">
-                    <span className="font-score shrink-0 text-[8.5px] tracking-wider text-amber-300">
+                    <span className="font-score shrink-0 text-[8px] tracking-wider text-[#d8b46a]">
                       🎡 КРУТИТЬ:
                     </span>
                     {activeSpinnerObj && (
                       <img
                         src={spinnerAvatar}
                         alt=""
-                        className="h-3.5 w-3.5 shrink-0 rounded-full object-cover ring-1 ring-amber-400"
+                        className="h-3.5 w-3.5 shrink-0 rounded-full object-cover ring-1 ring-[#d8b46a]/70"
                       />
                     )}
-                    <span className="truncate font-extrabold text-white">
+                    <span className="font-editorial truncate font-bold text-slate-100">
                       {truncateNick(spinnerNick, 14)}
                     </span>
                   </div>
                   {(gameState?.queueLength || 0) > 0 && (
-                    <span className="font-score tabular-nums shrink-0 rounded-full bg-amber-400/20 px-1.5 py-0 text-[8px] text-amber-200">
+                    <span className="font-score tabular-nums shrink-0 rounded-full bg-[#d8b46a]/15 px-1.5 py-0 text-[8px] text-[#e8cfa0]">
                       Черга +{gameState.queueLength}
                     </span>
                   )}
@@ -562,7 +567,7 @@ export default function BroadcastScreen() {
                 value={Math.min(likeTarget, likeCurrent)}
                 aria-label={`Лайки ${likeCurrent} з ${likeTarget}`}
               />
-              <span className="font-score tabular-nums shrink-0 text-[8px] text-amber-300">
+              <span className="font-score tabular-nums shrink-0 text-[8px] text-[#e8cfa0]">
                 {formatScore(likeCurrent)}/{formatScore(likeTarget)}
               </span>
             </div>
@@ -572,18 +577,18 @@ export default function BroadcastScreen() {
               {round?.letterModeEffective === 'instant' ? (
                 <div className="flex min-w-0 flex-1 items-center justify-between gap-2">
                   <span className="font-score flex items-center gap-1 text-[8px] tracking-wide text-emerald-300">
-                    <Zap className="h-2.5 w-2.5 text-amber-300" aria-hidden="true" />
+                    <Zap className="h-2.5 w-2.5 text-[#d8b46a]" aria-hidden="true" />
                     <span>МИТТЄВІ ЛІТЕРИ</span>
                   </span>
-                  <span className="font-score tabular-nums rounded border border-emerald-400/45 bg-emerald-950/75 px-1.5 py-0 text-[8px] text-emerald-200">
+                  <span className="font-body tabular-nums rounded border border-emerald-400/30 bg-emerald-950/60 px-1.5 py-0 text-[8px] font-semibold text-emerald-200">
                     1 літера → одразу на табло
                   </span>
                 </div>
               ) : (
                 <>
                   <div className="min-w-0 flex-1">
-                    <div className="mb-0.5 flex items-center justify-between text-[8px] font-extrabold">
-                      <span className="font-score flex items-center gap-1 tracking-wide text-amber-300">
+                    <div className="mb-0.5 flex items-center justify-between text-[8px] font-semibold">
+                      <span className="font-score flex items-center gap-1 tracking-wide text-[#d8b46a]">
                         {letterWave?.paused ? (
                           <>
                             <Pause className="h-2.5 w-2.5 text-rose-400" aria-hidden="true" />
@@ -610,8 +615,8 @@ export default function BroadcastScreen() {
                           key={item.letter}
                           className={`font-score tabular-nums flex items-center gap-0.5 rounded border px-1 py-0 text-[8.5px] ${
                             idx === 0
-                              ? 'border-emerald-400/65 bg-emerald-950/80 text-emerald-200'
-                              : 'border-amber-400/40 bg-[#121830] text-amber-200'
+                              ? 'border-emerald-400/45 bg-emerald-950/70 text-emerald-200'
+                              : 'border-[#d8b46a]/30 bg-[#0a0d18] text-[#e8cfa0]'
                           }`}
                         >
                           <span>{item.letter}</span>
@@ -619,77 +624,79 @@ export default function BroadcastScreen() {
                         </span>
                       ))
                     ) : (
-                      <span className="text-[8.5px] font-bold text-slate-400">Пиши літеру…</span>
+                      <span className="font-body text-[8.5px] font-semibold text-slate-400">
+                        Пиши літеру…
+                      </span>
                     )}
                   </div>
                 </>
               )}
             </div>
 
-            {/* TikTok Gift Catalog 2x2 Cards (NO clipping at 390px) */}
+            {/* Luxury Dark TikTok Gift Catalog 2x2 Cards (NO clipping at 390px) */}
             <div
               aria-label="Дошка 4 подарунків"
-              className="grid grid-cols-2 gap-1 border-t border-white/10 pt-1 leading-tight"
+              className="font-editorial grid grid-cols-2 gap-1 border-t border-white/10 pt-1 leading-tight"
             >
-              {/* Картка 1: Пончик 30+ */}
-              <div className="flex flex-col rounded-lg border border-amber-400/45 bg-gradient-to-br from-amber-950/70 to-[#140e06]/85 px-1.5 py-0.5 text-amber-50">
-                <div className="flex items-center justify-between gap-1 text-[8.5px] font-black">
+              {/* Картка 1: Тепле сатинове золото */}
+              <div className="flex flex-col rounded-lg border border-[#d8b46a]/35 bg-[#12100d]/90 px-1.5 py-0.5 text-slate-100">
+                <div className="flex items-center justify-between gap-1 text-[8.5px] font-extrabold">
                   <span className="whitespace-nowrap">🍩 Пончик · {tier1Coins}🪙</span>
-                  <span className="shrink-0 rounded bg-amber-400/20 px-1 py-0 text-[7px] font-extrabold text-amber-200">
+                  <span className="tabular-nums shrink-0 rounded bg-[#d8b46a]/15 px-1 py-0 text-[7px] font-bold text-[#e8cfa0]">
                     {tier1Coins}+
                   </span>
                 </div>
-                <div className="whitespace-nowrap text-[7.8px] font-extrabold text-amber-200/95">
+                <div className="whitespace-nowrap text-[7.6px] font-semibold text-[#d8b46a]">
                   🎡 Крутиш барабан · +500
                 </div>
               </div>
 
-              {/* Картка 2: Конфетті 100 / Капелюх 99+ */}
-              <div className="flex flex-col rounded-lg border border-cyan-400/45 bg-gradient-to-br from-cyan-950/70 to-[#071522]/85 px-1.5 py-0.5 text-cyan-50">
-                <div className="flex items-center justify-between gap-1 text-[8.5px] font-black">
+              {/* Картка 2: М'який неон-блакитний */}
+              <div className="flex flex-col rounded-lg border border-sky-400/30 bg-[#09121f]/90 px-1.5 py-0.5 text-slate-100">
+                <div className="flex items-center justify-between gap-1 text-[8.5px] font-extrabold">
                   <span className="whitespace-nowrap">🎉 Конфетті · 100🪙</span>
-                  <span className="shrink-0 rounded bg-cyan-400/20 px-1 py-0 text-[7px] font-extrabold text-cyan-200">
+                  <span className="tabular-nums shrink-0 rounded bg-sky-400/15 px-1 py-0 text-[7px] font-bold text-sky-200">
                     🎩 {tier2Coins}+
                   </span>
                 </div>
-                <div className="whitespace-nowrap text-[7.8px] font-extrabold text-cyan-200/95">
+                <div className="whitespace-nowrap text-[7.6px] font-semibold text-sky-200/90">
                   🎵 Твоя пісня + буква · +1К
                 </div>
               </div>
 
-              {/* Картка 3: Рукавиці 299 / Сердечки 199+ */}
-              <div className="flex flex-col rounded-lg border border-purple-400/50 bg-gradient-to-br from-purple-950/75 to-[#160926]/85 px-1.5 py-0.5 text-purple-50">
-                <div className="flex items-center justify-between gap-1 text-[8.5px] font-black">
+              {/* Картка 3: Аметист-фіолет */}
+              <div className="flex flex-col rounded-lg border border-purple-400/35 bg-[#120b20]/90 px-1.5 py-0.5 text-slate-100">
+                <div className="flex items-center justify-between gap-1 text-[8.5px] font-extrabold">
                   <span className="whitespace-nowrap">🥊 Рукавиці · 299🪙</span>
-                  <span className="shrink-0 rounded bg-purple-400/25 px-1 py-0 text-[7px] font-extrabold text-purple-200">
+                  <span className="tabular-nums shrink-0 rounded bg-purple-400/18 px-1 py-0 text-[7px] font-bold text-purple-200">
                     💖 {tier3Coins}+
                   </span>
                 </div>
-                <div className="whitespace-nowrap text-[7.8px] font-extrabold text-purple-200/95">
+                <div className="whitespace-nowrap text-[7.6px] font-semibold text-purple-200/90">
                   🔫 Рейд -30% ТОП-1 + x2 · +2К
                 </div>
               </div>
 
-              {/* Картка 4: Грошовий пістолет 500+ */}
-              <div className="flex flex-col rounded-lg border border-amber-300/70 bg-gradient-to-r from-rose-950/80 via-amber-950/80 to-yellow-950/75 px-1.5 py-0.5 text-amber-50 shadow-[0_0_12px_rgba(255,184,0,0.2)]">
-                <div className="flex items-center justify-between gap-1 text-[8.5px] font-black">
+              {/* Картка 4: Рубін-золото */}
+              <div className="flex flex-col rounded-lg border border-rose-400/40 bg-gradient-to-r from-[#1f0d14]/92 via-[#18120c]/92 to-[#100e18]/92 px-1.5 py-0.5 text-slate-100">
+                <div className="flex items-center justify-between gap-1 text-[8.5px] font-extrabold">
                   <span className="whitespace-nowrap">💸 Пістолет · {tier4Coins}🪙</span>
-                  <span className="shrink-0 rounded bg-amber-300/25 px-1 py-0 text-[7px] font-extrabold text-amber-200">
+                  <span className="tabular-nums shrink-0 rounded bg-[#d8b46a]/20 px-1 py-0 text-[7px] font-bold text-[#e8cfa0]">
                     {tier4Coins}+
                   </span>
                 </div>
-                <div className="whitespace-nowrap text-[7.8px] font-extrabold text-amber-200">
+                <div className="whitespace-nowrap text-[7.6px] font-semibold text-[#e8cfa0]">
                   👑 Своє слово + Бліц x3 · +5К
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Live 5.5s Rotating Motivating Explainer */}
+          {/* Live 5.5s Rotating Motivating Explainer (Manrope) */}
           <div className="mt-0.5 flex min-h-[16px] items-center justify-center overflow-hidden px-1 text-center">
             <p
               key={tipIndex}
-              className="tip-rotator-enter text-[clamp(0.54rem,1.38vw+0.28rem,0.65rem)] font-extrabold leading-tight tracking-tight text-amber-200"
+              className="tip-rotator-enter font-body text-[clamp(0.54rem,1.38vw+0.28rem,0.65rem)] font-semibold leading-tight tracking-normal text-[#d8b46a]"
             >
               {HUD_ROTATING_TIPS[tipIndex]}
             </p>
@@ -714,32 +721,32 @@ export default function BroadcastScreen() {
             className="pointer-events-none absolute inset-x-2.5 z-40"
           >
             <div
-              className={`event-banner-enter flex items-center gap-2 rounded-2xl border-2 px-3 py-2 backdrop-blur-md ${
+              className={`event-banner-enter flex items-center gap-2 rounded-2xl border px-3 py-2 backdrop-blur-md ${
                 visibleGiftAlert.tier === 4
-                  ? 'border-amber-200 bg-gradient-to-r from-amber-700/96 via-[#2b1a03]/96 to-[#090e1f]/96 shadow-[0_8px_36px_rgba(255,215,0,0.6)]'
+                  ? 'border-[#d8b46a]/70 bg-gradient-to-r from-[#261b08]/95 via-[#171209]/95 to-[#0a0d18]/95 shadow-xl'
                   : visibleGiftAlert.tier === 3
-                    ? 'border-purple-300 bg-gradient-to-r from-purple-900/96 via-[#1a0d2e]/96 to-[#090e1f]/96 shadow-[0_8px_32px_rgba(168,85,247,0.52)]'
+                    ? 'border-purple-400/60 bg-gradient-to-r from-[#1f1035]/95 via-[#140c24]/95 to-[#0a0d18]/95 shadow-xl'
                     : visibleGiftAlert.tier === 2
-                      ? 'border-emerald-300 bg-gradient-to-r from-emerald-900/96 via-[#082221]/96 to-[#090e1f]/96 shadow-[0_8px_32px_rgba(0,245,160,0.45)]'
-                      : 'border-amber-300/95 bg-gradient-to-r from-amber-900/96 via-[#241605]/96 to-[#090e1f]/96 shadow-[0_8px_32px_rgba(255,184,0,0.48)]'
+                      ? 'border-cyan-400/55 bg-gradient-to-r from-[#09212e]/95 via-[#0a1622]/95 to-[#0a0d18]/95 shadow-xl'
+                      : 'border-[#d8b46a]/55 bg-gradient-to-r from-[#1e170a]/95 via-[#13100b]/95 to-[#0a0d18]/95 shadow-xl'
               }`}
             >
               <img
                 src={resolveAvatarUrl(visibleGiftAlert.avatar, conn.backendUrl)}
                 alt=""
-                className="h-9 w-9 shrink-0 rounded-full object-cover ring-2 ring-amber-300"
+                className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-[#d8b46a]/70"
               />
               <div className="min-w-0 flex-1 leading-tight">
-                <div className="truncate text-[11px] font-black text-white">
+                <div className="font-editorial truncate text-[11px] font-bold text-slate-100">
                   {visibleGiftAlert.bannerTitle ||
                     `🎁 ${truncateNick(visibleGiftAlert.nickname, 14)} • ${visibleGiftAlert.giftName} ×${visibleGiftAlert.count || 1}`}
                 </div>
-                <div className="font-score mt-0.5 text-[9.5px] text-emerald-300">
+                <div className="font-score tabular-nums mt-0.5 text-[9.5px] text-emerald-300">
                   {visibleGiftAlert.bannerSubtitle ||
                     `+${formatScore(visibleGiftAlert.points)} балів у рейтинг!`}
                 </div>
               </div>
-              <Sparkles className="h-5 w-5 shrink-0 text-amber-300" aria-hidden="true" />
+              <Sparkles className="h-5 w-5 shrink-0 text-[#d8b46a]" aria-hidden="true" />
             </div>
           </div>
         )}
@@ -752,12 +759,12 @@ export default function BroadcastScreen() {
             aria-live="polite"
             className="pointer-events-none absolute inset-x-3 bottom-[15%] z-40"
           >
-            <div className="event-banner-enter flex items-center gap-2 rounded-2xl border-2 border-amber-300 bg-gradient-to-r from-[#281903]/96 via-[#140e24]/96 to-[#070b18]/96 px-3 py-2 text-center shadow-[0_0_32px_rgba(255,184,0,0.55)] backdrop-blur-md">
-              <KeyRound className="h-5 w-5 shrink-0 text-amber-300" aria-hidden="true" />
-              <div className="min-w-0 flex-1 text-[10.5px] font-black leading-snug text-white">
-                👑 <span className="text-amber-300">{truncateNick(activeVipNotice.nickname, 14)}</span>,
+            <div className="event-banner-enter flex items-center gap-2 rounded-2xl border border-[#d8b46a]/65 bg-gradient-to-r from-[#1f1709]/95 via-[#120e1e]/95 to-[#0a0d18]/95 px-3 py-2 text-center shadow-2xl backdrop-blur-md">
+              <KeyRound className="h-5 w-5 shrink-0 text-[#d8b46a]" aria-hidden="true" />
+              <div className="font-body min-w-0 flex-1 text-[10.5px] font-bold leading-snug text-slate-100">
+                👑 <span className="text-[#e8cfa0]">{truncateNick(activeVipNotice.nickname, 14)}</span>,
                 ЗАГАДАЙ СВОЄ СЛОВО! Відкрий <span className="text-emerald-300">/vip</span> (PIN:{' '}
-                <span className="font-score rounded bg-amber-400 px-1.5 py-0.5 text-slate-950">
+                <span className="font-score tabular-nums rounded bg-[#d8b46a] px-1.5 py-0.5 text-[#04060d]">
                   {activeVipNotice.pin}
                 </span>
                 ) або напиши ТЕМУ в чат!
@@ -774,7 +781,7 @@ export default function BroadcastScreen() {
             aria-live="polite"
             className="pointer-events-none absolute inset-x-4 top-[31%] z-35 flex justify-center"
           >
-            <div className="event-banner-enter rounded-full border border-amber-300/75 bg-[#080d1e]/94 px-3.5 py-1.5 text-center text-[11px] font-black text-amber-200 shadow-[0_6px_26px_rgba(0,0,0,0.75)] backdrop-blur-md">
+            <div className="event-banner-enter font-body rounded-full border border-[#d8b46a]/45 bg-[#0a0d18]/92 px-3.5 py-1.5 text-center text-[11px] font-semibold text-[#e8cfa0] shadow-xl backdrop-blur-md">
               {activeAutoToast.text}
             </div>
           </div>
@@ -789,10 +796,10 @@ export default function BroadcastScreen() {
             className="pointer-events-none absolute inset-0 z-40 grid place-items-center px-4"
           >
             <div
-              className="meme-stamp-enter rounded-2xl border-2 bg-[#070a16]/94 px-5 py-3 text-center shadow-2xl backdrop-blur-md"
+              className="meme-stamp-enter rounded-2xl border bg-[#0a0d18]/92 px-5 py-3 text-center shadow-2xl backdrop-blur-md"
               style={{
                 borderColor: visibleMemeStamp.meme.accent,
-                boxShadow: `0 0 38px ${visibleMemeStamp.meme.accent}55, inset 0 0 20px ${visibleMemeStamp.meme.accent}25`,
+                boxShadow: `0 12px 32px rgba(0, 0, 0, 0.72), 0 0 22px ${visibleMemeStamp.meme.accent}33`,
               }}
             >
               <div
@@ -814,20 +821,20 @@ export default function BroadcastScreen() {
             className="pointer-events-none absolute inset-x-4 top-[42%] z-40 -translate-y-1/2"
           >
             <div
-              className="meme-stamp-enter rounded-3xl border-2 bg-gradient-to-b from-[#131932]/96 to-[#060914]/96 p-4 text-center shadow-2xl backdrop-blur-md"
+              className="meme-stamp-enter rounded-3xl border bg-gradient-to-b from-[#121629]/95 to-[#060914]/95 p-4 text-center shadow-2xl backdrop-blur-md"
               style={{
-                borderColor: visibleRoast.accent || '#FF2A54',
-                boxShadow: `0 0 48px ${visibleRoast.accent || '#FF2A54'}66`,
+                borderColor: visibleRoast.accent || '#E11D48',
+                boxShadow: `0 16px 40px rgba(0, 0, 0, 0.78), 0 0 28px ${visibleRoast.accent || '#E11D48'}44`,
               }}
             >
               <div
                 className="font-show show-stamp-text mb-1.5 text-lg tracking-wide"
-                style={{ color: visibleRoast.accent || '#FF2A54' }}
+                style={{ color: visibleRoast.accent || '#E11D48' }}
               >
                 {visibleRoast.label}
               </div>
               {visibleRoast.aiGenerated && (
-                <div className="font-score mb-1.5 inline-block rounded-full border border-purple-400/50 bg-purple-950/90 px-2 py-0.5 text-[8.5px] text-purple-200">
+                <div className="font-score mb-1.5 inline-block rounded-full border border-purple-400/40 bg-purple-950/85 px-2 py-0.5 text-[8.5px] text-purple-200">
                   🤖 ШІ-ПРОЖАРКА
                 </div>
               )}
@@ -835,13 +842,13 @@ export default function BroadcastScreen() {
                 <img
                   src={resolveAvatarUrl(visibleRoast.avatar, conn.backendUrl)}
                   alt=""
-                  className="h-9 w-9 rounded-full object-cover ring-2 ring-amber-300"
+                  className="h-9 w-9 rounded-full object-cover ring-1 ring-[#d8b46a]"
                 />
-                <span className="font-score text-xs text-amber-200">
+                <span className="font-score text-xs text-[#e8cfa0]">
                   @{truncateNick(visibleRoast.nickname, 18)}
                 </span>
               </div>
-              <p className="rounded-2xl border border-white/15 bg-black/45 px-3 py-2 text-sm font-extrabold leading-snug text-white">
+              <p className="font-editorial rounded-2xl border border-white/12 bg-black/45 px-3 py-2 text-sm font-bold leading-snug text-slate-100">
                 «{visibleRoast.text}»
               </p>
             </div>
@@ -854,14 +861,14 @@ export default function BroadcastScreen() {
         {hasOverlayModal && (
           <div className="pointer-events-none absolute inset-x-4 top-[42%] z-30 -translate-y-1/2">
             {activeEvent.type === 'LIKE_CHARGE' && (
-              <div className="event-banner-enter rounded-3xl border-2 border-rose-400 bg-gradient-to-b from-rose-950/95 via-amber-950/85 to-[#090d1b]/95 p-4 text-center shadow-[0_0_55px_rgba(255,42,84,0.5)] backdrop-blur-md">
-                <div className="mb-1 flex items-center justify-center gap-1.5 text-amber-300">
+              <div className="event-banner-enter rounded-3xl border border-rose-400/60 bg-gradient-to-b from-rose-950/92 via-[#1c1016]/92 to-[#0a0d18]/95 p-4 text-center shadow-2xl backdrop-blur-md">
+                <div className="mb-1 flex items-center justify-center gap-1.5 text-[#d8b46a]">
                   <Zap className="h-5 w-5 text-rose-400" aria-hidden="true" />
                   <span className="font-show show-title-gold text-sm">
                     НАРОДНИЙ СПІН ЧАТУ!
                   </span>
                 </div>
-                <div className="text-xs font-extrabold text-slate-100">
+                <div className="font-editorial text-xs font-bold text-slate-200">
                   {formatScore(activeEvent.payload?.target)} лайків зібрано — БЕЗКОШТОВНИЙ СПІН для всіх!
                 </div>
               </div>
@@ -870,7 +877,7 @@ export default function BroadcastScreen() {
             {activeEvent.type === 'BLACK_BOX' && (
               <div className="event-banner-enter luxury-gold-card rounded-3xl p-4 text-center shadow-2xl">
                 <div className="mb-2 flex items-center justify-center gap-2">
-                  <Package className="h-5 w-5 text-amber-300" aria-hidden="true" />
+                  <Package className="h-5 w-5 text-[#d8b46a]" aria-hidden="true" />
                   <span className="font-show show-title-gold text-sm tracking-wider">
                     ЧОРНА СКРИНЬКА
                   </span>
@@ -878,22 +885,22 @@ export default function BroadcastScreen() {
                 <img
                   src={resolveAvatarUrl(activeEvent.payload?.player?.avatar, conn.backendUrl)}
                   alt=""
-                  className="mx-auto mb-2 h-14 w-14 rounded-full object-cover ring-2 ring-amber-400"
+                  className="mx-auto mb-2 h-14 w-14 rounded-full object-cover ring-2 ring-[#d8b46a]/80"
                 />
-                <div className="text-xs font-extrabold text-slate-300">
+                <div className="font-editorial text-xs font-bold text-slate-300">
                   {activeEvent.payload?.player?.nickname}
                 </div>
-                <div className="font-score mt-1 text-base text-amber-200">
+                <div className="font-score mt-1 text-base text-[#e8cfa0]">
                   {activeEvent.payload?.effectTitle}
                 </div>
-                <div className="mt-1 text-xs font-bold text-slate-200">
+                <div className="font-body mt-1 text-xs font-semibold text-slate-200">
                   {activeEvent.payload?.effectDesc}
                 </div>
               </div>
             )}
 
             {(activeEvent.type === 'SNIPER' || activeEvent.type === 'BOSS_RAID') && (
-              <div className="event-banner-enter rounded-3xl border-2 border-purple-400/85 bg-gradient-to-b from-purple-950/95 via-[#180a2b]/95 to-[#090d1b]/95 p-4 text-center shadow-[0_0_55px_rgba(123,44,191,0.55)] backdrop-blur-md">
+              <div className="event-banner-enter rounded-3xl border border-purple-400/60 bg-gradient-to-b from-[#20103a]/95 via-[#130a24]/95 to-[#0a0d18]/95 p-4 text-center shadow-2xl backdrop-blur-md">
                 <div className="mb-2 flex items-center justify-center gap-2">
                   <Crosshair className="h-5 w-5 text-purple-300" aria-hidden="true" />
                   <span className="font-show show-stamp-text text-sm text-purple-200">
@@ -903,12 +910,12 @@ export default function BroadcastScreen() {
                 <img
                   src={resolveAvatarUrl(activeEvent.payload?.player?.avatar, conn.backendUrl)}
                   alt=""
-                  className="mx-auto mb-2 h-14 w-14 rounded-full object-cover ring-2 ring-purple-400"
+                  className="mx-auto mb-2 h-14 w-14 rounded-full object-cover ring-2 ring-purple-400/75"
                 />
                 <div className="font-score text-sm text-white">
                   {activeEvent.payload?.player?.nickname}
                 </div>
-                <div className="mt-1 text-xs font-extrabold text-emerald-300">
+                <div className="font-body mt-1 text-xs font-semibold text-emerald-300">
                   {activeEvent.payload?.subtitle ||
                     `+2 літери та +${formatScore(activeEvent.payload?.points)} балів + Супер-Спін x2!`}
                 </div>
@@ -916,9 +923,9 @@ export default function BroadcastScreen() {
             )}
 
             {activeEvent.type === 'GOD_MODE' && (
-              <div className="event-banner-enter rounded-3xl border-2 border-amber-300 bg-gradient-to-b from-amber-900/95 via-[#171104]/95 to-[#080a14]/95 p-5 text-center shadow-[0_0_65px_rgba(255,184,0,0.55)] backdrop-blur-md">
-                <div className="mb-2 flex items-center justify-center gap-1.5 text-amber-300">
-                  <Crown className="h-6 w-6 fill-amber-400" aria-hidden="true" />
+              <div className="event-banner-enter rounded-3xl border border-[#d8b46a]/70 bg-gradient-to-b from-[#261c0a]/95 via-[#141008]/95 to-[#080a14]/95 p-5 text-center shadow-2xl backdrop-blur-md">
+                <div className="mb-2 flex items-center justify-center gap-1.5 text-[#d8b46a]">
+                  <Crown className="h-6 w-6 fill-[#d8b46a]" aria-hidden="true" />
                   <span className="font-show show-title-gold text-base tracking-wider">
                     👑 КОРОЛЬ ЕФІРУ!
                   </span>
@@ -926,12 +933,12 @@ export default function BroadcastScreen() {
                 <img
                   src={resolveAvatarUrl(activeEvent.payload?.player?.avatar, conn.backendUrl)}
                   alt=""
-                  className="mx-auto mb-2 h-16 w-16 rounded-full object-cover ring-4 ring-amber-300 shadow-lg"
+                  className="mx-auto mb-2 h-16 w-16 rounded-full object-cover ring-2 ring-[#d8b46a] shadow-lg"
                 />
-                <div className="font-score text-base text-amber-200">
+                <div className="font-score text-base text-[#e8cfa0]">
                   {activeEvent.payload?.player?.nickname}
                 </div>
-                <div className="font-score mt-1 text-xs text-emerald-300">
+                <div className="font-score tabular-nums mt-1 text-xs text-emerald-300">
                   +{formatScore(activeEvent.payload?.points)} БАЛІВ • БЛІЦ x3 • /vip СЛОВО
                 </div>
               </div>

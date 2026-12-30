@@ -98,8 +98,8 @@ function drawWheelCanvas(canvas) {
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(startAngle) * innerR, cy + Math.sin(startAngle) * innerR);
     ctx.lineTo(cx + Math.cos(startAngle) * outerR, cy + Math.sin(startAngle) * outerR);
-    ctx.strokeStyle = '#F5B324';
-    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#D8B46A';
+    ctx.lineWidth = 4.5;
     ctx.stroke();
 
     // Crisp upright sector text (flip left half +PI so no word is ever upside-down)
@@ -113,42 +113,42 @@ function drawWheelCanvas(canvas) {
     const iconX = flipped ? -(innerR + 74) : innerR + 74;
 
     ctx.textAlign = flipped ? 'left' : 'right';
-    ctx.font = '900 72px "Exo 2", "Russo One", sans-serif';
+    ctx.font = '900 66px "Montserrat", "Unbounded", sans-serif';
     ctx.lineJoin = 'round';
     ctx.miterLimit = 2;
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.92)';
-    ctx.shadowBlur = 8;
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.88)';
+    ctx.shadowBlur = 7;
     ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 3;
-    ctx.strokeStyle = '#000000';
-    ctx.lineWidth = 12;
+    ctx.shadowOffsetY = 2.5;
+    ctx.strokeStyle = '#05070e';
+    ctx.lineWidth = 11;
     ctx.strokeText(sec.shortLabel, textX, 0, labelMaxWidth);
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
-    ctx.fillStyle = '#FFFFFF';
+    ctx.fillStyle = '#F8FAFC';
     ctx.fillText(sec.shortLabel, textX, 0, labelMaxWidth);
 
     // Crisp large sector icon with clean offset from center medallion & label
     ctx.textAlign = 'center';
-    ctx.font = '58px sans-serif';
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.88)';
-    ctx.lineWidth = 8;
+    ctx.font = '56px sans-serif';
+    ctx.strokeStyle = 'rgba(5, 7, 14, 0.88)';
+    ctx.lineWidth = 7;
     ctx.strokeText(sec.icon, iconX, 2);
     ctx.fillText(sec.icon, iconX, 2);
     ctx.restore();
   });
 
-  // Outer & inner luxury gold collar lines
+  // Outer & inner satin gold collar lines
   ctx.beginPath();
   ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
-  ctx.strokeStyle = '#F5B324';
-  ctx.lineWidth = 14;
+  ctx.strokeStyle = '#D8B46A';
+  ctx.lineWidth = 13;
   ctx.stroke();
 
   ctx.beginPath();
   ctx.arc(cx, cy, innerR + 6, 0, Math.PI * 2);
-  ctx.strokeStyle = '#F5B324';
-  ctx.lineWidth = 10;
+  ctx.strokeStyle = '#D8B46A';
+  ctx.lineWidth = 9;
   ctx.stroke();
 }
 
@@ -166,7 +166,7 @@ function drawTileCanvas(canvas, letter, revealed, goldMode = false) {
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
 
-    ctx.strokeStyle = 'rgba(255, 184, 0, 0.25)';
+    ctx.strokeStyle = 'rgba(216, 180, 106, 0.22)';
     ctx.lineWidth = 6;
     ctx.beginPath();
     ctx.moveTo(size / 2, 118);
@@ -176,38 +176,38 @@ function drawTileCanvas(canvas, letter, revealed, goldMode = false) {
     ctx.closePath();
     ctx.stroke();
 
-    ctx.strokeStyle = 'rgba(255, 184, 0, 0.48)';
+    ctx.strokeStyle = 'rgba(216, 180, 106, 0.42)';
     ctx.lineWidth = 14;
     ctx.strokeRect(18, 18, size - 36, size - 36);
   } else {
     const grad = ctx.createRadialGradient(size / 2, size / 2, 20, size / 2, size / 2, size * 0.7);
     if (goldMode) {
-      grad.addColorStop(0, '#3D2502');
-      grad.addColorStop(1, '#120B02');
+      grad.addColorStop(0, '#332207');
+      grad.addColorStop(1, '#100A03');
     } else {
-      grad.addColorStop(0, '#141E3C');
-      grad.addColorStop(1, '#060A16');
+      grad.addColorStop(0, '#101830');
+      grad.addColorStop(1, '#04060d');
     }
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
 
-    ctx.strokeStyle = goldMode ? '#FFE07D' : '#FFB800';
+    ctx.strokeStyle = goldMode ? '#E8CFA0' : '#D8B46A';
     ctx.lineWidth = 18;
     ctx.strokeRect(16, 16, size - 32, size - 32);
 
     ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
     ctx.fillRect(36, 36, size - 72, size - 72);
 
-    // Razor-sharp off-white ivory (#E6ECF5 keeps linear luminance < 0.92 bloom threshold!)
-    ctx.font = '400 278px "Dela Gothic One", "Unbounded", sans-serif';
+    // Crisp geometric Unbounded 800 off-white letter (stays below bloom threshold)
+    ctx.font = '800 256px "Unbounded", "Montserrat", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#04060E';
+    ctx.strokeStyle = '#04060d';
     ctx.lineWidth = 22;
-    ctx.strokeText(letter || '', size / 2, size / 2 + 6);
-    ctx.fillStyle = '#E6ECF5';
-    ctx.fillText(letter || '', size / 2, size / 2 + 6);
+    ctx.strokeText(letter || '', size / 2, size / 2 + 8);
+    ctx.fillStyle = '#E2E8F0';
+    ctx.fillText(letter || '', size / 2, size / 2 + 8);
   }
 }
 
@@ -218,9 +218,9 @@ function createFloorGlowTexture() {
   canvas.height = size;
   const ctx = canvas.getContext('2d');
   const grad = ctx.createRadialGradient(256, 256, 10, 256, 256, 256);
-  grad.addColorStop(0, 'rgba(255, 184, 0, 0.28)');
-  grad.addColorStop(0.45, 'rgba(123, 44, 191, 0.14)');
-  grad.addColorStop(1, 'rgba(5, 7, 17, 0)');
+  grad.addColorStop(0, 'rgba(182, 138, 62, 0.16)');
+  grad.addColorStop(0.45, 'rgba(109, 40, 217, 0.10)');
+  grad.addColorStop(1, 'rgba(4, 6, 13, 0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
   const tex = new THREE.CanvasTexture(canvas);
@@ -349,8 +349,8 @@ export default function Studio3D({
     const BASE_CAM_Z = 14.2;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#050711');
-    scene.fog = new THREE.FogExp2('#050711', 0.024);
+    scene.background = new THREE.Color('#04060d');
+    scene.fog = new THREE.FogExp2('#04060d', 0.028);
 
     const camera = new THREE.PerspectiveCamera(40, 9 / 16, 0.1, 80);
     camera.position.set(0, BASE_CAM_Y, BASE_CAM_Z);
@@ -362,7 +362,7 @@ export default function Studio3D({
     });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.94;
+    renderer.toneMappingExposure = 0.84;
     container.appendChild(renderer.domElement);
 
     // Real Metallic Studio Reflections via PMREMGenerator + RoomEnvironment
@@ -370,48 +370,48 @@ export default function Studio3D({
     const roomEnv = new RoomEnvironment();
     const envRT = pmremGenerator.fromScene(roomEnv, 0.04);
     scene.environment = envRT.texture;
-    scene.environmentIntensity = 0.62;
+    scene.environmentIntensity = 0.48;
     roomEnv.dispose();
     pmremGenerator.dispose();
 
-    // Surgical Bloom (0.28, 0.24, 0.92): ZERO hazy halo around rim, crisp LED pinpoint glow only
+    // Ultra-delicate Surgical Bloom (0.18, 0.22, 0.96): crisp glints only, zero halo
     const composer = new EffectComposer(renderer);
     const renderPass = new RenderPass(scene, camera);
     const bloomPass = new UnrealBloomPass(
       new THREE.Vector2(container.clientWidth || 360, container.clientHeight || 640),
-      0.28,
-      0.24,
-      0.92
+      0.18,
+      0.22,
+      0.96
     );
     const outputPass = new OutputPass();
     composer.addPass(renderPass);
     composer.addPass(bloomPass);
     composer.addPass(outputPass);
 
-    // Balanced Studio Lighting
-    const ambient = new THREE.AmbientLight('#9CB3DE', 0.24);
+    // Muted Luxury Dark Studio Lighting
+    const ambient = new THREE.AmbientLight('#94A3B8', 0.18);
     scene.add(ambient);
 
-    const keyLight = new THREE.DirectionalLight('#FFF3D6', 0.9);
+    const keyLight = new THREE.DirectionalLight('#F3E8D0', 0.7);
     keyLight.position.set(3.5, 6.5, 9);
     scene.add(keyLight);
 
-    const leftSpot = new THREE.PointLight('#FFB800', 10, 26, 1.7);
+    const leftSpot = new THREE.PointLight('#D8B46A', 7, 24, 1.8);
     leftSpot.position.set(-5.2, 4.8, 4.5);
     scene.add(leftSpot);
 
-    const rightSpot = new THREE.PointLight('#7B2CBF', 9, 26, 1.7);
+    const rightSpot = new THREE.PointLight('#6D28D9', 6.5, 24, 1.8);
     rightSpot.position.set(5.2, 4.8, 4.5);
     scene.add(rightSpot);
 
-    // 2 Volumetric Scanning Spotlight Cones (NO glaring yellow ring!)
+    // 2 Muted Volumetric Scanning Spotlight Cones (-50% opacity for deep cinema feel)
     const beamAlphaTex = createBeamAlphaTexture();
     const beamGeo = new THREE.ConeGeometry(2.8, 16, 28, 1, true);
     const leftBeamMat = new THREE.MeshBasicMaterial({
-      color: '#FFB800',
+      color: '#D8B46A',
       alphaMap: beamAlphaTex,
       transparent: true,
-      opacity: 0.036,
+      opacity: 0.016,
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -422,10 +422,10 @@ export default function Studio3D({
     scene.add(leftBeam);
 
     const rightBeamMat = new THREE.MeshBasicMaterial({
-      color: '#7B2CBF',
+      color: '#6D28D9',
       alphaMap: beamAlphaTex,
       transparent: true,
-      opacity: 0.032,
+      opacity: 0.014,
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -435,14 +435,14 @@ export default function Studio3D({
     rightBeam.rotation.z = 0.30;
     scene.add(rightBeam);
 
-    // Glossy Obsidian Floor with Subtle Studio Reflection
+    // Deep Velvet Obsidian Floor
     const floorGroup = new THREE.Group();
     const floorPlane = new THREE.Mesh(
       new THREE.PlaneGeometry(36, 36),
       new THREE.MeshStandardMaterial({
-        color: '#050710',
-        roughness: 0.14,
-        metalness: 0.92,
+        color: '#04060d',
+        roughness: 0.2,
+        metalness: 0.88,
       })
     );
     floorPlane.rotation.x = -Math.PI / 2;
@@ -455,7 +455,7 @@ export default function Studio3D({
       new THREE.MeshBasicMaterial({
         map: floorGlowTex,
         transparent: true,
-        opacity: 0.65,
+        opacity: 0.35,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
       })
@@ -465,8 +465,8 @@ export default function Studio3D({
     floorGroup.add(floorGlow);
     scene.add(floorGroup);
 
-    // Delicate Rising Bokeh Gold Particles
-    const emberCount = 115;
+    // Delicate Subtle Bokeh Gold Embers
+    const emberCount = 100;
     const emberPos = new Float32Array(emberCount * 3);
     for (let i = 0; i < emberCount; i++) {
       emberPos[i * 3] = (Math.random() - 0.5) * 11;
@@ -476,10 +476,10 @@ export default function Studio3D({
     const emberGeo = new THREE.BufferGeometry();
     emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
     const emberMat = new THREE.PointsMaterial({
-      color: '#FFE07D',
-      size: 0.055,
+      color: '#D8B46A',
+      size: 0.048,
       transparent: true,
-      opacity: 0.6,
+      opacity: 0.38,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -510,18 +510,18 @@ export default function Studio3D({
     const closedBevelMat = new THREE.MeshPhysicalMaterial({
       color: '#151E38',
       metalness: 0.88,
-      roughness: 0.2,
-      clearcoat: 0.88,
-      clearcoatRoughness: 0.14,
+      roughness: 0.24,
+      clearcoat: 0.72,
+      clearcoatRoughness: 0.18,
     });
     const openGoldBevelMat = new THREE.MeshPhysicalMaterial({
-      color: '#FFB800',
-      emissive: '#FFB800',
-      emissiveIntensity: 0.42,
-      metalness: 0.94,
-      roughness: 0.15,
-      clearcoat: 0.92,
-      clearcoatRoughness: 0.1,
+      color: '#D8B46A',
+      emissive: '#5C4316',
+      emissiveIntensity: 0.2,
+      metalness: 0.88,
+      roughness: 0.22,
+      clearcoat: 0.82,
+      clearcoatRoughness: 0.14,
     });
 
     const sparks = [];
@@ -631,9 +631,9 @@ export default function Studio3D({
         color: '#FFFFFF',
         emissive: '#000000',
         emissiveIntensity: 0,
-        roughness: 0.58,
+        roughness: 0.62,
         metalness: 0.02,
-        envMapIntensity: 0.1,
+        envMapIntensity: 0.08,
         toneMapped: true,
       })
     );
@@ -680,11 +680,11 @@ export default function Studio3D({
     wheelSpinner.add(wheelTitaniumFrame);
 
     const goldRimMat = new THREE.MeshStandardMaterial({
-      color: '#F5B324',
-      emissive: '#3D2600',
-      emissiveIntensity: 0.03,
-      roughness: 0.22,
-      metalness: 0.9,
+      color: '#D8B46A',
+      emissive: '#261C0A',
+      emissiveIntensity: 0.02,
+      roughness: 0.26,
+      metalness: 0.88,
     });
     const wheelOuterBezel = new THREE.Mesh(
       new THREE.TorusGeometry(wheelRadius + 0.1, 0.088, 20, 72),
@@ -727,7 +727,7 @@ export default function Studio3D({
       wheelSpinner.add(spoke);
     }
 
-    // 24 Volumetric LED Bulbs inside Dark Sockets (Zero blurred yellow wash)
+    // 24 Volumetric LED Bulbs inside Dark Sockets (Restrained warm satin glow)
     const bulbCount = 24;
     const socketGeo = new THREE.CylinderGeometry(0.058, 0.066, 0.044, 12);
     const bulbGeo = new THREE.SphereGeometry(0.038, 12, 12);
@@ -743,10 +743,10 @@ export default function Studio3D({
       wheelSpinner.add(socket);
 
       const bMat = new THREE.MeshStandardMaterial({
-        color: '#FFE8A3',
-        emissive: '#FFC947',
-        emissiveIntensity: 0.95,
-        roughness: 0.18,
+        color: '#EBD399',
+        emissive: '#C9A254',
+        emissiveIntensity: 0.78,
+        roughness: 0.22,
         metalness: 0.3,
       });
       const bulb = new THREE.Mesh(bulbGeo, bMat);
@@ -755,15 +755,15 @@ export default function Studio3D({
       bulbMeshes.push(bulb);
     }
 
-    // 12 Chrome-Gold Metallic Pegs strictly on the 12 sector borders
+    // 12 Satin Chrome-Gold Metallic Pegs strictly on the 12 sector borders
     const pegCount = 12;
     const pegGeo = new THREE.CylinderGeometry(0.038, 0.05, 0.25, 14);
     const pegMat = new THREE.MeshStandardMaterial({
-      color: '#FFF2C2',
+      color: '#E7CFA0',
       emissive: '#000000',
       emissiveIntensity: 0,
-      roughness: 0.14,
-      metalness: 0.98,
+      roughness: 0.18,
+      metalness: 0.94,
     });
     for (let i = 0; i < pegCount; i++) {
       const phi = (i * Math.PI * 2) / pegCount;
@@ -791,7 +791,7 @@ export default function Studio3D({
 
     const avatarContrastRing = new THREE.Mesh(
       new THREE.RingGeometry(0.555, 0.612, 56),
-      new THREE.MeshBasicMaterial({ color: '#04060E', toneMapped: true })
+      new THREE.MeshBasicMaterial({ color: '#04060d', toneMapped: true })
     );
     avatarContrastRing.position.z = 0.102;
     medallionGroup.add(avatarContrastRing);
@@ -819,17 +819,17 @@ export default function Studio3D({
     medallionGroup.add(avatarDisc);
 
     const voiceRingMat = new THREE.MeshStandardMaterial({
-      color: '#FFD86B',
-      emissive: '#F5B324',
-      emissiveIntensity: 0.45,
-      roughness: 0.2,
+      color: '#D8B46A',
+      emissive: '#B68A3E',
+      emissiveIntensity: 0.28,
+      roughness: 0.24,
       metalness: 0.88,
     });
     const voiceRing = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.028, 16, 56), voiceRingMat);
     voiceRing.position.z = 0.092;
     medallionGroup.add(voiceRing);
 
-    // Floating Rotating 3D Golden Crown over center medallion during King of Stream!
+    // Floating Rotating 3D Satin-Gold Crown over center medallion during King of Stream!
     const crownGeo = new THREE.ExtrudeGeometry(createCrownShape(), {
       depth: 0.16,
       bevelEnabled: true,
@@ -841,11 +841,11 @@ export default function Studio3D({
     const kingCrownMesh = new THREE.Mesh(
       crownGeo,
       new THREE.MeshStandardMaterial({
-        color: '#FFE07D',
-        emissive: '#FFB800',
-        emissiveIntensity: 0.95,
-        metalness: 0.98,
-        roughness: 0.12,
+        color: '#E5C687',
+        emissive: '#8C6826',
+        emissiveIntensity: 0.55,
+        metalness: 0.92,
+        roughness: 0.2,
       })
     );
     kingCrownMesh.position.set(0, 1.04, 0.25);
@@ -870,9 +870,9 @@ export default function Studio3D({
       bevelSegments: 2,
     });
     const pointerGoldMat = new THREE.MeshStandardMaterial({
-      color: '#FFB800',
-      roughness: 0.15,
-      metalness: 0.96,
+      color: '#D8B46A',
+      roughness: 0.22,
+      metalness: 0.9,
     });
     const pointerMesh = new THREE.Mesh(pointerGeo, pointerGoldMat);
     pointerMesh.position.z = -0.05;
@@ -881,10 +881,10 @@ export default function Studio3D({
     const pointerRuby = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.085, 0),
       new THREE.MeshStandardMaterial({
-        color: '#FF2A54',
-        emissive: '#FF2A54',
-        emissiveIntensity: 3.2,
-        roughness: 0.1,
+        color: '#E11D48',
+        emissive: '#E11D48',
+        emissiveIntensity: 2.1,
+        roughness: 0.12,
         metalness: 0.2,
       })
     );
@@ -1158,12 +1158,12 @@ export default function Studio3D({
       });
     }
 
-    // Explicitly wait for Exo 2 + Russo One + Dela Gothic One before re-rendering canvas textures!
+    // Explicitly wait for Montserrat + Unbounded + Manrope before re-rendering canvas textures!
     if (document.fonts?.load) {
       Promise.all([
-        document.fonts.load('900 72px "Exo 2"').catch(() => {}),
-        document.fonts.load('400 72px "Russo One"').catch(() => {}),
-        document.fonts.load('400 260px "Dela Gothic One"').catch(() => {}),
+        document.fonts.load('900 68px "Montserrat"').catch(() => {}),
+        document.fonts.load('800 264px "Unbounded"').catch(() => {}),
+        document.fonts.load('600 18px "Manrope"').catch(() => {}),
         document.fonts.ready,
       ]).then(() => {
         drawWheelCanvas(wheelCanvas);
@@ -1406,9 +1406,9 @@ export default function Studio3D({
         kingCrownMesh.position.y = 1.04 + Math.sin(tSec * 3.0) * 0.05;
       }
 
-      // 1. Voice-reactive Medallion (zero glare on avatar) & Volumetric Scanning Spotlights
-      voiceRing.scale.setScalar(1 + smoothedVoice * 0.16);
-      voiceRingMat.emissiveIntensity = 0.42 + smoothedVoice * 0.72;
+      // 1. Voice-reactive Medallion (zero glare on avatar) & Muted Volumetric Spotlights
+      voiceRing.scale.setScalar(1 + smoothedVoice * 0.14);
+      voiceRingMat.emissiveIntensity = 0.28 + smoothedVoice * 0.45;
 
       if (!isReduced) {
         leftBeam.rotation.z = -0.3 + Math.sin(tSec * 0.42) * 0.09;
@@ -1417,70 +1417,70 @@ export default function Studio3D({
 
       if (sirenTimer > 0) {
         const redPhase = Math.floor(sirenTimer * 4) % 2 === 0;
-        leftSpot.color.set(redPhase ? '#FF2A54' : '#3B82F6');
-        rightSpot.color.set(redPhase ? '#3B82F6' : '#FF2A54');
-        leftSpot.intensity = 22;
-        rightSpot.intensity = 22;
-        leftBeamMat.color.set(redPhase ? '#FF2A54' : '#3B82F6');
-        rightBeamMat.color.set(redPhase ? '#3B82F6' : '#FF2A54');
-        leftBeamMat.opacity = 0.065;
-        rightBeamMat.opacity = 0.065;
+        leftSpot.color.set(redPhase ? '#E11D48' : '#3B82F6');
+        rightSpot.color.set(redPhase ? '#3B82F6' : '#E11D48');
+        leftSpot.intensity = 14;
+        rightSpot.intensity = 14;
+        leftBeamMat.color.set(redPhase ? '#E11D48' : '#3B82F6');
+        rightBeamMat.color.set(redPhase ? '#3B82F6' : '#E11D48');
+        leftBeamMat.opacity = 0.032;
+        rightBeamMat.opacity = 0.032;
       } else if (bankruptTimer > 0) {
-        leftSpot.color.set('#FF2A54');
-        rightSpot.color.set('#DC2626');
-        leftSpot.intensity = 18 + Math.sin(tSec * 10) * 4;
-        rightSpot.intensity = 18 + Math.cos(tSec * 10) * 4;
-        leftBeamMat.color.set('#FF2A54');
-        rightBeamMat.color.set('#DC2626');
-        leftBeamMat.opacity = 0.06;
-        rightBeamMat.opacity = 0.06;
+        leftSpot.color.set('#E11D48');
+        rightSpot.color.set('#9F1239');
+        leftSpot.intensity = 12 + Math.sin(tSec * 10) * 3;
+        rightSpot.intensity = 12 + Math.cos(tSec * 10) * 3;
+        leftBeamMat.color.set('#E11D48');
+        rightBeamMat.color.set('#9F1239');
+        leftBeamMat.opacity = 0.03;
+        rightBeamMat.opacity = 0.03;
       } else if (isGold) {
-        leftSpot.color.set('#FFB800');
-        rightSpot.color.set('#FFE07D');
-        leftSpot.intensity = 14 + smoothedVoice * 14;
-        rightSpot.intensity = 14 + smoothedVoice * 14;
-        leftBeamMat.color.set('#FFB800');
-        rightBeamMat.color.set('#FFE07D');
-        leftBeamMat.opacity = 0.045 + smoothedVoice * 0.035;
-        rightBeamMat.opacity = 0.045 + smoothedVoice * 0.035;
+        leftSpot.color.set('#D8B46A');
+        rightSpot.color.set('#B68A3E');
+        leftSpot.intensity = 10 + smoothedVoice * 8;
+        rightSpot.intensity = 10 + smoothedVoice * 8;
+        leftBeamMat.color.set('#D8B46A');
+        rightBeamMat.color.set('#B68A3E');
+        leftBeamMat.opacity = 0.022 + smoothedVoice * 0.018;
+        rightBeamMat.opacity = 0.022 + smoothedVoice * 0.018;
       } else if (isBlitz) {
         const pulse = 0.5 + 0.5 * Math.sin(tSec * 8.5);
-        leftSpot.color.set('#FF2A54');
-        rightSpot.color.set('#FFB800');
-        leftSpot.intensity = 12 + pulse * 8 + smoothedVoice * 10;
-        rightSpot.intensity = 12 + (1 - pulse) * 8 + smoothedVoice * 10;
-        leftBeamMat.color.set('#FF2A54');
-        rightBeamMat.color.set('#FFB800');
-        leftBeamMat.opacity = 0.04 + pulse * 0.03;
-        rightBeamMat.opacity = 0.04 + (1 - pulse) * 0.03;
+        leftSpot.color.set('#E11D48');
+        rightSpot.color.set('#D8B46A');
+        leftSpot.intensity = 8.5 + pulse * 5 + smoothedVoice * 6;
+        rightSpot.intensity = 8.5 + (1 - pulse) * 5 + smoothedVoice * 6;
+        leftBeamMat.color.set('#E11D48');
+        rightBeamMat.color.set('#D8B46A');
+        leftBeamMat.opacity = 0.02 + pulse * 0.015;
+        rightBeamMat.opacity = 0.02 + (1 - pulse) * 0.015;
       } else if (isHype) {
-        leftSpot.color.set('#00F5A0');
-        rightSpot.color.set('#FFB800');
-        leftSpot.intensity = 11.5 + smoothedVoice * 12;
-        rightSpot.intensity = 11.5 + smoothedVoice * 12;
-        leftBeamMat.color.set('#00F5A0');
-        rightBeamMat.color.set('#FFB800');
-        leftBeamMat.opacity = 0.036 + smoothedVoice * 0.035;
-        rightBeamMat.opacity = 0.036 + smoothedVoice * 0.035;
+        leftSpot.color.set('#10B981');
+        rightSpot.color.set('#D8B46A');
+        leftSpot.intensity = 8 + smoothedVoice * 7;
+        rightSpot.intensity = 8 + smoothedVoice * 7;
+        leftBeamMat.color.set('#10B981');
+        rightBeamMat.color.set('#D8B46A');
+        leftBeamMat.opacity = 0.018 + smoothedVoice * 0.016;
+        rightBeamMat.opacity = 0.018 + smoothedVoice * 0.016;
       } else {
-        leftSpot.color.set('#FFB800');
-        rightSpot.color.set('#7B2CBF');
-        leftSpot.intensity = 9.5 + smoothedVoice * 12;
-        rightSpot.intensity = 8.5 + smoothedVoice * 12;
-        leftBeamMat.color.set('#FFB800');
-        rightBeamMat.color.set('#7B2CBF');
-        leftBeamMat.opacity = 0.03 + smoothedVoice * 0.03;
-        rightBeamMat.opacity = 0.026 + smoothedVoice * 0.03;
+        leftSpot.color.set('#D8B46A');
+        rightSpot.color.set('#6D28D9');
+        leftSpot.intensity = 7 + smoothedVoice * 7;
+        rightSpot.intensity = 6.5 + smoothedVoice * 7;
+        leftBeamMat.color.set('#D8B46A');
+        rightBeamMat.color.set('#6D28D9');
+        leftBeamMat.opacity = 0.015 + smoothedVoice * 0.015;
+        rightBeamMat.opacity = 0.013 + smoothedVoice * 0.015;
       }
 
-      // 2. Dynamic 24 Socketed LED Bulbs Chase + Winning Sector Pulse
+      // 2. Dynamic 24 Socketed LED Bulbs Chase + Subtle Winning Sector Pulse
       const chaseSpeed = spinAnim.active
         ? 6 + Math.min(20, spinAnim.currentOmega * 1.45)
         : sectorGlowTimer > 0
           ? 14
           : isGold
-            ? 9
-            : 2.6;
+            ? 8
+            : 2.5;
       bulbPhase += dt * chaseSpeed;
       for (let i = 0; i < bulbMeshes.length; i++) {
         const wave = Math.sin(bulbPhase - i * 0.65);
@@ -1488,14 +1488,14 @@ export default function Studio3D({
           sectorGlowTimer > 0 &&
           (i === winningSectorIdx * 2 || i === winningSectorIdx * 2 + 1 || i === ((winningSectorIdx * 2 + 2) % 24));
         const active = wave > 0.18 || isGold || isWinBulb;
-        bulbMeshes[i].material.emissiveIntensity = isWinBulb ? 1.55 : active ? 1.15 : 0.1;
+        bulbMeshes[i].material.emissiveIntensity = isWinBulb ? 1.1 : active ? 0.82 : 0.06;
       }
 
       if (sectorGlowTimer > 0) {
         sectorHighlightMesh.visible = true;
         const winSec = WHEEL_SECTORS[winningSectorIdx] || WHEEL_SECTORS[0];
         sectorHighlightMat.color.set(winSec.accent);
-        sectorHighlightMat.opacity = 0.18 + Math.abs(Math.sin(tSec * 9.5)) * 0.34;
+        sectorHighlightMat.opacity = 0.13 + Math.abs(Math.sin(tSec * 9.5)) * 0.22;
       } else {
         sectorHighlightMesh.visible = false;
       }

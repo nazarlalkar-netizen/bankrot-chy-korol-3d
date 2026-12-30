@@ -3,11 +3,15 @@ import { Crown, KeyRound, Lock, Sparkles, CheckCircle2, ArrowLeft, Send } from '
 
 const SETTINGS_KEY = 'bankrot_korol_3d_conn_v1';
 const CHANNEL_NAME = 'bankrot_korol_3d_sync_v3';
+const DEFAULT_VIP_BACKEND_URL = 'https://bankrot-chy-korol-3d-server.onrender.com';
 
 function getBackendInfo() {
   const envUrl = import.meta.env?.VITE_BACKEND_URL || '';
   try {
     const params = new URLSearchParams(window.location.search);
+    if (params.get('demo') === '1') {
+      return { mode: 'demo', backendUrl: '' };
+    }
     const serverParam = params.get('server');
     if (serverParam) {
       return { mode: 'live', backendUrl: serverParam.trim().replace(/\/+$/, '') };
@@ -22,9 +26,10 @@ function getBackendInfo() {
   } catch {
     // ignore storage read error
   }
+  const resolved = envUrl ? String(envUrl).trim().replace(/\/+$/, '') : DEFAULT_VIP_BACKEND_URL;
   return {
-    mode: envUrl ? 'live' : 'demo',
-    backendUrl: envUrl ? String(envUrl).trim().replace(/\/+$/, '') : '',
+    mode: 'live',
+    backendUrl: resolved,
   };
 }
 
@@ -168,26 +173,26 @@ export default function VipPage() {
 
   return (
     <div
-      className="min-h-[100dvh] w-full bg-[#050711] text-white flex flex-col items-center justify-center px-4 py-6 relative overflow-hidden"
+      className="min-h-[100dvh] w-full bg-[#04060d] text-slate-100 flex flex-col items-center justify-center px-4 py-6 relative overflow-hidden"
       style={{
         paddingTop: 'max(24px, env(safe-area-inset-top))',
         paddingBottom: 'max(24px, env(safe-area-inset-bottom))',
       }}
     >
-      <div className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 w-[380px] h-[380px] rounded-full bg-amber-500/10 blur-[110px]" />
-      <div className="pointer-events-none absolute -bottom-28 left-1/2 -translate-x-1/2 w-[340px] h-[340px] rounded-full bg-purple-600/15 blur-[100px]" />
+      <div className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 w-[380px] h-[380px] rounded-full bg-[#d8b46a]/8 blur-[110px]" />
+      <div className="pointer-events-none absolute -bottom-28 left-1/2 -translate-x-1/2 w-[340px] h-[340px] rounded-full bg-purple-700/10 blur-[100px]" />
 
-      <div className="relative z-10 w-full max-w-[420px] rounded-3xl border border-amber-400/35 bg-[#090D1C]/90 backdrop-blur-xl shadow-[0_24px_70px_rgba(0,0,0,0.85)] p-5 sm:p-6">
+      <div className="relative z-10 w-full max-w-[420px] rounded-3xl border border-[#d8b46a]/30 bg-[#0a0d18]/90 backdrop-blur-xl shadow-[0_24px_70px_rgba(0,0,0,0.88)] p-5 sm:p-6">
         <div className="flex items-center justify-between gap-2 mb-4">
           <div className="flex items-center gap-2">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-400 to-yellow-600 flex items-center justify-center shadow-[0_0_24px_rgba(255,184,0,0.45)]">
-              <Crown className="w-5 h-5 text-black" />
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#d8b46a] to-[#b68a3e] flex items-center justify-center shadow-md">
+              <Crown className="w-5 h-5 text-[#04060d]" />
             </div>
             <div>
-              <div className="font-display text-sm font-black tracking-wide text-gold-gradient leading-tight">
+              <div className="font-display text-sm font-bold tracking-wide show-title-gold leading-tight">
                 VIP КОРОЛЬ ЕФІРУ
               </div>
-              <div className="text-[11px] font-bold text-slate-400">
+              <div className="font-editorial text-[11px] font-bold text-slate-400">
                 БАНКРОТ ЧИ КОРОЛЬ 3D
               </div>
             </div>
@@ -195,7 +200,7 @@ export default function VipPage() {
 
           <a
             href="/"
-            className="min-h-[40px] px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center gap-1.5 text-xs font-bold text-slate-300 transition"
+            className="min-h-[40px] px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/12 flex items-center gap-1.5 text-xs font-semibold text-slate-300 transition"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Ефір
@@ -204,14 +209,14 @@ export default function VipPage() {
 
         {submitted ? (
           <div className="py-5 text-center space-y-4">
-            <div className="w-16 h-16 mx-auto rounded-full bg-emerald-500/20 border border-emerald-400/50 flex items-center justify-center shadow-[0_0_32px_rgba(0,245,160,0.3)]">
+            <div className="w-16 h-16 mx-auto rounded-full bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-center">
               <CheckCircle2 className="w-9 h-9 text-emerald-400" />
             </div>
             <div>
-              <h2 className="font-display text-lg font-black text-emerald-300">
+              <h2 className="font-display text-lg font-bold text-emerald-300">
                 ПРИЙНЯТО В ЕФІР!
               </h2>
-              <p className="text-xs sm:text-sm text-slate-300 font-semibold mt-1.5 leading-relaxed">
+              <p className="text-xs sm:text-sm text-slate-300 font-medium mt-1.5 leading-relaxed">
                 {submitted.mode === 'word'
                   ? 'Твоє таємне слово приховано від чату та вже чекає у ведучого. Дивись, як глядачі будуть його відгадувати!'
                   : 'Твоя тема вже у ведучого! Зараз ШІ або ведучий запустить вогняне слово для тебе!'}
@@ -219,26 +224,26 @@ export default function VipPage() {
             </div>
             <a
               href="/"
-              className="w-full min-h-[48px] rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 text-black font-display text-sm font-black flex items-center justify-center gap-2 shadow-[0_8px_28px_rgba(255,184,0,0.35)]"
+              className="w-full min-h-[48px] rounded-2xl bg-gradient-to-r from-[#d8b46a] to-[#b68a3e] text-[#04060d] font-display text-sm font-bold flex items-center justify-center gap-2 shadow-lg"
             >
               ДИВИТИСЬ ШОУ НАЖИВО
             </a>
           </div>
         ) : !invite ? (
           <form onSubmit={handleVerifyPin} className="space-y-4">
-            <div className="rounded-2xl bg-amber-500/10 border border-amber-400/25 p-3.5">
-              <p className="text-xs text-amber-100/90 font-semibold leading-relaxed">
+            <div className="rounded-2xl bg-[#d8b46a]/10 border border-[#d8b46a]/25 p-3.5">
+              <p className="text-xs text-slate-200 font-medium leading-relaxed">
                 Донатери від 500🪙 отримують одноразовий 4-значний код для замовлення власного
                 слова або теми наступного раунду!
               </p>
             </div>
 
             <div>
-              <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-300 mb-2">
+              <label className="font-editorial block text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
                 4-значний VIP PIN-код
               </label>
               <div className="relative">
-                <KeyRound className="w-5 h-5 text-amber-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <KeyRound className="w-5 h-5 text-[#d8b46a] absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   inputMode="numeric"
@@ -247,13 +252,13 @@ export default function VipPage() {
                   value={pin}
                   onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
                   placeholder="• • • •"
-                  className="w-full min-h-[54px] pl-11 pr-4 rounded-2xl bg-black/50 border border-amber-400/40 focus:border-amber-300 outline-none text-center font-display text-2xl tracking-[0.45em] text-amber-200 placeholder:text-slate-600"
+                  className="tabular-nums w-full min-h-[54px] pl-11 pr-4 rounded-2xl bg-black/50 border border-[#d8b46a]/35 focus:border-[#d8b46a] outline-none text-center font-display text-2xl tracking-[0.45em] text-[#e8cfa0] placeholder:text-slate-600"
                 />
               </div>
             </div>
 
             {error && (
-              <div className="rounded-xl bg-rose-500/15 border border-rose-400/40 px-3 py-2 text-xs font-bold text-rose-200">
+              <div className="rounded-xl bg-rose-500/15 border border-rose-400/40 px-3 py-2 text-xs font-semibold text-rose-200">
                 {error}
               </div>
             )}
@@ -261,7 +266,7 @@ export default function VipPage() {
             <button
               type="submit"
               disabled={loading || pin.length < 4}
-              className="w-full min-h-[50px] rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 disabled:opacity-45 text-black font-display text-sm font-black tracking-wide shadow-[0_8px_28px_rgba(255,184,0,0.35)] active:scale-[0.99] transition flex items-center justify-center gap-2"
+              className="w-full min-h-[50px] rounded-2xl bg-gradient-to-r from-[#d8b46a] to-[#b68a3e] disabled:opacity-45 text-[#04060d] font-display text-sm font-bold tracking-wide shadow-lg active:scale-[0.99] transition flex items-center justify-center gap-2"
             >
               <Lock className="w-4 h-4" />
               {loading ? 'ПЕРЕВІРКА...' : 'ПІДТВЕРДИТИ PIN'}

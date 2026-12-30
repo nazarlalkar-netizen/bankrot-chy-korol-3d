@@ -857,6 +857,12 @@ export class GameEngineCore {
         prev.autoNextDelaySec
       ),
       topSafeZonePx: clampInt(patch.topSafeZonePx ?? prev.topSafeZonePx, 80, 180, prev.topSafeZonePx || 114),
+      screenBrightnessPct: clampInt(
+        patch.screenBrightnessPct ?? prev.screenBrightnessPct,
+        70,
+        110,
+        prev.screenBrightnessPct ?? 88
+      ),
       likeGoal: nextLikeGoal,
       afkTimeoutMinutes: [0, 2, 3, 5, 10].includes(afkRaw)
         ? afkRaw
