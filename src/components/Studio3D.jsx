@@ -37,6 +37,49 @@ function createCrownShape() {
   return s;
 }
 
+function drawSectorLabelCanvas(canvas, sec) {
+  const w = 640;
+  const h = 200;
+  if (canvas.width !== w) canvas.width = w;
+  if (canvas.height !== h) canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '900 72px "Montserrat", "Unbounded", sans-serif';
+  ctx.lineJoin = 'round';
+  ctx.miterLimit = 2;
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.92)';
+  ctx.shadowBlur = 9;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 3;
+  ctx.strokeStyle = '#04060d';
+  ctx.lineWidth = 15;
+  ctx.strokeText(sec.shortLabel, w / 2, h / 2 + 2, w - 56);
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
+  ctx.fillStyle = sec.textColor || '#F8FAFC';
+  ctx.fillText(sec.shortLabel, w / 2, h / 2 + 2, w - 56);
+}
+
+function drawSectorIconCanvas(canvas, sec) {
+  const size = 180;
+  if (canvas.width !== size) canvas.width = size;
+  if (canvas.height !== size) canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, size, size);
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '106px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(4, 6, 13, 0.92)';
+  ctx.lineWidth = 10;
+  ctx.strokeText(sec.icon, size / 2, size / 2 + 6);
+  ctx.fillText(sec.icon, size / 2, size / 2 + 6);
+}
+
 function drawWheelCanvas(canvas) {
   const size = 2048;
   canvas.width = size;
@@ -56,14 +99,12 @@ function drawWheelCanvas(canvas) {
     const endPhi = (i + 1) * step;
     const startAngle = startPhi - Math.PI / 2;
     const endAngle = endPhi - Math.PI / 2;
-    const midAngle = (startAngle + endAngle) / 2;
-    const flipped = Math.cos(midAngle) < -0.001;
 
     const grad = ctx.createRadialGradient(cx, cy, innerR, cx, cy, outerR);
     grad.addColorStop(0, '#070A16');
     grad.addColorStop(0.24, sec.color);
     grad.addColorStop(0.76, sec.color);
-    grad.addColorStop(0.95, '#0C1226');
+    grad.addColorStop(0.94, '#0C1226');
     grad.addColorStop(1, '#04060E');
 
     ctx.beginPath();
@@ -74,7 +115,7 @@ function drawWheelCanvas(canvas) {
     ctx.fillStyle = grad;
     ctx.fill();
 
-    // Accent outer bevel band & subtle inner metallic arc
+    // Accent outer bevel band & subtle inner metallic ring arc
     ctx.beginPath();
     ctx.arc(cx, cy, outerR - 18, startAngle + 0.014, endAngle - 0.014);
     ctx.strokeStyle = sec.accent;
@@ -101,41 +142,6 @@ function drawWheelCanvas(canvas) {
     ctx.strokeStyle = '#D8B46A';
     ctx.lineWidth = 4.5;
     ctx.stroke();
-
-    // Crisp upright sector text (flip left half +PI so no word is ever upside-down)
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(flipped ? midAngle + Math.PI : midAngle);
-    ctx.textBaseline = 'middle';
-
-    const labelMaxWidth = outerR - innerR - 188;
-    const textX = flipped ? -(outerR - 44) : outerR - 44;
-    const iconX = flipped ? -(innerR + 74) : innerR + 74;
-
-    ctx.textAlign = flipped ? 'left' : 'right';
-    ctx.font = '900 66px "Montserrat", "Unbounded", sans-serif';
-    ctx.lineJoin = 'round';
-    ctx.miterLimit = 2;
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.88)';
-    ctx.shadowBlur = 7;
-    ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 2.5;
-    ctx.strokeStyle = '#05070e';
-    ctx.lineWidth = 11;
-    ctx.strokeText(sec.shortLabel, textX, 0, labelMaxWidth);
-    ctx.shadowBlur = 0;
-    ctx.shadowOffsetY = 0;
-    ctx.fillStyle = '#F8FAFC';
-    ctx.fillText(sec.shortLabel, textX, 0, labelMaxWidth);
-
-    // Crisp large sector icon with clean offset from center medallion & label
-    ctx.textAlign = 'center';
-    ctx.font = '56px sans-serif';
-    ctx.strokeStyle = 'rgba(5, 7, 14, 0.88)';
-    ctx.lineWidth = 7;
-    ctx.strokeText(sec.icon, iconX, 2);
-    ctx.fillText(sec.icon, iconX, 2);
-    ctx.restore();
   });
 
   // Outer & inner satin gold collar lines
@@ -294,6 +300,7 @@ export default function Studio3D({
   spinnerNickname = '',
   godMode = false,
   blitzActive = false,
+  feverActive = false,
   hypeActive = false,
   likeExplosionTs = 0,
   reducedMotion = false,
@@ -306,6 +313,7 @@ export default function Studio3D({
     activeMemeTrigger,
     godMode,
     blitzActive,
+    feverActive,
     hypeActive,
     reducedMotion,
     spinnerAvatarUrl,
@@ -320,6 +328,7 @@ export default function Studio3D({
       activeMemeTrigger,
       godMode,
       blitzActive,
+      feverActive,
       hypeActive,
       reducedMotion,
       spinnerAvatarUrl,
@@ -332,6 +341,7 @@ export default function Studio3D({
     activeMemeTrigger,
     godMode,
     blitzActive,
+    feverActive,
     hypeActive,
     reducedMotion,
     spinnerAvatarUrl,
@@ -345,7 +355,7 @@ export default function Studio3D({
     const container = mountRef.current;
     if (!container) return undefined;
 
-    const BASE_CAM_Y = 0.15;
+    const BASE_CAM_Y = 0;
     const BASE_CAM_Z = 14.2;
 
     const scene = new THREE.Scene();
@@ -626,22 +636,84 @@ export default function Studio3D({
 
     const wheelFace = new THREE.Mesh(
       new THREE.CircleGeometry(wheelRadius, 72),
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshPhysicalMaterial({
         map: wheelTex,
         color: '#FFFFFF',
         emissive: '#000000',
         emissiveIntensity: 0,
-        roughness: 0.62,
-        metalness: 0.02,
-        envMapIntensity: 0.08,
+        roughness: 0.44,
+        metalness: 0.08,
+        clearcoat: 0.45,
+        clearcoatRoughness: 0.25,
+        envMapIntensity: 0.22,
         toneMapped: true,
       })
     );
     wheelFace.position.z = 0.36;
     wheelSpinner.add(wheelFace);
 
-    // Winning sector pulse overlay wedge (aligned 1-to-1 with Clockwise Canvas2D sector 0)
+    // 12 Crisp Dynamic Upright Sector Decals (never upside-down regardless of wheel rotation!)
     const sectorStep = (Math.PI * 2) / WHEEL_SECTORS.length;
+    const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy?.() || 8);
+    const labelDecalGeo = new THREE.PlaneGeometry(1.06, 0.33);
+    const iconDecalGeo = new THREE.PlaneGeometry(0.30, 0.30);
+    const sectorDecals = WHEEL_SECTORS.map((sec, i) => {
+      const localTheta = Math.PI / 2 - (i + 0.5) * sectorStep;
+
+      const labelCanvas = document.createElement('canvas');
+      drawSectorLabelCanvas(labelCanvas, sec);
+      const labelTex = new THREE.CanvasTexture(labelCanvas);
+      labelTex.colorSpace = THREE.SRGBColorSpace;
+      labelTex.anisotropy = maxAniso;
+      const labelMesh = new THREE.Mesh(
+        labelDecalGeo,
+        new THREE.MeshBasicMaterial({
+          map: labelTex,
+          transparent: true,
+          alphaTest: 0.02,
+          depthWrite: false,
+          toneMapped: true,
+        })
+      );
+      const rLabel = 1.56;
+      labelMesh.position.set(Math.cos(localTheta) * rLabel, Math.sin(localTheta) * rLabel, 0.372);
+      labelMesh.rotation.z = localTheta;
+      wheelSpinner.add(labelMesh);
+
+      const iconCanvas = document.createElement('canvas');
+      drawSectorIconCanvas(iconCanvas, sec);
+      const iconTex = new THREE.CanvasTexture(iconCanvas);
+      iconTex.colorSpace = THREE.SRGBColorSpace;
+      iconTex.anisotropy = maxAniso;
+      const iconMesh = new THREE.Mesh(
+        iconDecalGeo,
+        new THREE.MeshBasicMaterial({
+          map: iconTex,
+          transparent: true,
+          alphaTest: 0.02,
+          depthWrite: false,
+          toneMapped: true,
+        })
+      );
+      const rIcon = 0.89;
+      iconMesh.position.set(Math.cos(localTheta) * rIcon, Math.sin(localTheta) * rIcon, 0.373);
+      wheelSpinner.add(iconMesh);
+
+      return { sec, localTheta, labelCanvas, labelTex, labelMesh, iconTex, iconMesh };
+    });
+
+    function updateSectorDecalOrientations(rz) {
+      for (let i = 0; i < sectorDecals.length; i++) {
+        const d = sectorDecals[i];
+        const worldTheta = d.localTheta + rz;
+        const shouldFlip = Math.cos(worldTheta) < -0.001;
+        d.labelMesh.rotation.z = shouldFlip ? d.localTheta + Math.PI : d.localTheta;
+        d.iconMesh.rotation.z = -rz;
+      }
+    }
+    updateSectorDecalOrientations(0);
+
+    // Winning sector pulse overlay wedge (aligned 1-to-1 with Clockwise Canvas2D sector 0)
     const sectorHighlightMat = new THREE.MeshBasicMaterial({
       color: '#FFE07D',
       transparent: true,
@@ -1000,12 +1072,12 @@ export default function Studio3D({
       const row2Count = twoRows ? len - row1Count : 0;
       const maxCols = Math.max(row1Count, row2Count);
 
-      const safeW = Math.max(1.5, availBoardW * 0.92);
-      const safeH = Math.max(0.8, availBoardH * 0.85);
+      const safeW = Math.max(1.5, availBoardW * 0.90);
+      const safeH = Math.max(0.45, availBoardH * 0.78);
       const gap = 0.085;
       const tileSizeByW = (safeW - gap * (maxCols - 1)) / maxCols;
       const tileSizeByH = twoRows ? (safeH - gap * 1.15) / 2 : safeH;
-      const tileSize = Math.max(0.24, Math.min(0.82, tileSizeByW, tileSizeByH));
+      const tileSize = Math.max(0.24, Math.min(0.80, tileSizeByW, tileSizeByH));
 
       const frameShape = createRoundedSquareShape(tileSize, tileSize * 0.14);
       const frameGeo = new THREE.ExtrudeGeometry(frameShape, {
@@ -1102,16 +1174,19 @@ export default function Studio3D({
       availBoardH = boardSlot.maxH;
 
       boardGroup.position.set(0, boardWorldY, 0);
-      wheelAnchor.position.set(0, wheelWorldY, 0);
 
-      // Total wheel + outer titanium bezel + top pointer crystal height in local units ~5.02
-      const wheelDiameterH = 5.02;
-      const wheelDiameterW = wheelRadius * 2 + 0.56;
-      const wheelScale = Math.min(
-        (wheelSlot.maxH * 0.99) / wheelDiameterH,
-        (wheelSlot.maxW * 0.98) / wheelDiameterW
+      // Total wheel + outer titanium bezel + top pointer crystal height in local units (~5.20 with perspective)
+      const wheelDiameterH = 5.20;
+      const wheelDiameterW = wheelRadius * 2 + 0.52;
+      const wheelScale = Math.max(
+        0.34,
+        Math.min(
+          (wheelSlot.maxH * 0.96) / wheelDiameterH,
+          (wheelSlot.maxW * 0.97) / wheelDiameterW
+        )
       );
-      wheelAnchor.scale.setScalar(Math.max(0.32, wheelScale));
+      wheelAnchor.position.set(0, wheelWorldY - 0.08 * wheelScale, 0);
+      wheelAnchor.scale.setScalar(wheelScale);
 
       rebuildBoardGeometry();
     }
@@ -1161,13 +1236,17 @@ export default function Studio3D({
     // Explicitly wait for Montserrat + Unbounded + Manrope before re-rendering canvas textures!
     if (document.fonts?.load) {
       Promise.all([
-        document.fonts.load('900 68px "Montserrat"').catch(() => {}),
+        document.fonts.load('900 72px "Montserrat"').catch(() => {}),
         document.fonts.load('800 264px "Unbounded"').catch(() => {}),
         document.fonts.load('600 18px "Manrope"').catch(() => {}),
         document.fonts.ready,
       ]).then(() => {
         drawWheelCanvas(wheelCanvas);
         wheelTex.needsUpdate = true;
+        sectorDecals.forEach((d) => {
+          drawSectorLabelCanvas(d.labelCanvas, d.sec);
+          d.labelTex.needsUpdate = true;
+        });
         tileCanvasMap.forEach((entry) => {
           drawTileCanvas(entry.canvas, entry.letter, entry.revealed, entry.isGold);
           entry.tex.needsUpdate = true;
@@ -1216,6 +1295,8 @@ export default function Studio3D({
       currentOmega: 0,
     };
 
+    let idleBaseRz = 0;
+    let idleTime = 0;
     let pointerAngle = 0;
     let pointerVelocity = 0;
     let sectorGlowTimer = 0;
@@ -1389,6 +1470,7 @@ export default function Studio3D({
         stateRef.current.activeEvent?.type === 'GOD_MODE' ||
         goldFlashTimer > 0;
       const isBlitz = Boolean(stateRef.current.blitzActive);
+      const isFever = Boolean(stateRef.current.feverActive);
       const isHype = Boolean(stateRef.current.hypeActive);
       const isReduced = stateRef.current.reducedMotion;
 
@@ -1411,8 +1493,10 @@ export default function Studio3D({
       voiceRingMat.emissiveIntensity = 0.28 + smoothedVoice * 0.45;
 
       if (!isReduced) {
-        leftBeam.rotation.z = -0.3 + Math.sin(tSec * 0.42) * 0.09;
-        rightBeam.rotation.z = 0.3 - Math.sin(tSec * 0.42) * 0.09;
+        leftBeam.rotation.z = -0.3 + Math.sin(tSec * 0.42) * 0.095;
+        rightBeam.rotation.z = 0.3 - Math.sin(tSec * 0.42) * 0.095;
+        leftSpot.position.x = -5.2 + Math.sin(tSec * 0.55) * 1.35;
+        rightSpot.position.x = 5.2 - Math.cos(tSec * 0.48) * 1.25;
       }
 
       if (sirenTimer > 0) {
@@ -1443,6 +1527,16 @@ export default function Studio3D({
         rightBeamMat.color.set('#B68A3E');
         leftBeamMat.opacity = 0.022 + smoothedVoice * 0.018;
         rightBeamMat.opacity = 0.022 + smoothedVoice * 0.018;
+      } else if (isFever) {
+        const pulse = 0.5 + 0.5 * Math.sin(tSec * 6.5);
+        leftSpot.color.set('#F59E0B');
+        rightSpot.color.set('#EC4899');
+        leftSpot.intensity = 9.5 + pulse * 4 + smoothedVoice * 7;
+        rightSpot.intensity = 9.5 + (1 - pulse) * 4 + smoothedVoice * 7;
+        leftBeamMat.color.set('#F59E0B');
+        rightBeamMat.color.set('#EC4899');
+        leftBeamMat.opacity = 0.022 + pulse * 0.015;
+        rightBeamMat.opacity = 0.022 + (1 - pulse) * 0.015;
       } else if (isBlitz) {
         const pulse = 0.5 + 0.5 * Math.sin(tSec * 8.5);
         leftSpot.color.set('#E11D48');
@@ -1465,8 +1559,8 @@ export default function Studio3D({
       } else {
         leftSpot.color.set('#D8B46A');
         rightSpot.color.set('#6D28D9');
-        leftSpot.intensity = 7 + smoothedVoice * 7;
-        rightSpot.intensity = 6.5 + smoothedVoice * 7;
+        leftSpot.intensity = 7.4 + smoothedVoice * 7;
+        rightSpot.intensity = 6.8 + smoothedVoice * 7;
         leftBeamMat.color.set('#D8B46A');
         rightBeamMat.color.set('#6D28D9');
         leftBeamMat.opacity = 0.015 + smoothedVoice * 0.015;
@@ -1478,17 +1572,17 @@ export default function Studio3D({
         ? 6 + Math.min(20, spinAnim.currentOmega * 1.45)
         : sectorGlowTimer > 0
           ? 14
-          : isGold
-            ? 8
-            : 2.5;
+          : isFever || isGold
+            ? 9
+            : 3.1;
       bulbPhase += dt * chaseSpeed;
       for (let i = 0; i < bulbMeshes.length; i++) {
         const wave = Math.sin(bulbPhase - i * 0.65);
         const isWinBulb =
           sectorGlowTimer > 0 &&
           (i === winningSectorIdx * 2 || i === winningSectorIdx * 2 + 1 || i === ((winningSectorIdx * 2 + 2) % 24));
-        const active = wave > 0.18 || isGold || isWinBulb;
-        bulbMeshes[i].material.emissiveIntensity = isWinBulb ? 1.1 : active ? 0.82 : 0.06;
+        const active = wave > 0.14 || isGold || isWinBulb;
+        bulbMeshes[i].material.emissiveIntensity = isWinBulb ? 1.15 : active ? 0.85 : 0.08;
       }
 
       if (sectorGlowTimer > 0) {
@@ -1501,10 +1595,11 @@ export default function Studio3D({
       }
 
       if (!isReduced) {
-        emberPoints.rotation.y += dt * 0.025;
+        emberPoints.rotation.y += dt * (isFever || spinAnim.active ? 0.05 : 0.025);
         const posArr = emberGeo.attributes.position.array;
+        const riseRate = isFever || isBlitz ? 0.42 : 0.22;
         for (let i = 1; i < posArr.length; i += 3) {
-          posArr[i] += dt * 0.22;
+          posArr[i] += dt * riseRate;
           if (posArr[i] > 6.5) posArr[i] = -6.5;
         }
         emberGeo.attributes.position.needsUpdate = true;
@@ -1547,6 +1642,9 @@ export default function Studio3D({
         spinAnim.prevRz = newRz;
         spinAnim.currentOmega = omega;
         wheelSpinner.rotation.z = newRz;
+        idleBaseRz = newRz;
+        idleTime = 0;
+        updateSectorDecalOrientations(newRz);
 
         // Smooth camera dynamic tilt during active spin
         wheelAnchor.rotation.y += (0.04 - wheelAnchor.rotation.y) * Math.min(1, dt * 4);
@@ -1575,6 +1673,8 @@ export default function Studio3D({
           // Phase 4: Impact winning sector highlight + accent burst + camera punch
           spinAnim.active = false;
           spinAnim.currentOmega = 0;
+          idleBaseRz = newRz;
+          idleTime = 0;
           winningSectorIdx = spinAnim.sectorIndex;
           const winSec = WHEEL_SECTORS[winningSectorIdx] || WHEEL_SECTORS[0];
           sectorHighlightMesh.rotation.z = -winningSectorIdx * sectorStep;
@@ -1590,7 +1690,13 @@ export default function Studio3D({
       } else {
         wheelAnchor.rotation.x += (-0.43 - wheelAnchor.rotation.x) * Math.min(1, dt * 4);
         if (!isReduced) {
-          wheelAnchor.rotation.y = 0.09 + Math.sin(tSec * 0.75) * 0.042;
+          idleTime += dt;
+          wheelAnchor.rotation.y = 0.09 + Math.sin(tSec * 0.75) * 0.045;
+          const swayRz = idleBaseRz + Math.sin(idleTime * 0.85) * 0.042;
+          wheelSpinner.rotation.z = swayRz;
+          updateSectorDecalOrientations(swayRz);
+        } else {
+          updateSectorDecalOrientations(wheelSpinner.rotation.z);
         }
       }
 
@@ -1691,7 +1797,7 @@ export default function Studio3D({
       const camTargetY = spinAnim.active
         ? BASE_CAM_Y + (wheelWorldY - BASE_CAM_Y) * 0.36
         : BASE_CAM_Y;
-      const lookTargetY = spinAnim.active ? wheelWorldY * 0.40 : 0.04;
+      const lookTargetY = spinAnim.active ? wheelWorldY * 0.40 : 0.0;
 
       camPosZ += (camTargetZ - camPosZ) * Math.min(1, dt * 4.5);
       camPosY += (camTargetY - camPosY) * Math.min(1, dt * 4.5);
@@ -1722,6 +1828,10 @@ export default function Studio3D({
       cancelAnimationFrame(rafLayout);
       ro.disconnect();
       tileCanvasMap.forEach((v) => v.tex.dispose());
+      sectorDecals.forEach((d) => {
+        d.labelTex.dispose();
+        d.iconTex.dispose();
+      });
       wheelTex.dispose();
       floorGlowTex.dispose();
       beamAlphaTex.dispose();
@@ -1738,6 +1848,12 @@ export default function Studio3D({
 
   useLayoutEffect(() => {
     apiRef.current?.updateLayout();
+    const raf = requestAnimationFrame(() => apiRef.current?.updateLayout());
+    const tid = setTimeout(() => apiRef.current?.updateLayout(), 80);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(tid);
+    };
   }, [layoutKey]);
 
   useEffect(() => {

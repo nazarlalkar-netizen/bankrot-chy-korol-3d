@@ -20,7 +20,14 @@ import {
   MAX_LETTER_FILE_BYTES,
   MAX_MUSIC_FILE_BYTES,
 } from '../audio/memeStore.js';
-import { MEME_SLOTS, DEFAULT_GAME_RULES, DEFAULT_SCORING } from '../data/gameConstants.js';
+import {
+  MEME_SLOTS,
+  DEFAULT_GAME_RULES,
+  DEFAULT_SCORING,
+  DEFAULT_GIFT_TIERS,
+  normalizeGiftTiers,
+  resolveGiftPresetForCoins,
+} from '../data/gameConstants.js';
 import { WORDS } from '../data/words.js';
 import {
   generateMemeWord,
@@ -86,6 +93,7 @@ function loadHostPrefs() {
   const defaults = {
     gameRules: { ...DEFAULT_GAME_RULES },
     scoring: { ...DEFAULT_SCORING },
+    giftTiers: DEFAULT_GIFT_TIERS.map((t) => ({ ...t })),
     botSoundEnabled: true,
   };
   try {
@@ -95,6 +103,10 @@ function loadHostPrefs() {
       return {
         gameRules: { ...DEFAULT_GAME_RULES, ...(parsed?.gameRules || {}) },
         scoring: { ...DEFAULT_SCORING, ...(parsed?.scoring || {}) },
+        giftTiers:
+          Array.isArray(parsed?.giftTiers) && parsed.giftTiers.length === 4
+            ? parsed.giftTiers
+            : defaults.giftTiers,
         botSoundEnabled:
           typeof parsed?.botSoundEnabled === 'boolean' ? parsed.botSoundEnabled : true,
       };
@@ -405,6 +417,7 @@ export function useGameBridge(role = 'viewer', options = {}) {
           }
           setActiveMemeTrigger(payload);
         },
+        onMemeOverlay: () => {},
         onLetterMeme: handleLetterMemePlay,
         onBotSpeak: handleBotSpeak,
         onBotStop: handleBotStop,
@@ -441,6 +454,9 @@ export function useGameBridge(role = 'viewer', options = {}) {
       if (role === 'admin') {
         engine.updateGameRules(hostPrefsRef.current.gameRules);
         engine.updateScoringSettings(hostPrefsRef.current.scoring);
+        if (Array.isArray(hostPrefsRef.current.giftTiers)) {
+          engine.updateGiftTiers(hostPrefsRef.current.giftTiers);
+        }
         if (typeof hostPrefsRef.current.botSoundEnabled === 'boolean') {
           engine.updateAudioSettings({ botSoundEnabled: hostPrefsRef.current.botSoundEnabled });
         }
@@ -515,6 +531,9 @@ export function useGameBridge(role = 'viewer', options = {}) {
         rtcHostRef.current?.setSocket(socket);
         socket.emit('admin:set-game-rules', hostPrefsRef.current.gameRules);
         socket.emit('admin:set-scoring', hostPrefsRef.current.scoring);
+        if (Array.isArray(hostPrefsRef.current.giftTiers)) {
+          socket.emit('admin:set-gift-tiers', { tiers: hostPrefsRef.current.giftTiers });
+        }
         if (typeof hostPrefsRef.current.botSoundEnabled === 'boolean') {
           socket.emit('admin:set-audio-settings', {
             botSoundEnabled: hostPrefsRef.current.botSoundEnabled,
@@ -558,6 +577,7 @@ export function useGameBridge(role = 'viewer', options = {}) {
       }
     });
 
+    socket.on('meme-overlay:trigger', () => {});
     socket.on('letter:meme-play', handleLetterMemePlay);
     socket.on('bot:speak', handleBotSpeak);
     socket.on('bot:stop', handleBotStop);
@@ -936,12 +956,78 @@ export function useGameBridge(role = 'viewer', options = {}) {
         ...hostPrefsRef.current.scoring,
         ...(patch && typeof patch === 'object' ? patch : {}),
       };
-      hostPrefsRef.current = { ...hostPrefsRef.current, scoring: merged };
+      const baseTiers = normalizeGiftTiers(hostPrefsRef.current.giftTiers || DEFAULT_GIFT_TIERS, merged);
+      const syncedTiers = baseTiers.map((t) => {
+        const n = t.tier;
+        const nextCoins = Number(merged[`tier${n}MinCoins`] ?? t.minCoins);
+        const nextPts = Number(merged[`tier${n}BasePoints`] ?? t.points);
+        const coinsChanged = nextCoins !== t.minCoins;
+        const preset = coinsChanged ? resolveGiftPresetForCoins(nextCoins) : null;
+        return {
+          ...t,
+          minCoins: nextCoins,
+          points: nextPts,
+          ...(preset ? { giftName: preset.giftName, giftEmoji: preset.emoji } : {}),
+        };
+      });
+      hostPrefsRef.current = {
+        ...hostPrefsRef.current,
+        scoring: merged,
+        giftTiers: syncedTiers,
+      };
       saveHostPrefs(hostPrefsRef.current);
       if (conn.mode === 'live' && socketRef.current?.connected) {
         socketRef.current.emit('admin:set-scoring', merged);
       } else {
         demoRef.current?.updateScoringSettings(merged);
+      }
+    },
+    updateGiftTiers: (tiersPatch) => {
+      const nextTiers = Array.isArray(tiersPatch)
+        ? tiersPatch.map((t) => ({ ...t }))
+        : hostPrefsRef.current.giftTiers;
+      const scPatch = { ...hostPrefsRef.current.scoring };
+      nextTiers.forEach((t, idx) => {
+        const n = t.tier || idx + 1;
+        if (t.minCoins !== undefined) scPatch[`tier${n}MinCoins`] = Number(t.minCoins);
+        if (t.points !== undefined) scPatch[`tier${n}BasePoints`] = Number(t.points);
+      });
+      hostPrefsRef.current = {
+        ...hostPrefsRef.current,
+        giftTiers: nextTiers,
+        scoring: scPatch,
+      };
+      saveHostPrefs(hostPrefsRef.current);
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('admin:set-gift-tiers', { tiers: nextTiers });
+      } else {
+        demoRef.current?.updateGiftTiers(nextTiers);
+      }
+    },
+    forceChatGuess: async ({ uniqueId, nickname, avatar, text }) => {
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        return new Promise((resolve) => {
+          socketRef.current.emit(
+            'admin:force-chat-guess',
+            { uniqueId, nickname, avatar, text },
+            (res) => resolve(res || { ok: false })
+          );
+        });
+      }
+      return demoRef.current?.forceChatGuess({ uniqueId, nickname, avatar }, text);
+    },
+    triggerDonateFever: (durationSec = null) => {
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('admin:trigger-fever', { durationSec });
+      } else {
+        demoRef.current?.triggerDonateFever(durationSec);
+      }
+    },
+    triggerMemeOverlay: (payload = {}) => {
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('admin:trigger-meme-overlay', payload);
+      } else {
+        demoRef.current?.triggerMemeOverlay(payload);
       }
     },
     unlockRound: () => {

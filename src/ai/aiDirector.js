@@ -1,4 +1,9 @@
-import { FUNNY_ROAST_REPLIES, normalizeSingleLetter } from '../data/gameConstants.js';
+import {
+  FUNNY_ROAST_REPLIES,
+  normalizeSingleLetter,
+  DEFAULT_GIFT_TIERS,
+  normalizeGiftTiers,
+} from '../data/gameConstants.js';
 
 const GEMINI_INTERACTIONS_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 // Notice: gemini-2.5-* is deprecated; gemini-helium is the recommended fast default.
@@ -457,48 +462,252 @@ export async function generateAiRoast({
 }
 
 // =========================================================
-// CONTEXTUAL AI BOT BRAIN (85+ TEMPLATES + ANTI-REPEAT 15)
+// LIVE CONTEXT BUILDER + AI BOT BRAIN (140+ LINES, ANTI-REPEAT 25)
 // =========================================================
+export function buildLiveContext(gameState = null, extra = {}) {
+  const leaderboard = Array.isArray(gameState?.leaderboard) ? gameState.leaderboard : [];
+  const round = gameState?.round || {};
+  const likeMeter = gameState?.likeMeter || {};
+  const traffic = gameState?.traffic || {};
+  const scoring = gameState?.settings?.scoring || {};
+  const tiers = normalizeGiftTiers(
+    gameState?.giftTiers || gameState?.settings?.giftTiers || DEFAULT_GIFT_TIERS,
+    scoring
+  );
+
+  const revealed = Array.isArray(round.revealedLetters) ? round.revealedLetters : [];
+  const hidden = revealed.filter((x) => x === null).length;
+  const wordLen = revealed.length || round.wordLength || 6;
+  const maskedWord = revealed.length
+    ? revealed.map((ch) => (ch ? ch : '_')).join(' ')
+    : '_ '.repeat(wordLen).trim();
+
+  const top1Row = leaderboard[0] || null;
+  const top2Row = leaderboard[1] || null;
+  const top3Rows = leaderboard.slice(0, 3);
+  const top1 = top1Row?.nickname || 'Лідер';
+  const top2 = top2Row?.nickname || 'Претендент';
+  const gap =
+    top1Row && top2Row ? Math.max(1, Number(top1Row.score || 0) - Number(top2Row.score || 0)) : 50;
+
+  const likesTarget = Math.max(100, Number(likeMeter.target || 10000));
+  const likesCurrent = Math.max(0, Number(likeMeter.current || 0));
+  const likeRemaining = Math.max(10, likesTarget - likesCurrent);
+
+  const t1 = tiers[0];
+  const t2 = tiers[1];
+  const t3 = tiers[2];
+  const t4 = tiers[3];
+
+  const dj = gameState?.activeDjTrack || null;
+
+  return {
+    top1,
+    top2,
+    top1Score: Number(top1Row?.score || 0),
+    top2Score: Number(top2Row?.score || 0),
+    hasTwoLeaders: Boolean(top1Row && top2Row),
+    top3Summary: top3Rows.length
+      ? top3Rows.map((p, idx) => `#${idx + 1} ${p.nickname} (${p.score})`).join(', ')
+      : 'Поки порожньо',
+    gap,
+    hidden,
+    revealedCount: Math.max(0, wordLen - hidden),
+    wordLen,
+    maskedWord,
+    category: round.category || 'УКР ЖИЗА',
+    clue: round.clue || '',
+    hint1Visible: Boolean(round.hint1Visible),
+    hint2Visible: Boolean(round.hint2Visible),
+    hint1Text: round.hint1Visible ? round.hint1 || '' : '',
+    hint2Text: round.hint2Visible ? round.hint2 || '' : '',
+    bombActive: (round.bombTotalSec || 0) > 0,
+    bombSecondsLeft: Number(round.bombSecondsLeft || 0),
+    feverActive: Boolean(round.feverActive),
+    feverSecondsLeft: Number(round.feverSecondsLeft || 0),
+    blitzActive: Boolean(round.blitzActive),
+    blitzSecondsLeft: Number(round.blitzSecondsLeft || 0),
+    blitzMultiplier: Number(round.blitzMultiplier || 2),
+    djActive: Boolean(dj),
+    djTrack: dj ? `${dj.nickname} — ${dj.trackTitle}` : '',
+    likesCurrent,
+    likesTarget,
+    likeRemaining,
+    cpm: Number(traffic.cpm || 0),
+    trafficMode: traffic.mode || 'normal',
+    pointsPerLetter: Number(scoring.pointsPerLetter ?? 40),
+    pointsPerWord: Number(scoring.pointsPerWord ?? 250),
+    t1,
+    t2,
+    t3,
+    t4,
+    actor: extra.actor || extra.nickname || top1,
+    nickname: extra.nickname || extra.nick || extra.actor || top1,
+    nick: extra.nick || extra.nickname || extra.actor || top1,
+    victim: extra.victim || top2,
+    target: extra.target || top2,
+    stolen: extra.stolen || 0,
+    burned: extra.burned || 0,
+    points: extra.points || 0,
+    letter: extra.letter || '',
+    word: extra.word || '',
+    seconds: extra.seconds || 45,
+    action: extra.action || 'letter',
+    reward: extra.reward || 150,
+    giftName: extra.giftName || t1.giftName,
+    effectTitle: extra.effectTitle || 'Сюрприз',
+    trackTitle: extra.trackTitle || 'секретний трек',
+  };
+}
+
 const CONTEXTUAL_BANK = {
+  round_start: [
+    ({ category, wordLen, bombActive, bombSecondsLeft }) =>
+      `Новий раунд у темі «${category}» на ${wordLen} літер!${bombActive ? ` Бомба цокає — ${bombSecondsLeft}с!` : ''} Погнали!`,
+    ({ category, clue }) =>
+      `Свіжа загадка (${category}): «${String(clue || '').slice(0, 72)}»! Хто відкриє першу літеру?`,
+    ({ wordLen, pointsPerWord }) =>
+      `У слові ${wordLen} плиток і +${pointsPerWord} балів за цілу відгадку! Чекаю перші букви в чат!`,
+    ({ category, t1 }) =>
+      `Категорія «${category}» уже на 3D-табло! Пиши літеру або залітай із ${t1.giftName} (${t1.minCoins}🪙)!`,
+    ({ wordLen }) =>
+      `Нове слово на ${wordLen} букв! Якщо TikTok блокує одну букву — пишіть «буква А» або «А 1»!`,
+    ({ top1, top1Score }) =>
+      `Раунд стартує! Поки корону тримає ${top1} (${top1Score} балів) — час скидати лідера з трону!`,
+  ],
+  letter_open: [
+    ({ nickname, letter, points, hidden }) =>
+      `В яблучко! ${nickname} відкриває «${letter}» (+${points} балів)! Лишилось ${hidden} літер!`,
+    ({ nickname, letter, maskedWord }) =>
+      `Плитка крутиться! ${nickname} вгадав «${letter}», на табло: ${maskedWord}!`,
+    ({ nickname, letter, hidden }) =>
+      `Сильний хід від ${nickname} з літерою «${letter}»! До перемоги залишилось усього ${hidden} букв!`,
+    ({ nickname, letter, points }) =>
+      `${nickname} заносить «${letter}» і додає собі +${points} балів у рейтинг ТОП-3!`,
+    ({ letter, hidden, pointsPerWord }) =>
+      `Літера «${letter}» відкрита! Ще ${hidden} закритих — або пиши ціле слово на +${pointsPerWord}!`,
+    ({ nickname, letter }) =>
+      `Браво, ${nickname}! Літера «${letter}» горить золотом на 3D-табло! Хто наступний?`,
+  ],
+  hint1: [
+    ({ clue }) =>
+      `Перша підказка вже на екрані! Перечитайте загадку: «${String(clue || '').slice(0, 64)}»!`,
+    ({ hidden, category }) =>
+      `Ловіть рятівну Першу Підказку в темі «${category}» — лишилось ${hidden} літер!`,
+    ({ hidden }) =>
+      `Бомба тисне, тому відкриваємо П1! ${hidden} букв чекають у чаті!`,
+    ({ t1 }) =>
+      `Усім свіжу П1 на табло! Або кидай ${t1.giftName} (${t1.minCoins}🪙) і крути барабан!`,
+    ({ pointsPerWord }) =>
+      `Перша підказка в грі — тепер слово за +${pointsPerWord} балів майже на долоні!`,
+  ],
+  hint2: [
+    ({ hidden }) =>
+      `Остання П2 вже на екрані! У слові всього ${hidden} закритих плиток — хто найшвидший?!`,
+    ({ bombSecondsLeft }) =>
+      `Увага, П2 відкрито! До вибуху бомби ${bombSecondsLeft || 30} секунд — добивайте відповідь!`,
+    ({ hidden }) =>
+      `Максимальна халява: і П1, і П2 відкриті! Залишилось ${hidden} літер до фінішу!`,
+    ({ pointsPerWord }) =>
+      `Друга підказка рятує чат! Пиши готове слово цілком і забирай +${pointsPerWord} балів!`,
+    ({ top1 }) =>
+      `Друга підказка в студії! ${top1} напружується — зараз хтось увірветься в ТОП-1!`,
+  ],
+  win: [
+    ({ nickname, points, word }) =>
+      `БУМ! ${nickname} розгадує слово${word ? ` «${word}»` : ''} і зриває +${points} балів!`,
+    ({ nickname, points }) =>
+      `Оплески студії! ${nickname} забирає раунд і кладе в кишеню жирні +${points} балів!`,
+    ({ nickname, top1, gap }) =>
+      `Фантастика від ${nickname}! Тепер у ТОП-1 ${top1}, розрив до другого місця ${gap} балів!`,
+    ({ nickname, points }) =>
+      `Чиста перемога! ${nickname} не чекав підказок і забрав +${points} балів!`,
+    ({ nickname }) =>
+      `Оце снайпер! ${nickname} розкусив загадку раніше за весь чат!`,
+    ({ nickname, t3 }) =>
+      `${nickname} забирає слово! Хто хоче обігнати — ловіть ${t3.giftName} (${t3.minCoins}🪙) на Рейд!`,
+  ],
+  gift_tier1: [
+    ({ nickname, giftName, points, t1 }) =>
+      `Летить ${giftName}! ${nickname} отримує +${points} балів і крутить 3D-Барабан! (${t1.minCoins}+🪙)`,
+    ({ nickname, points, giftName }) =>
+      `Дякуємо, ${nickname}, за ${giftName}! +${points} у рейтинг — аватарка вже в центрі колеса!`,
+    ({ nickname, feverActive, points }) =>
+      `${feverActive ? 'ЛИХОМАНКА x2! ' : ''}${nickname} заряджає барабан і хапає +${points} балів!`,
+    ({ nickname, t2 }) =>
+      `${nickname} на колесі! А за ${t2.giftName} (${t2.minCoins}🪙) ще й ставимо твою пісню в ефір!`,
+    ({ nickname, points }) =>
+      `Каса дзвенить! ${nickname} бере +${points} балів — крутимо на удачу!`,
+  ],
+  gift_tier2: [
+    ({ nickname, giftName, points }) =>
+      `ДІДЖЕЙ В ХАТІ! ${nickname} кинув ${giftName} (+${points} балів) — пиши назву пісні в чат!`,
+    ({ nickname, points }) =>
+      `+1 літера на табло і +${points} балів! ${nickname}, у тебе 90 секунд замовити трек в ефір!`,
+    ({ nickname, giftName }) =>
+      `Опа, ${giftName} від ${nickname}! Пульт DJ відкритий — кидай свій улюблений трек!`,
+    ({ nickname, t3 }) =>
+      `Музичний донат від ${nickname}! Наступний рівень — ${t3.giftName} (${t3.minCoins}🪙) з Рейдом -30%!`,
+  ],
+  gift_tier3: [
+    ({ nickname, giftName, points }) =>
+      `ТРИВОГА! ${nickname} кидає ${giftName} (+${points} б.) — РЕЙД -30% у ТОП-1 і Супер-Спін x2!`,
+    ({ nickname, top1, points }) =>
+      `Жорсткий грабіж від ${nickname}! Мінус 30% у лідера, +2 літери і +${points} балів! (${top1} у шоці)`,
+    ({ nickname }) =>
+      `Оце РЕЙД БОСА! ${nickname} ламає рейтинг і залітає в колесо з множником два!`,
+    ({ nickname, points }) =>
+      `${nickname} показує, хто тут бос: +${points} балів і подвійний спін 3D-барабана!`,
+  ],
+  gift_tier4: [
+    ({ nickname, giftName, points }) =>
+      `УСІМ ВСТАТИ! ${nickname} кидає ${giftName} (+${points} б.) — КОРОЛЬ ЕФІРУ, БЛІЦ x3 і /vip!`,
+    ({ nickname, points }) =>
+      `ІМПЕРАТОРСЬКИЙ ЗАЛІТ! ${nickname} зносить 50% лідеру, забирає +${points} і загадує СВОЄ слово!`,
+    ({ nickname }) =>
+      `КОРОНАЦІЯ GOD MODE! ${nickname} засипав студію золотом і ввімкнув потрійні бали!`,
+    ({ nickname, t4 }) =>
+      `${t4.giftEmoji} ${nickname} бере джекпот-статус за ${t4.minCoins}+🪙 — перевіряй секретний PIN на /vip!`,
+  ],
   leader_gap: [
-    ({ top1, top2, gap }) =>
-      `До трону ${top1} лишилось усього ${gap} балів — ${top2}, один Пончик чи Кепка і ти перший!`,
+    ({ top1, top2, gap, t1 }) =>
+      `До трону ${top1} лишилось усього ${gap} балів — ${top2}, один ${t1.giftName} (${t1.minCoins}🪙) і ти перший!`,
     ({ top1, top2, gap }) =>
       `Гаряча погоня в ТОП-3! Між ${top1} і ${top2} розрив лише ${gap} балів!`,
-    ({ top1, gap }) =>
-      `Корона ${top1} під загрозою: перевага всього ${gap} балів! Хто кине Рейд 199 або забере слово?!`,
+    ({ top1, gap, t3 }) =>
+      `Корона ${top1} під загрозою: перевага всього ${gap} балів! Хто кине ${t3.giftName} (${t3.minCoins}🪙) на Рейд?!`,
     ({ top1, top2, gap }) =>
       `${top2} дихає в спину лідеру ${top1} — усього ${gap} балів різниці!`,
     ({ top1, gap }) =>
-      `Увага! До першого місця ${top1} бракує буквально ${gap} балів — вгадана літера чи спін усе перевернуть!`,
+      `Увага! До першого місця ${top1} бракує буквально ${gap} балів — одна літера все переверне!`,
     ({ top1, top2, gap }) =>
       `${top1} тримає корону, але ${top2} відстає на жалюгідні ${gap} балів!`,
     ({ top1, gap }) =>
       `Тривога для ${top1}! Відрив скоротився до ${gap} балів — зараз почнеться заруба!`,
     ({ top1, top2 }) =>
       `Дуель ефіру: ${top1} проти ${top2}! Хто перший дотягнеться до наступної літери?`,
-    ({ top1, gap }) =>
-      `Справжній трилер: ${top1} попереду на ${gap} балів. Один Рейд Боса — і на троні новий король!`,
-    ({ top2, gap }) =>
-      `${top2}, не спати! Забирай це слово цілком — тобі треба всього ${gap} балів до ТОП-1!`,
+    ({ top1, gap, t3 }) =>
+      `Справжній трилер: ${top1} попереду на ${gap} балів. ${t3.giftName} — і на троні новий король!`,
+    ({ top2, gap, pointsPerWord }) =>
+      `${top2}, не спати! Забирай це слово (+${pointsPerWord} б.) — тобі всього ${gap} балів до ТОП-1!`,
   ],
   finisher: [
-    ({ hidden, category }) =>
-      `Лишилось усього ${hidden} закритих літери в темі «${category}»! Хто забере слово першим?!`,
-    ({ hidden, wordLen }) =>
-      `Слово з ${wordLen} літер майже відкрите — залишилось ${hidden}! Пишіть повну відповідь у чат!`,
-    ({ hidden, top1 }) =>
-      `Фінальний ривок: ${hidden} літери до кінця! ${top1} напружується, бо зараз хтось вирве +250 балів!`,
+    ({ hidden, category, maskedWord }) =>
+      `Лишилось усього ${hidden} закритих літери в «${category}» (${maskedWord})! Хто забере першим?!`,
+    ({ hidden, wordLen, pointsPerWord }) =>
+      `Слово з ${wordLen} літер майже відкрите (${hidden} лишилось)! Пиши відповідь за +${pointsPerWord} балів!`,
+    ({ hidden, top1, pointsPerWord }) =>
+      `Фінальний ривок: ${hidden} літери до кінця! ${top1} напружується, бо хтось вирве +${pointsPerWord}!`,
     ({ hidden }) =>
       `Один крок до перемоги! Закрито лише ${hidden} плитки — хто найшвидший у чаті?`,
-    ({ hidden, clue }) =>
-      `Підказую ритм: ${hidden} літери лишилось! Перечитайте загадку ще раз і добийте її!`,
+    ({ hidden }) =>
+      `Дивіться уважно на табло: усього ${hidden} літери лишилось! Перечитайте загадку і добийте її!`,
     ({ hidden }) =>
       `Саспенс на максимумі — усього ${hidden} букви до розгадки! Не підглядати в Ґуґл!`,
     ({ hidden }) =>
       `Всього ${hidden} закритих плитки! Хто зараз напише правильне слово цілком — забирає овації студії!`,
-    ({ hidden }) =>
-      `Ну вже ж очевидно! ${hidden} літери лишилось — тисніть газ у коментарях!`,
+    ({ hidden, maskedWord }) =>
+      `Ну вже ж очевидно! ${maskedWord} — ${hidden} літери лишилось, тисніть газ у чаті!`,
   ],
   wheel_gop_stop: [
     ({ actor, victim, stolen }) =>
@@ -511,12 +720,8 @@ const CONTEXTUAL_BANK = {
       `Нічого особистого, просто бізнес на барабані: ${actor} підняв +${stolen} балів через Гоп-Стоп!`,
     ({ actor, victim, stolen }) =>
       `Увага, грабіж століття! ${actor} забрав ${stolen} балів у лідера ${victim}!`,
-    ({ actor, victim }) =>
-      `${victim} не встиг моргнути, як ${actor} зробив гоп-стоп прямо на очах у всього чату!`,
-    ({ actor }) =>
-      `Барабан любить наглих! ${actor} вибиває Гоп-Стоп — тепер у рейтингу спекотно!`,
-    ({ victim }) =>
-      `Оце підстава для ${victim}! Помста через Рейд 199 буде солодкою!`,
+    ({ actor, victim, t3 }) =>
+      `Оце підстава для ${victim} від ${actor}! Помста через ${t3.giftName} (${t3.minCoins}🪙) буде солодкою!`,
   ],
   wheel_castling_win: [
     ({ actor, target }) =>
@@ -550,9 +755,7 @@ const CONTEXTUAL_BANK = {
     ({ actor }) =>
       `Бум об броню! ${actor} ламає щит, зате жоден бал не згорів!`,
     ({ actor }) =>
-      `Той самий момент, коли страховка окупилась на сто відсотків — ${actor} уцілів проти Банкрота!`,
-    ({ actor }) =>
-      `Мінус щит, зате весь кеш цілий! ${actor} посміхається Банкроту прямо в очі!`,
+      `Страховка окупилась на сто відсотків — ${actor} уцілів проти Банкрота!`,
     ({ actor }) =>
       `Упс, Банкрот зламав зуби об щит ${actor}! Вчіться, як треба грати в шоу!`,
   ],
@@ -567,8 +770,6 @@ const CONTEXTUAL_BANK = {
       `Сумний тромбон для ${actor}! Барабан сьогодні не має жодної пощади!`,
     ({ actor, burned }) =>
       `Тримайся, ${actor}, згоріло ${burned} балів — відіграєшся наступним словом!`,
-    ({ actor }) =>
-      `Кривавий Банкрот збиває корону з ${actor}! Хто наступний ризикне крутанути?`,
   ],
   wheel_black_box: [
     ({ actor, effectTitle }) =>
@@ -579,8 +780,6 @@ const CONTEXTUAL_BANK = {
       `Із темної скриньки вилітає ${effectTitle} спеціально для ${actor}!`,
     ({ actor }) =>
       `Оце рулетка всередині рулетки! ${actor} відкриває Чорну скриньку!`,
-    ({ actor }) =>
-      `Навіть ведучий не знав, що в Чорній скриньці для ${actor} — але шоу того варте!`,
     ({ actor, effectTitle }) =>
       `Та-даам! ${actor} забирає зі скриньки: ${effectTitle}!`,
   ],
@@ -588,71 +787,107 @@ const CONTEXTUAL_BANK = {
     ({ actor }) =>
       `Турбо-челендж на 20 секунд від ${actor}! Наступна правильна літера дає +500 балів!`,
     ({ actor }) =>
-      `Запущено Челендж від ${actor}! Хто перший вгадає літеру за 20 секунд — забере жирні +500!`,
+      `Запущено Челендж від ${actor}! Хто перший вгадає літеру за 20 секунд — забере +500!`,
     ({ actor }) =>
       `Гонка почалась! У вас 20 секунд і +500 балів на кону! Дякуємо ${actor} за драйв!`,
-    ({ actor }) =>
-      `Час пішов! ${actor} активував 20-секундний спринт за +500 бонусних балів!`,
     ({ actor }) =>
       `Не гальмуйте! Двадцять секунд на літеру і +500 у кишеню — крутий сектор від ${actor}!`,
   ],
   dj_order: [
     ({ nick, trackTitle }) =>
       `Опа, замовлення на пульт! DJ ${nick} ставить трек: ${trackTitle}!`,
-    ({ nick }) =>
-      `Кепка 99+ прилетіла! DJ ${nick}, пиши назву своєї пісні прямо в чат — пульт готовий!`,
+    ({ nick, t2 }) =>
+      `${t2.giftName} ${t2.minCoins}+ прилетіла! DJ ${nick}, пиши назву своєї пісні прямо в чат — пульт готовий!`,
     ({ nick, trackTitle }) =>
       `Увага студії: у нас діджей-сет! ${nick} замовив у ефір «${trackTitle}»!`,
-    ({ nick }) =>
-      `Мінус літера на табло і плюс вайб: ${nick} бере керування музикою в студії!`,
     ({ nick, trackTitle }) =>
       `Розкачуємо TikTok! Скоро в ефірі заграє «${trackTitle}» від DJ ${nick}!`,
   ],
   boss_raid: [
     ({ nick, victim, points }) =>
       `Увага, РЕЙД БОСА! ${nick} забирає +${points} балів, відкриває дві літери і грабує ${victim} на 30%!`,
-    ({ nick }) =>
-      `Тримайтесь за екрани! ${nick} залетів із 199+ монетами — полетів Супер-Спін x2!`,
+    ({ nick, t3 }) =>
+      `Тримайтесь за екрани! ${nick} залетів із ${t3.giftName} (${t3.minCoins}+🪙) — полетів Супер-Спін x2!`,
     ({ nick, victim }) =>
       `${victim}, вибачай, це РЕЙД! ${nick} забрав 30% твоїх балів і забирає дві літери на табло!`,
-    ({ nick }) =>
-      `Щит + x2 на весь раунд! ${nick} робить нещадний Рейд Боса!`,
-    ({ nick }) =>
-      `Окуляри донатера заряджені! ${nick} рве таблицю лідерів і крутить колесо з множником два!`,
   ],
   king_tier4: [
-    ({ nick, victim }) =>
-      `УСІМ ВСТАТИ! Король ${nick} входить у залу, зносить 50% у ${victim} і вмикає Супер-Бліц x3!`,
+    ({ nick, victim, points }) =>
+      `УСІМ ВСТАТИ! Король ${nick} входить у залу (+${points} б.), зносить 50% у ${victim} і вмикає Бліц x3!`,
+    ({ nick, points }) =>
+      `КОРОЛЬ ЕФІРУ! ${nick} забрав +${points} балів і отримав секретний PIN на власне слово!`,
+    ({ nick, t4 }) =>
+      `${t4.giftEmoji} Найдорожчий подарунок шоу (${t4.giftName}) від ${nick}! Секретне слово чекає!`,
+  ],
+  bomb_explode: [
+    ({ word }) =>
+      `БУУУМ! Бомба зірвалась — чат не встиг! Секретне слово було «${word}»! Беремо нове!`,
+    ({ word }) =>
+      `Таймер на нулі! Відповідь «${word}» згоріла, але наступне слово вже летить на 3D-табло!`,
+    ({ word, top1 }) =>
+      `Вибух у студії! Ніхто не розкусив «${word}», тому ${top1} тримає корону далі!`,
+    ({ word }) =>
+      `Час вийшов! Слово «${word}» лишилось нерозгаданим — у новому раунді не гальмуємо!`,
+  ],
+  donate_fever: [
+    ({ seconds, t1 }) =>
+      `ДОНАТ-ЛИХОМАНКА x2 на ${seconds} секунд! ${t1.giftName} (${t1.minCoins}🪙) зараз приносить удвічі більше балів!`,
+    ({ seconds, t3 }) =>
+      `Увага, золоті ${seconds} секунд x2! Навіть ${t3.giftName} зараз подвоює бали за подарунок!`,
+    ({ seconds }) =>
+      `ЛИХОМАНКА ПОДАРУНКІВ! Наступні ${seconds} секунд кожен донат сипле бали ×2!`,
+    ({ t1, t2 }) =>
+      `Вмикаємо золотий дощ ×2! Лови шанс кинути ${t1.giftName} або ${t2.giftName} із подвійним кушем!`,
+  ],
+  anti_silence: [
+    ({ action, letter, reward }) =>
+      action === 'letter'
+        ? `Чат задумався — ШІ-Режисер сам відкрив літеру «${letter}»! Пишіть наступні в коментарі!`
+        : `Тиша в студії! Ловіть +${reward} бонусних балів за наступну вгадану літеру за 20 секунд!`,
+    ({ letter }) =>
+      letter
+        ? `Допомога залу: відкриваємо «${letter}»! Нагадую — можна писати «буква А» або «А 1»!`
+        : `Прокидаємось! Хто першим влучить у літеру — забирає жирний бонус у ТОП-3!`,
+    () =>
+      `Агов, хто живий? Якщо TikTok ховає одну літеру — напиши «буква А» або «АА», гра розпізнає миттєво!`,
+  ],
+  member_welcome: [
+    ({ nick, category }) =>
+      `Вітаємо ${nick} у студії! Категорія «${category}» — влітай у чат із першою літерою!`,
     ({ nick }) =>
-      `КОРОЛЬ ЕФІРУ! ${nick} засипав студію золотом, забрав +5000 балів і може замовити своє слово!`,
-    ({ nick }) =>
-      `Найдорожчий подарунок шоу! ${nick} отримує секретний PIN-код для власного слова!`,
-    ({ nick }) =>
-      `Золота епоха в ефірі! ${nick} став Королем і ввімкнув потрійні бали на 45 секунд!`,
-    ({ nick, victim }) =>
-      `${victim} втрачає половину очок — корону примусово перехоплює новий монарх ${nick}!`,
+      `Опа, ${nick} щойно зайшов на вогник! Пиши українську букву або «буква А» в чат!`,
+    ({ nick, top1 }) =>
+      `${nick}, залітай у гру! Забери слово і посунь ${top1} із першого місця!`,
+    ({ nick, likeRemaining }) =>
+      `Привіт, ${nick}! Тапай екран — нам бракує ${likeRemaining} лайків до безкоштовного спіну!`,
   ],
   quiet: [
     ({ category, hidden, likeRemaining }) =>
       `Тема «${category}», лишилось ${hidden} літер! А до безкоштовного спіну ще ${likeRemaining} лайків!`,
     ({ likeRemaining }) =>
       `Чат не мовчить! Добивайте ${likeRemaining} тапів серцем і запустимо Народний спін для всіх!`,
-    ({ category }) =>
-      `Хто розкусить цю загадку з категорії «${category}»? Навіть одна літера приносить бали в рейтинг!`,
-    ({ hidden }) =>
-      `На табло ще ${hidden} закритих букв — вмикайте інтуїцію і залітайте в ТОП-3!`,
+    ({ category, pointsPerLetter }) =>
+      `Хто розкусить цю загадку з категорії «${category}»? Навіть одна літера дає +${pointsPerLetter} балів!`,
+    ({ hidden, maskedWord }) =>
+      `На табло ${maskedWord} — ще ${hidden} закритих букв! Вмикайте інтуїцію і залітайте в ТОП-3!`,
     ({ top1 }) =>
       `Поки всі мовчать, ${top1} спокійно забирає корону! Невже ніхто не переб’є?!`,
-    ({ category }) =>
-      `Нагадую: за правильну літеру +40 балів, за ціле слово +250, а за Пончик 30+ крутиться барабан!`,
+    ({ t1, pointsPerLetter, pointsPerWord }) =>
+      `За літеру +${pointsPerLetter}, за ціле слово +${pointsPerWord}, а за ${t1.giftName} (${t1.minCoins}🪙) крутиться барабан!`,
     ({ clue }) =>
-      `Слухайте уважно загадку ще раз: «${String(clue || '').slice(0, 72)}» — які будуть версії?`,
-    ({ hidden }) =>
-      `Відкрито вже майже половину? Ні, ще ${hidden} літер чекають свого героя! Пишіть у чат!`,
-    ({ category }) =>
-      `Коли чат тупить — ведучий підколює! Тема «${category}» простіша, ніж здається!`,
+      `Слухайте уважно загадку: «${String(clue || '').slice(0, 72)}» — які будуть версії?`,
     ({ likeRemaining }) =>
       `Поки думаєте над літерою — затисніть екран тапами! Залишилось ${likeRemaining} лайків до заряду!`,
+    () =>
+      `Лайфхак: якщо TikTok спам-фільтр не пропускає 1 букву — пишіть «буква О» або «О 1»!`,
+    ({ bombActive, bombSecondsLeft }) =>
+      bombActive
+        ? `Таймер бомби цокає — лишилось ${bombSecondsLeft} секунд! Не дайте слову згоріти!`
+        : `Чат, активніше! Напиши хоча б одну літеру — ти можеш здивувати сам себе!`,
+    ({ t2, djActive, djTrack }) =>
+      djActive
+        ? `У студії вже грає трек від ${djTrack}! Хочеш свій? ${t2.giftName} (${t2.minCoins}🪙)!`
+        : `Хто стане діджеєм ефіру? Подарунок ${t2.giftName} (${t2.minCoins}🪙) ставить твою пісню на всю студію!`,
   ],
 };
 
@@ -670,50 +905,19 @@ export function buildContextualBotLine({
   extra = {},
   recentHistory = [],
 } = {}) {
-  const leaderboard = gameState?.leaderboard || [];
-  const round = gameState?.round || {};
-  const likeMeter = gameState?.likeMeter || {};
-  const revealed = round.revealedLetters || [];
-  const hidden = revealed.filter((x) => x === null).length;
-
-  const top1Row = leaderboard[0];
-  const top2Row = leaderboard[1];
-  const top1 = top1Row?.nickname || 'Лідер';
-  const top2 = top2Row?.nickname || 'Претендент';
-  const gap =
-    top1Row && top2Row ? Math.max(1, Number(top1Row.score || 0) - Number(top2Row.score || 0)) : 50;
+  const ctx = buildLiveContext(gameState, extra);
 
   let chosenKey = eventType;
-  if (eventType === 'quiet' && top1Row && top2Row && gap <= 450 && Math.random() < 0.45) {
+  if (eventType === 'quiet' && ctx.hasTwoLeaders && ctx.gap <= 450 && Math.random() < 0.38) {
     chosenKey = 'leader_gap';
-  } else if (eventType === 'quiet' && hidden > 0 && hidden <= 2 && Math.random() < 0.55) {
+  } else if (eventType === 'quiet' && ctx.hidden > 0 && ctx.hidden <= 2 && Math.random() < 0.5) {
     chosenKey = 'finisher';
   }
 
   const pool =
     CONTEXTUAL_BANK[chosenKey] || CONTEXTUAL_BANK[eventType] || CONTEXTUAL_BANK.quiet;
 
-  const ctx = {
-    top1,
-    top2,
-    gap,
-    hidden,
-    wordLen: revealed.length || round.wordLength || 6,
-    category: round.category || 'УКР ЖИЗА',
-    clue: round.clue || '',
-    likeRemaining: Math.max(10, Number(likeMeter.target || 10000) - Number(likeMeter.current || 0)),
-    actor: extra.actor || top1,
-    victim: extra.victim || top2,
-    target: extra.target || top2,
-    stolen: extra.stolen || 0,
-    burned: extra.burned || 0,
-    nick: extra.nick || top1,
-    points: extra.points || 0,
-    effectTitle: extra.effectTitle || 'Сюрприз',
-    trackTitle: extra.trackTitle || 'секретний трек',
-  };
-
-  const recentSet = new Set((recentHistory || []).slice(-15));
+  const recentSet = new Set((recentHistory || []).slice(-25));
   const candidates = pool
     .map((fn) => renderContextualPhrase(fn, ctx))
     .filter((txt) => txt && !recentSet.has(txt));
@@ -724,8 +928,8 @@ export function buildContextualBotLine({
 
   if (picked && Array.isArray(recentHistory)) {
     recentHistory.push(picked);
-    if (recentHistory.length > 15) {
-      recentHistory.splice(0, recentHistory.length - 15);
+    if (recentHistory.length > 25) {
+      recentHistory.splice(0, recentHistory.length - 25);
     }
   }
   return picked;
@@ -743,16 +947,28 @@ export async function generateContextualGeminiLine({
   if (!cleanKey) return fallback;
 
   try {
-    const round = gameState?.round || {};
-    const lb = gameState?.leaderboard || [];
-    const top1 = lb[0] ? `${lb[0].nickname} (${lb[0].score})` : 'немає';
-    const top2 = lb[1] ? `${lb[1].nickname} (${lb[1].score})` : 'немає';
-    const hidden = (round.revealedLetters || []).filter((x) => x === null).length;
-
+    const ctx = buildLiveContext(gameState, extra);
     const systemInstruction = `Ти — харизматичний український ШІ-ведучий вірусного TikTok-телешоу «БАНКРОТ ЧИ КОРОЛЬ 3D».
-Говори живою українською, БЕЗ матів і росіянізмів, СТРОГО ОДНЕ коротке речення (до 14 слів), з гумором і азартом. Не розкривай загадане слово!`;
+Говори живою українською, БЕЗ матів і росіянізмів, СТРОГО ОДНЕ гостре речення (максимум 16 слів), з гумором і азартом.
+НІКОЛИ не вигадуй ціни подарунків і НІКОЛИ не розкривай таємне слово.`;
 
-    const prompt = `Подія: ${eventType}. Категорія: ${round.category || 'шоу'}. Загадка: «${round.clue || ''}». Закрито літер: ${hidden}. ТОП-1: ${top1}. ТОП-2: ${top2}. Деталі: ${JSON.stringify(extra)}.`;
+    const prompt = [
+      `Подія: ${eventType}.`,
+      `Маска слова: ${ctx.maskedWord} (закрито ${ctx.hidden}/${ctx.wordLen}).`,
+      `Категорія: ${ctx.category}. Загадка: «${ctx.clue}».`,
+      ctx.hint1Text ? `П1 відкрито: «${ctx.hint1Text}».` : '',
+      ctx.hint2Text ? `П2 відкрито: «${ctx.hint2Text}».` : '',
+      ctx.bombActive ? `Бомба: ${ctx.bombSecondsLeft}с.` : '',
+      ctx.feverActive ? `Донат-Лихоманка x2: ${ctx.feverSecondsLeft}с.` : '',
+      ctx.blitzActive ? `БЛІЦ x${ctx.blitzMultiplier}: ${ctx.blitzSecondsLeft}с.` : '',
+      ctx.djActive ? `DJ трек зараз: ${ctx.djTrack}.` : '',
+      `ТОП-3: ${ctx.top3Summary} (відрив #1-${ctx.hasTwoLeaders ? `#2: ${ctx.gap}` : 'немає'}).`,
+      `Лайки: ${ctx.likesCurrent}/${ctx.likesTarget} (лишилось ${ctx.likeRemaining}).`,
+      `Подарунки (актуальні): ${ctx.t1.giftName}=${ctx.t1.minCoins}🪙, ${ctx.t2.giftName}=${ctx.t2.minCoins}🪙, ${ctx.t3.giftName}=${ctx.t3.minCoins}🪙, ${ctx.t4.giftName}=${ctx.t4.minCoins}🪙.`,
+      `Деталі події: ${JSON.stringify(extra)}.`,
+    ]
+      .filter(Boolean)
+      .join(' ');
 
     const raw = await callGeminiStructured({
       apiKey: cleanKey,
@@ -761,10 +977,10 @@ export async function generateContextualGeminiLine({
       schema: null,
     });
     const clean = String(raw || '').replace(/["«»*]/g, '').trim();
-    if (clean.length >= 6 && clean.length <= 160) {
+    if (clean.length >= 6 && clean.length <= 180) {
       if (Array.isArray(recentHistory)) {
         recentHistory.push(clean);
-        if (recentHistory.length > 15) recentHistory.splice(0, recentHistory.length - 15);
+        if (recentHistory.length > 25) recentHistory.splice(0, recentHistory.length - 25);
       }
       return clean;
     }

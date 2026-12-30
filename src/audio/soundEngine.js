@@ -623,6 +623,10 @@ class SoundEngine {
       case 'tick':
         this.playTick(6);
         break;
+      case 'bomb_tick':
+        this._tone(1320, 'triangle', 0, 0.055, 0.2, 880);
+        this._tone(2100, 'sine', 0.01, 0.03, 0.1);
+        break;
       case 'wrong':
         this.playWrongLetter();
         break;

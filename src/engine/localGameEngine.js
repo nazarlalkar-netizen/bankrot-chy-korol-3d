@@ -27,6 +27,7 @@ export class LocalDemoEngine {
     onState,
     onSfx,
     onMemeTrigger,
+    onMemeOverlay,
     onMemeSync,
     onLetterMeme,
     onLetterMemeSync,
@@ -41,6 +42,7 @@ export class LocalDemoEngine {
     this.onState = onState || (() => {});
     this.onSfx = onSfx || (() => {});
     this.onMemeTrigger = onMemeTrigger || (() => {});
+    this.onMemeOverlay = onMemeOverlay || (() => {});
     this.onMemeSync = onMemeSync || (() => {});
     this.onLetterMeme = onLetterMeme || (() => {});
     this.onLetterMemeSync = onLetterMemeSync || (() => {});
@@ -107,6 +109,12 @@ export class LocalDemoEngine {
       },
       onMemeAuto: (slot) => {
         this.playMeme(slot);
+      },
+      onMemeOverlay: (payload) => {
+        this.onMemeOverlay(payload);
+        if (this.role === 'admin') {
+          this.channel?.postMessage({ type: 'meme-overlay:trigger', payload });
+        }
       },
       onBotSpeak: (payload) => {
         this.onBotSpeak(payload);
@@ -216,6 +224,8 @@ export class LocalDemoEngine {
         this.onSfx(msg.sfxId);
       } else if (msg.type === 'meme:trigger') {
         this.onMemeTrigger(msg.payload);
+      } else if (msg.type === 'meme-overlay:trigger') {
+        this.onMemeOverlay(msg.payload);
       } else if (msg.type === 'letter:meme-play') {
         this.onLetterMeme(msg.payload);
       } else if (msg.type === 'bot:speak') {
@@ -322,6 +332,25 @@ export class LocalDemoEngine {
 
   updateScoringSettings(patch) {
     this.core?.updateScoringSettings(patch);
+  }
+
+  updateGiftTiers(tiersPatch) {
+    this.core?.updateGiftTiers(tiersPatch);
+  }
+
+  forceChatGuess(user, text) {
+    return this.core?.forceChatGuess(user, text);
+  }
+
+  triggerDonateFever(durationSec = null) {
+    this.core?.triggerDonateFever(durationSec);
+  }
+
+  triggerMemeOverlay(payload = {}) {
+    return this.core?.triggerMemeOverlay(payload.memeId, {
+      ...payload,
+      force: true,
+    });
   }
 
   unlockRound() {
@@ -479,6 +508,10 @@ export class LocalDemoEngine {
       avatar: getDiceBearAvatar(bot.uniqueId),
     };
 
+    if (Math.random() < 0.1) {
+      this.core.handleMemberJoin(user);
+    }
+
     if (Math.random() < (profile === 'crowd' ? 0.85 : 0.45)) {
       const likeCount = profile === 'crowd' ? 10 + Math.floor(Math.random() * 25) : 3 + Math.floor(Math.random() * 9);
       this.core.handleLike(user, likeCount);
@@ -499,12 +532,14 @@ export class LocalDemoEngine {
       const guess = FUNNY_WRONG_GUESSES[Math.floor(Math.random() * FUNNY_WRONG_GUESSES.length)];
       this.core.handleChatMessage(user, guess);
     } else if (roll < 0.96) {
-      const isDonut = Math.random() < 0.35;
+      const t1 = this.core.settings?.giftTiers?.[0];
+      const isTier1 = Math.random() < 0.35;
+      const coins = isTier1 ? Number(t1?.minCoins || 30) : 1;
       this.core.handleGift(user, {
-        giftName: isDonut ? 'Пончик 🍩' : 'Троянда 🌹',
-        unitDiamonds: isDonut ? 30 : 1,
+        giftName: isTier1 ? `${t1?.giftName || 'Пончик'} ${t1?.giftEmoji || '🍩'}` : 'Троянда 🌹',
+        unitDiamonds: coins,
         repeatCount: 1,
-        diamondCount: isDonut ? 30 : 1,
+        diamondCount: coins,
       });
     } else {
       const openCount = this.core.revealedMask.filter(Boolean).length;

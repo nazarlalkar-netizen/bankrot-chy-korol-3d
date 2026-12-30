@@ -158,6 +158,9 @@ export const engine = new GameEngineCore(WORDS, {
       io.to('viewers').emit('meme:trigger', { slot: meme.slot, meme, ts: Date.now() });
     }
   },
+  onMemeOverlay: (payload) => {
+    io.to('viewers').emit('meme-overlay:trigger', payload);
+  },
   onBotSpeak: (payload) => {
     io.to('viewers').emit('bot:speak', payload);
   },
@@ -179,9 +182,25 @@ const tickInterval = setInterval(() => {
   engine.tickSecond();
 }, 1000);
 
-// Watchdog every 3s: clears stuck SPIN > 12s, stuck overlays, and stalled wave timers
+let lastQuietWatchdogReconnectAt = 0;
+
+// Watchdog every 3s: clears stuck SPIN > 12s, stuck overlays, stalled wave timers & 90s quiet TikTok stream soft-reconnect
 const watchdogInterval = setInterval(() => {
   engine.runWatchdog();
+  const now = Date.now();
+  if (
+    desiredTikTokUsername &&
+    engine.tiktokStatus.state === 'connected' &&
+    (engine.tiktokStatus.viewerCount || 0) > 2 &&
+    engine.tiktokStatus.lastTikTokEventAt > 0 &&
+    now - engine.tiktokStatus.lastTikTokEventAt > 90000 &&
+    now - lastQuietWatchdogReconnectAt > 95000 &&
+    !reconnectTimer
+  ) {
+    lastQuietWatchdogReconnectAt = now;
+    console.warn(`[TikTok Watchdog] 90s with 0 events for @${desiredTikTokUsername} (${engine.tiktokStatus.viewerCount} viewers) -> soft reconnect`);
+    scheduleAutoReconnect(connectionEpoch, desiredTikTokUsername, '90с без подій у живому чаті');
+  }
 }, 3000);
 
 // Keep-alive ping every 20s so Render & WebSocket connections stay warm
@@ -206,7 +225,11 @@ function emitOneSimPacket(profile) {
     avatar: getDiceBearAvatar(bot.uniqueId),
   };
   const roll = Math.random();
-  if (roll < 0.54) {
+  if (roll < 0.08) {
+    engine.handleMemberJoin(user);
+    return;
+  }
+  if (roll < 0.56) {
     const chars = Array.from(engine.currentWord?.word || '');
     const hidden = chars.filter((c, i) => !engine.revealedMask[i]);
     const ch =
@@ -214,7 +237,7 @@ function emitOneSimPacket(profile) {
         ? hidden[Math.floor(Math.random() * hidden.length)]
         : UKR_FREQ_LETTERS[Math.floor(Math.random() * UKR_FREQ_LETTERS.length)];
     engine.handleChatMessage(user, ch);
-  } else if (roll < 0.76) {
+  } else if (roll < 0.77) {
     engine.handleChatMessage(
       user,
       FUNNY_WRONG_GUESSES[Math.floor(Math.random() * FUNNY_WRONG_GUESSES.length)]
@@ -222,12 +245,14 @@ function emitOneSimPacket(profile) {
   } else if (roll < 0.91) {
     engine.handleLike(user, profile === 'crowd' ? 35 : 15);
   } else if (roll < 0.97) {
-    const isDonut = Math.random() < 0.38;
+    const t1 = engine.settings?.giftTiers?.[0];
+    const isTier1 = Math.random() < 0.42;
+    const coins = isTier1 ? Number(t1?.minCoins || 30) : 1;
     engine.handleGift(user, {
-      giftName: isDonut ? 'Пончик 🍩' : 'Троянда 🌹',
-      unitDiamonds: isDonut ? 30 : 1,
-      repeatCount: profile === 'crowd' && !isDonut ? 3 : 1,
-      diamondCount: isDonut ? 30 : profile === 'crowd' ? 3 : 1,
+      giftName: isTier1 ? `${t1?.giftName || 'Пончик'} ${t1?.giftEmoji || '🍩'}` : 'Троянда 🌹',
+      unitDiamonds: coins,
+      repeatCount: profile === 'crowd' && !isTier1 ? 3 : 1,
+      diamondCount: isTier1 ? coins : profile === 'crowd' ? 3 : 1,
     });
   } else {
     const openCount = engine.revealedMask.filter(Boolean).length;
@@ -288,7 +313,7 @@ const processedGiftMsgIds = new Set(); // deduplicates exact same WebcastGiftMes
 
 export function extractUser(data) {
   const u = data?.user || data || {};
-  const uniqueId = u.uniqueId || u.displayId || data?.uniqueId || u.id || u.userId || 'guest';
+  const uniqueId = u.uniqueId || u.displayId || data?.uniqueId || u.userId || data?.userId || u.id || 'guest';
   const nickname = u.nickname || data?.nickname || uniqueId;
   const avatar =
     u.profilePictureUrl ||
@@ -594,13 +619,22 @@ async function startTikTokAttempt(cleanUser, epoch) {
   conn.on(WebcastEvent.CHAT, (data) => {
     if (epoch !== connectionEpoch || tiktokConn !== conn) return;
     const user = extractUser(data);
-    const comment = data?.comment ?? data?.content ?? '';
+    const comment = data?.comment ?? data?.text ?? data?.content ?? '';
     if (comment) {
       engine.tiktokStatus.lastTikTokEventAt = Date.now();
       engine.tiktokStatus.commentsCount = (engine.tiktokStatus.commentsCount || 0) + 1;
       engine.handleChatMessage(user, comment);
     }
   });
+
+  if (WebcastEvent.MEMBER) {
+    conn.on(WebcastEvent.MEMBER, (data) => {
+      if (epoch !== connectionEpoch || tiktokConn !== conn) return;
+      const user = extractUser(data);
+      engine.tiktokStatus.lastTikTokEventAt = Date.now();
+      engine.handleMemberJoin(user);
+    });
+  }
 
   conn.on(WebcastEvent.LIKE, (data) => {
     if (epoch !== connectionEpoch || tiktokConn !== conn) return;
@@ -744,6 +778,27 @@ io.on('connection', (socket) => {
   socket.on('admin:set-audio-settings', (patch) => engine.updateAudioSettings(patch));
   socket.on('admin:set-game-rules', (patch) => engine.updateGameRules(patch));
   socket.on('admin:set-scoring', (patch) => engine.updateScoringSettings(patch));
+  socket.on('admin:set-gift-tiers', ({ tiers } = {}) => engine.updateGiftTiers(tiers));
+  socket.on('admin:force-chat-guess', (payload, ack) => {
+    const res = engine.forceChatGuess(
+      {
+        uniqueId: payload?.uniqueId,
+        nickname: payload?.nickname,
+        avatar: payload?.avatar,
+      },
+      payload?.text
+    );
+    ack?.(res);
+  });
+  socket.on('admin:trigger-fever', ({ durationSec } = {}) => engine.triggerDonateFever(durationSec));
+  socket.on('admin:trigger-meme-overlay', (payload = {}) =>
+    engine.triggerMemeOverlay(payload.memeId, {
+      player: payload.player,
+      targetPlayer: payload.targetPlayer,
+      customText: payload.customText,
+      force: true,
+    })
+  );
   socket.on('admin:unlock-round', () => engine.unlockRound());
   socket.on('admin:clear-demo-bots', () => engine.clearDemoBotsIfOnlyBots());
   socket.on('admin:set-ai-mode', ({ mode }) => engine.setAiMode(mode));

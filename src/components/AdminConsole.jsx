@@ -54,6 +54,11 @@ import {
   HOST_CHEATSHEET_PHRASES,
   DEFAULT_GAME_RULES,
   DEFAULT_SCORING,
+  DEFAULT_GIFT_TIERS,
+  normalizeGiftTiers,
+  TIKTOK_GIFT_PRESETS,
+  resolveGiftPresetForCoins,
+  MEME_OVERLAY_TYPES,
   resolveAvatarUrl,
 } from '../data/gameConstants.js';
 import { CATEGORIES } from '../data/words.js';
@@ -388,6 +393,21 @@ export default function AdminConsole() {
   const settings = gameState?.settings;
   const gameRules = { ...DEFAULT_GAME_RULES, ...(settings?.gameRules || {}) };
   const scoring = { ...DEFAULT_SCORING, ...(settings?.scoring || {}) };
+  const giftTiers = normalizeGiftTiers(gameState?.giftTiers || settings?.giftTiers || DEFAULT_GIFT_TIERS, scoring);
+  const firstTier = giftTiers[0] || DEFAULT_GIFT_TIERS[0];
+  const handleGiftTierChange = (tierIndex, patch) => {
+    const next = giftTiers.map((t, i) => {
+      if (i !== tierIndex) return t;
+      const updated = { ...t, ...patch };
+      if (patch.minCoins !== undefined && patch.giftName === undefined && patch.giftEmoji === undefined) {
+        const preset = resolveGiftPresetForCoins(patch.minCoins);
+        updated.giftName = preset.giftName;
+        updated.giftEmoji = preset.emoji;
+      }
+      return updated;
+    });
+    actions.updateGiftTiers(next);
+  };
   const tiktok = gameState?.tiktokStatus || {};
   const isTikTokActive = ['connected', 'connecting', 'reconnecting'].includes(tiktok.state);
   const lastEventAgoLabel = tiktok.lastTikTokEventAt
@@ -395,8 +415,8 @@ export default function AdminConsole() {
     : 'ще не було';
 
   const tier1PreviewPoints =
-    Number(scoring.tier1BasePoints ?? 500) +
-    Number(scoring.tier1MinCoins ?? 30) * Number(scoring.pointsPerDiamond ?? 5);
+    Number(firstTier.points ?? 500) +
+    Number(firstTier.minCoins ?? 30) * Number(scoring.pointsPerDiamond ?? 5);
 
   const aiMode = gameState?.aiMode || settings?.aiMode || 'copilot';
   const aiConfig = gameState?.aiConfig || settings?.aiConfig || {};
@@ -1239,6 +1259,21 @@ export default function AdminConsole() {
                           >
                             🎵 В трек
                           </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              actions.forceChatGuess({
+                                uniqueId: ev.uniqueId,
+                                nickname: ev.nickname,
+                                avatar: ev.avatar,
+                                text: ev.text,
+                              });
+                              setExpandedChatId(null);
+                            }}
+                            className="h-7 rounded-lg border border-sky-400/55 bg-sky-500/20 px-2 text-[9.5px] font-black text-sky-200"
+                          >
+                            ✅ Зарахувати як літеру/слово
+                          </button>
                         </div>
                       )}
                     </div>
@@ -1418,15 +1453,15 @@ export default function AdminConsole() {
             <div>
               <div className="flex justify-between text-[11px] font-bold text-slate-200">
                 <label htmlFor="safe-zone-range">Відступ зверху (Safe Zone TikTok)</label>
-                <span className="tabular-nums text-[#d8b46a]">{gameRules.topSafeZonePx ?? 114}px</span>
+                <span className="tabular-nums text-[#d8b46a]">{gameRules.topSafeZonePx ?? 72}px</span>
               </div>
               <input
                 id="safe-zone-range"
                 type="range"
-                min="80"
-                max="180"
+                min="48"
+                max="160"
                 step="2"
-                value={gameRules.topSafeZonePx ?? 114}
+                value={gameRules.topSafeZonePx ?? 72}
                 onChange={(e) => actions.updateGameRules({ topSafeZonePx: Number(e.target.value) })}
                 className="w-full accent-[#d8b46a]"
               />
@@ -1634,6 +1669,87 @@ export default function AdminConsole() {
             </div>
 
             <div className="grid grid-cols-2 gap-2 text-[11px]">
+              <div>
+                <label htmlFor="bomb-sec-select" className="mb-1 block font-bold text-slate-300">
+                  💣 Бомба раунду
+                </label>
+                <select
+                  id="bomb-sec-select"
+                  value={gameRules.bombSeconds ?? 75}
+                  onChange={(e) => actions.updateGameRules({ bombSeconds: Number(e.target.value) })}
+                  className="w-full rounded-xl border border-white/15 bg-[#050711] px-2.5 py-2 text-xs font-bold text-white"
+                >
+                  <option value="60">60 сек</option>
+                  <option value="75">75 сек (стандарт)</option>
+                  <option value="90">90 сек</option>
+                  <option value="120">120 сек</option>
+                  <option value="0">Вимкнено</option>
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="antisilence-select" className="mb-1 block font-bold text-slate-300">
+                  ⏳ Анти-тиша (авто-літера)
+                </label>
+                <select
+                  id="antisilence-select"
+                  value={gameRules.antiSilenceSec ?? 18}
+                  onChange={(e) => actions.updateGameRules({ antiSilenceSec: Number(e.target.value) })}
+                  className="w-full rounded-xl border border-white/15 bg-[#050711] px-2.5 py-2 text-xs font-bold text-white"
+                >
+                  <option value="12">12 сек</option>
+                  <option value="18">18 сек (стандарт)</option>
+                  <option value="25">25 сек</option>
+                  <option value="0">Вимкнено</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5 text-[10px]">
+              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-[#050711]/75 px-2 py-2 font-bold text-slate-200">
+                <span>🔥 Лихоманка</span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  switch=""
+                  checked={gameRules.autoFeverEnabled !== false}
+                  onChange={(e) =>
+                    actions.updateGameRules({ autoFeverEnabled: e.target.checked })
+                  }
+                  className="h-4 w-7"
+                />
+              </label>
+
+              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-[#050711]/75 px-2 py-2 font-bold text-slate-200">
+                <span>🎬 6 Мемів</span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  switch=""
+                  checked={gameRules.memeOverlaysEnabled !== false}
+                  onChange={(e) =>
+                    actions.updateGameRules({ memeOverlaysEnabled: e.target.checked })
+                  }
+                  className="h-4 w-7"
+                />
+              </label>
+
+              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-[#050711]/75 px-2 py-2 font-bold text-slate-200">
+                <span>👋 Вхід</span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  switch=""
+                  checked={gameRules.memberWelcomeEnabled !== false}
+                  onChange={(e) =>
+                    actions.updateGameRules({ memberWelcomeEnabled: e.target.checked })
+                  }
+                  className="h-4 w-7"
+                />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-[11px]">
               <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-[#050711]/75 px-2.5 py-2 font-bold text-slate-200">
                 <span>Авто-перехід раунду</span>
                 <input
@@ -1765,52 +1881,106 @@ export default function AdminConsole() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-1.5 text-[10px]">
-              {[
-                { label: '🍩 Tier 1 (Спін)', minKey: 'tier1MinCoins', ptsKey: 'tier1BasePoints', defMin: 30, defPts: 500 },
-                { label: '🧢 Tier 2 (DJ)', minKey: 'tier2MinCoins', ptsKey: 'tier2BasePoints', defMin: 99, defPts: 1000 },
-                { label: '🕶️ Tier 3 (Рейд)', minKey: 'tier3MinCoins', ptsKey: 'tier3BasePoints', defMin: 199, defPts: 2000 },
-                { label: '💸 Tier 4 (Король)', minKey: 'tier4MinCoins', ptsKey: 'tier4BasePoints', defMin: 500, defPts: 5000 },
-              ].map((t) => (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-[10.5px]">
+              {giftTiers.map((tier, idx) => (
                 <div
-                  key={t.minKey}
-                  className="rounded-xl border border-white/10 bg-[#050711]/85 p-2 space-y-1"
+                  key={tier.tier}
+                  className={`rounded-xl border p-2 space-y-1.5 ${
+                    tier.enabled === false
+                      ? 'border-white/10 bg-[#050711]/55 opacity-60'
+                      : 'border-amber-400/25 bg-[#050711]/90'
+                  }`}
                 >
-                  <div className="font-black text-amber-200">{t.label}</div>
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-black text-amber-200">
+                      {tier.giftEmoji} Tier {tier.tier} · {tier.shortAction}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleGiftTierChange(idx, { enabled: tier.enabled === false })}
+                      className={`rounded-full px-2 py-0.5 text-[9px] font-black ${
+                        tier.enabled === false
+                          ? 'border border-white/15 bg-white/5 text-slate-400'
+                          : 'border border-emerald-400/45 bg-emerald-500/20 text-emerald-200'
+                      }`}
+                    >
+                      {tier.enabled === false ? 'ВИМК' : 'УВІМК'}
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    <select
+                      aria-label={`Подарунок для Tier ${tier.tier}`}
+                      value={
+                        TIKTOK_GIFT_PRESETS.some(
+                          (p) => p.giftName === tier.giftName && p.coins === tier.minCoins
+                        )
+                          ? `${tier.giftName}|${tier.minCoins}`
+                          : '__custom__'
+                      }
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === '__custom__') return;
+                        const found = TIKTOK_GIFT_PRESETS.find(
+                          (p) => `${p.giftName}|${p.coins}` === val
+                        );
+                        if (found) {
+                          handleGiftTierChange(idx, {
+                            minCoins: found.coins,
+                            giftName: found.giftName,
+                            giftEmoji: found.emoji,
+                          });
+                        }
+                      }}
+                      className="min-w-0 flex-1 rounded-lg border border-white/15 bg-[#0b1124] px-1.5 py-1 text-[10px] font-bold text-white"
+                    >
+                      <option value="__custom__">
+                        {tier.giftEmoji} {tier.giftName} (свій)
+                      </option>
+                      {TIKTOK_GIFT_PRESETS.map((p) => (
+                        <option key={`${p.giftName}_${p.coins}`} value={`${p.giftName}|${p.coins}`}>
+                          {p.emoji} {p.giftName} ({p.coins}🪙)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
                   <div className="flex items-center gap-1">
                     <span className="text-slate-400">від</span>
                     <input
                       type="number"
                       min="1"
                       max="50000"
-                      value={scoring[t.minKey] ?? t.defMin}
+                      value={tier.minCoins}
                       onChange={(e) =>
-                        actions.updateScoringSettings({ [t.minKey]: Number(e.target.value) })
+                        handleGiftTierChange(idx, { minCoins: Number(e.target.value) })
                       }
-                      aria-label={`${t.label} мін монет`}
-                      className="w-14 rounded border border-white/15 bg-[#0b1124] px-1.5 py-0.5 text-[11px] font-black text-white"
+                      aria-label={`Tier ${tier.tier} мін монет`}
+                      className="w-16 rounded border border-white/15 bg-[#0b1124] px-1.5 py-0.5 text-[11px] font-black text-white"
                     />
                     <span className="text-slate-400">🪙</span>
                     <input
                       type="number"
                       min="0"
-                      max="50000"
-                      step="100"
-                      value={scoring[t.ptsKey] ?? t.defPts}
+                      max="100000"
+                      step="50"
+                      value={tier.points}
                       onChange={(e) =>
-                        actions.updateScoringSettings({ [t.ptsKey]: Number(e.target.value) })
+                        handleGiftTierChange(idx, { points: Number(e.target.value) })
                       }
-                      aria-label={`${t.label} бали`}
-                      className="w-16 rounded border border-white/15 bg-[#0b1124] px-1.5 py-0.5 text-[11px] font-black text-emerald-300"
+                      aria-label={`Tier ${tier.tier} бали`}
+                      className="w-20 rounded border border-white/15 bg-[#0b1124] px-1.5 py-0.5 text-[11px] font-black text-emerald-300"
                     />
+                    <span className="text-[9.5px] font-bold text-emerald-300">б.</span>
                   </div>
                 </div>
               ))}
             </div>
 
             <p className="rounded-lg border border-amber-400/20 bg-amber-950/30 px-2.5 py-1.5 text-[10.5px] font-bold text-amber-200">
-              🚫 Подарунки &lt; {scoring.tier1MinCoins ?? 30}🪙 ігноруються. 🍩 Пончик (
-              {scoring.tier1MinCoins ?? 30}🪙) дає одразу +{tier1PreviewPoints} б. і крутить барабан!
+              🚫 Подарунки &lt; {firstTier.minCoins}🪙 ігноруються. {firstTier.giftEmoji}{' '}
+              {firstTier.giftName} ({firstTier.minCoins}🪙) дає одразу +{tier1PreviewPoints} б. і
+              крутить барабан!
             </p>
 
             <div>
@@ -2271,12 +2441,12 @@ export default function AdminConsole() {
 
             <div className="grid grid-cols-2 gap-1.5">
               {[
-                { k: 'ignored1', label: '🚫 Роза 1🪙' },
-                { k: 'tier1', label: '🍩 Пончик 30🪙' },
-                { k: 'tier2', label: '🎉 Конфетті DJ 100🪙' },
-                { k: 'tier3', label: '🥊 Рукавиці Рейд 299🪙' },
-                { k: 'tier4', label: '💸 Пістолет Король 500🪙' },
-                { k: 'like100', label: '⚡ 100% Лайків (Народний)' },
+                { k: 'ignored1', label: `🚫 Дешевше ${firstTier.minCoins}🪙 (ігнор)` },
+                ...giftTiers.map((t, idx) => ({
+                  k: `tier${idx + 1}`,
+                  label: `${t.giftEmoji} ${t.giftName} ${t.minCoins}🪙`,
+                })),
+                { k: 'like100', label: `⚡ 100% Лайків (${Number(gameRules.likeGoal ?? 10000).toLocaleString('uk-UA')})` },
                 { k: 'blitz', label: '🚨 Бліц x2' },
                 { k: 'win', label: '🏆 Вгадали слово' },
               ].map((t) => (
@@ -2289,6 +2459,32 @@ export default function AdminConsole() {
                   {t.label}
                 </button>
               ))}
+              <button
+                type="button"
+                onClick={() => actions.triggerDonateFever(45)}
+                className="rounded-xl border border-fuchsia-400/60 bg-gradient-to-r from-amber-500/25 to-fuchsia-600/25 px-2 py-2 text-left text-[10.5px] font-black text-amber-100 hover:border-fuchsia-300 active:scale-95"
+              >
+                🔥 Донат-Лихоманка x2 (45с)
+              </button>
+            </div>
+
+            <div className="space-y-1.5 border-t border-white/10 pt-2">
+              <div className="text-[10.5px] font-bold text-slate-300">
+                🎬 Мем-оверлей на гравця (ТОП-1 / Спінер)
+              </div>
+              <div className="grid grid-cols-3 gap-1">
+                {MEME_OVERLAY_TYPES.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => actions.triggerMemeOverlay({ memeId: m.id, force: true })}
+                    className="rounded-xl border border-white/15 bg-[#121936] px-1.5 py-1.5 text-center text-[9.5px] font-black text-slate-100 hover:border-amber-400/55 active:scale-95"
+                    title={m.subtitle}
+                  >
+                    {m.title}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="flex gap-1.5 border-t border-white/10 pt-2">

@@ -128,56 +128,220 @@ export const WHEEL_SECTORS = [
   },
 ];
 
-export const GIFT_TIERS_DISPLAY = [
+export const TIKTOK_GIFT_PRESETS = [
+  { coins: 1, giftName: 'Троянда', emoji: '🌹' },
+  { coins: 5, giftName: 'Сердечко', emoji: '🫰' },
+  { coins: 10, giftName: 'Лапка', emoji: '🐾' },
+  { coins: 15, giftName: 'Браво', emoji: '👏' },
+  { coins: 20, giftName: 'Суші', emoji: '🍣' },
+  { coins: 30, giftName: 'Пончик', emoji: '🍩' },
+  { coins: 88, giftName: 'Метелик', emoji: '🦋' },
+  { coins: 99, giftName: 'Капелюх', emoji: '🎩' },
+  { coins: 100, giftName: 'Конфетті', emoji: '🎉' },
+  { coins: 149, giftName: 'Окуляри', emoji: '🕶️' },
+  { coins: 199, giftName: 'Сердечки', emoji: '💖' },
+  { coins: 299, giftName: 'Рукавиці', emoji: '🥊' },
+  { coins: 399, giftName: 'Рок-зірка', emoji: '🎸' },
+  { coins: 500, giftName: 'Пістолет', emoji: '💸' },
+  { coins: 1000, giftName: 'Галактика', emoji: '🌌' },
+];
+
+export function resolveGiftPresetForCoins(minCoins = 30) {
+  const c = Math.max(1, Number(minCoins) || 1);
+  const exact = TIKTOK_GIFT_PRESETS.find((p) => p.coins === c);
+  if (exact) return exact;
+  let picked = TIKTOK_GIFT_PRESETS[0];
+  for (const item of TIKTOK_GIFT_PRESETS) {
+    if (item.coins <= c) {
+      picked = item;
+    } else {
+      break;
+    }
+  }
+  return picked;
+}
+
+export const DEFAULT_GIFT_TIERS = [
   {
     tier: 1,
-    emoji: '🍩',
-    title: 'Пончик · 30🪙',
-    rangeHint: '30+',
-    actionText: '🎡 Крутиш барабан · +500',
-    minKey: 'tier1MinCoins',
-    fallbackCoins: 30,
+    minCoins: 30,
+    giftName: 'Пончик',
+    giftEmoji: '🍩',
+    points: 500,
+    shortAction: '🎡 Спін барабана',
     accent: 'amber',
+    enabled: true,
   },
   {
     tier: 2,
-    emoji: '🎉',
-    title: 'Конфетті · 100🪙',
-    rangeHint: '🎩 99+',
-    actionText: '🎵 Твоя пісня + буква · +1К',
-    minKey: 'tier2MinCoins',
-    fallbackCoins: 99,
+    minCoins: 99,
+    giftName: 'Капелюх',
+    giftEmoji: '🎩',
+    points: 1000,
+    shortAction: '🎵 Пісня + літера',
     accent: 'cyan',
+    enabled: true,
   },
   {
     tier: 3,
-    emoji: '🥊',
-    title: 'Рукавиці · 299🪙',
-    rangeHint: '💖 199+',
-    actionText: '🔫 Рейд -30% ТОП-1 + x2 · +2К',
-    minKey: 'tier3MinCoins',
-    fallbackCoins: 199,
+    minCoins: 199,
+    giftName: 'Сердечки',
+    giftEmoji: '💖',
+    points: 2000,
+    shortAction: '⚔️ Рейд -30% + x2',
     accent: 'purple',
+    enabled: true,
   },
   {
     tier: 4,
-    emoji: '💸',
-    title: 'Пістолет · 500🪙',
-    rangeHint: '500+',
-    actionText: '👑 Своє слово + Бліц x3 · +5К',
-    minKey: 'tier4MinCoins',
-    fallbackCoins: 500,
+    minCoins: 500,
+    giftName: 'Пістолет',
+    giftEmoji: '💸',
+    points: 5000,
+    shortAction: '👑 Король + Слово',
     accent: 'gold',
+    enabled: true,
   },
 ];
 
-export const HUD_ROTATING_TIPS = [
-  '🍩 Кинь Пончик (30🪙) — твоя аватарка на 3D-барабані + 500 балів!',
-  '🎉 Кинь Капелюх (99🪙) або Конфетті (100🪙) — став свою пісню на ефір!',
-  '🥊 Кинь Сердечки (199🪙) або Рукавиці (299🪙) — вкради 30% балів у ТОП-1!',
-  '💸 Кинь Грошовий пістолет (500🪙) — загадай СВОЄ слово і вруби Бліц x3!',
-  '❤️ Набийте 10 000 лайків разом — барабан крутиться БЕЗКОШТОВНО!',
+export function normalizeGiftTiers(rawTiers = null, scoringFallback = null) {
+  const base = DEFAULT_GIFT_TIERS;
+  const list = Array.isArray(rawTiers) && rawTiers.length === 4 ? rawTiers : null;
+  const sc = scoringFallback && typeof scoringFallback === 'object' ? scoringFallback : null;
+
+  let prevCoins = 0;
+  return base.map((def, idx) => {
+    const tNum = def.tier;
+    const rawItem = list ? list[idx] || {} : {};
+    const scCoins = sc ? sc[`tier${tNum}MinCoins`] : undefined;
+    const scPts = sc ? sc[`tier${tNum}BasePoints`] : undefined;
+
+    let minCoins = Number(rawItem.minCoins ?? scCoins ?? def.minCoins);
+    if (!Number.isFinite(minCoins)) minCoins = def.minCoins;
+    minCoins = Math.max(prevCoins + 1, Math.min(50000, Math.round(minCoins)));
+    prevCoins = minCoins;
+
+    let points = Number(rawItem.points ?? scPts ?? def.points);
+    if (!Number.isFinite(points)) points = def.points;
+    points = Math.max(0, Math.min(100000, Math.round(points)));
+
+    const preset = resolveGiftPresetForCoins(minCoins);
+    const giftName =
+      typeof rawItem.giftName === 'string' && rawItem.giftName.trim()
+        ? rawItem.giftName.trim().slice(0, 28)
+        : preset.giftName;
+    const giftEmoji =
+      typeof rawItem.giftEmoji === 'string' && rawItem.giftEmoji.trim()
+        ? rawItem.giftEmoji.trim().slice(0, 6)
+        : preset.emoji;
+    const shortAction =
+      typeof rawItem.shortAction === 'string' && rawItem.shortAction.trim()
+        ? rawItem.shortAction.trim().slice(0, 32)
+        : def.shortAction;
+
+    return {
+      tier: tNum,
+      minCoins,
+      giftName,
+      giftEmoji,
+      points,
+      shortAction,
+      accent: def.accent,
+      enabled: typeof rawItem.enabled === 'boolean' ? rawItem.enabled : def.enabled,
+    };
+  });
+}
+
+export const MEME_OVERLAY_TYPES = [
+  {
+    id: 'thug_life',
+    title: '😎 БАТЯ ЕФІРУ',
+    subtitle: 'THUG LIFE РЕЖИМ',
+    accent: '#F6E2B3',
+    durationMs: 2200,
+    sfxId: 'bell',
+  },
+  {
+    id: 'raid_duel',
+    title: '⚔️ РЕЙД-ПОМСТА',
+    subtitle: 'VS-ДУЕЛЬ ЗА ТРОН',
+    accent: '#A855F7',
+    durationMs: 2800,
+    sfxId: 'airhorn',
+  },
+  {
+    id: 'wasted',
+    title: '💀 ПОТРАЧЕНО',
+    subtitle: 'БАНКРОТ СПАЛИВ БАЛИ',
+    accent: '#FF2A54',
+    durationMs: 2600,
+    sfxId: 'bankrupt',
+  },
+  {
+    id: 'brain_200iq',
+    title: '🧠 200 IQ МОЗОК',
+    subtitle: 'СНАЙПЕРСЬКА ВІДГАДКА',
+    accent: '#00F5A0',
+    durationMs: 2500,
+    sfxId: 'fanfare',
+  },
+  {
+    id: 'clown_eyes',
+    title: '🤡 ОЧІ ВІДКРИЙ',
+    subtitle: 'ЧАТ ЖОРСТКО КРІНЖИТЬ',
+    accent: '#38BDF8',
+    durationMs: 2000,
+    sfxId: 'wrong',
+  },
+  {
+    id: 'god_mode',
+    title: '👑 КОРОНАЦІЯ GOD MODE',
+    subtitle: 'НОВИЙ ІМПЕРАТОР СТУДІЇ',
+    accent: '#FFB800',
+    durationMs: 3200,
+    sfxId: 'godmode',
+  },
 ];
+
+export const GIFT_TIERS_DISPLAY = DEFAULT_GIFT_TIERS.map((t) => ({
+  tier: t.tier,
+  emoji: t.giftEmoji,
+  title: `${t.giftName} · ${t.minCoins}🪙`,
+  rangeHint: `${t.minCoins}+`,
+  actionText: `${t.shortAction} · +${t.points}`,
+  minKey: `tier${t.tier}MinCoins`,
+  fallbackCoins: t.minCoins,
+  accent: t.accent,
+}));
+
+export function buildHudRotatingTips(giftTiers = DEFAULT_GIFT_TIERS, likesGoal = 10000) {
+  const tiers = normalizeGiftTiers(giftTiers);
+  const t1 = tiers[0];
+  const t2 = tiers[1];
+  const t3 = tiers[2];
+  const t4 = tiers[3];
+  const fmtLikes = Number(likesGoal || 10000).toLocaleString('uk-UA');
+
+  const tips = [
+    '💬 Чат блокує 1 букву? Пиши «буква А», «АА» або «А 1»!',
+    `❤️ Набийте ${fmtLikes} лайків разом — БЕЗКОШТОВНИЙ спін чату!`,
+  ];
+  if (t1?.enabled !== false) {
+    tips.push(`${t1.giftEmoji} ${t1.giftName} (${t1.minCoins}+🪙) — твоя ава на колесі + ${t1.points} б.!`);
+  }
+  if (t2?.enabled !== false) {
+    tips.push(`${t2.giftEmoji} ${t2.giftName} (${t2.minCoins}+🪙) — твоя ПІСНЯ DJ + буква + ${t2.points} б.!`);
+  }
+  if (t3?.enabled !== false) {
+    tips.push(`${t3.giftEmoji} ${t3.giftName} (${t3.minCoins}+🪙) — РЕЙД -30% у ТОП-1 + Спін x2!`);
+  }
+  if (t4?.enabled !== false) {
+    tips.push(`${t4.giftEmoji} ${t4.giftName} (${t4.minCoins}+🪙) — загадай СЛОВО (/vip) + Бліц x3!`);
+  }
+  return tips;
+}
+
+export const HUD_ROTATING_TIPS = buildHudRotatingTips(DEFAULT_GIFT_TIERS, 10000);
 
 export const MEME_SLOTS = [
   {
@@ -477,11 +641,17 @@ export const DEFAULT_GAME_RULES = {
   waveDurationSec: 12, // 5..25
   autoNextRound: true,
   autoNextDelaySec: 5, // 3 | 5 | 8
-  topSafeZonePx: 114, // 80..180 px top TikTok Safe Zone offset
+  topSafeZonePx: 72, // 48..160 px top TikTok Safe Zone offset
   screenBrightnessPct: 88, // 70..110 % screen brightness
-  likeGoal: 10000, // 1000..50000 likes for free People's Spin
+  likeGoal: 10000, // 500..50000 likes for free People's Spin
   afkTimeoutMinutes: 5, // 0 (off) | 2 | 3 | 5 | 10
   autoMemesEnabled: true,
+  bombSeconds: 75, // 0 = off, 45..120 sec Round Bomb timer
+  autoFeverEnabled: true, // Donate Fever x2 every 3 rounds
+  feverDurationSec: 45, // 30..60 sec
+  antiSilenceSec: 18, // 12..35 sec inactivity auto action
+  memeOverlaysEnabled: true,
+  memberWelcomeEnabled: true,
 };
 
 export const DEFAULT_SCORING = {
@@ -502,6 +672,7 @@ export const DEFAULT_SCORING = {
 };
 
 export const UKRAINIAN_LETTER_REGEX = /^[А-ЩЬЮЯЄІЇҐ]$/;
+const INVISIBLE_CHARS_RE = /[\u200B-\u200D\u2060\uFEFF\u00AD\u034F]/g;
 
 const LATIN_TO_UKR_LOOKALIKES = {
   A: 'А',
@@ -519,11 +690,87 @@ const LATIN_TO_UKR_LOOKALIKES = {
   Y: 'У',
 };
 
+const CASUAL_CHATTER_SET = new Set([
+  'ПРИВІТ',
+  'КУ',
+  'ХАЙ',
+  'ЗДАРОВА',
+  'ДОБРИЙВЕЧІР',
+  'ДОБРОГОВЕЧОРА',
+  'ДОБРОГОДНЯ',
+  'ВСІМПРИВІТ',
+  'ПРИВІТУСІМ',
+  'ДА',
+  'ТАК',
+  'НІ',
+  'НЄ',
+  'НЕ',
+  'ОК',
+  'ОКЕЙ',
+  'ОКАЙ',
+  'ТЕБЕЧУТИ',
+  'ЧУТИ',
+  'ЧУТНО',
+  'НЕЧУТИ',
+  'НЕЧУТНО',
+  'ЯКСПРАВИ',
+  'ЯКТИ',
+  'ШОТИ',
+  'ЩОРОБИШ',
+  'АХАХ',
+  'АХАХА',
+  'АХАХАХ',
+  'ХАХА',
+  'ХАХАХ',
+  'ХЕХ',
+  'ЛОЛ',
+  'ОР',
+  'НОРМ',
+  'НОРМАЛЬНО',
+  'СУПЕР',
+  'КРУТО',
+  'КЛАС',
+  'КЛАСС',
+  'ТОП',
+  'СПС',
+  'ДЯКУЮ',
+  'МЕРСІ',
+  'ГО',
+  'ПОГНАЛИ',
+  'ДАВАЙ',
+  'БРАВО',
+  'ОГО',
+  'ВАУ',
+  'КАЙФ',
+  'ІЗІ',
+  'ПЛЮС',
+  'МІНУС',
+  'ДОБРЕ',
+  'ЗРОЗУМІВ',
+  'ПОНЯВ',
+  'ЧЕКАЮ',
+  'ПІДКАЗКУ',
+  'МУЗИКУ',
+  'ОЙ',
+  'УХ',
+  'АЛО',
+  'ПРИЙОМ',
+  'ЛАЙК',
+  'ЛАЙКИ',
+  'ПІДПИСКА',
+  'ГОЛОС',
+  'ХЗ',
+  'АГА',
+]);
+
 export function mapLatinLookalikes(text) {
   if (!text) return '';
   return String(text)
+    .replace(INVISIBLE_CHARS_RE, '')
     .trim()
     .toUpperCase()
+    .replace(/Ё/g, 'Е')
+    .replace(/Ъ/g, 'Ь')
     .replace(/[ABCEHIKMOPTXY]/g, (ch) => LATIN_TO_UKR_LOOKALIKES[ch] || ch);
 }
 
@@ -538,22 +785,92 @@ export function normalizeSingleLetter(text) {
   if (!text) return '';
   const mapped = mapLatinLookalikes(text);
   const edgeClean = mapped.replace(/^[^А-ЩЬЮЯЄІЇҐA-Z0-9]+|[^А-ЩЬЮЯЄІЇҐA-Z0-9]+$/g, '');
-  if (!UKRAINIAN_LETTER_REGEX.test(edgeClean)) return '';
-  return edgeClean;
+  if (!edgeClean) return '';
+  if (UKRAINIAN_LETTER_REGEX.test(edgeClean)) return edgeClean;
+
+  // TikTok anti-spam bypass patterns: "буква А", "літера О", "б а", "л к", "давай р", "може с", "ставлю т", "хай м", "це а"
+  const letterPrefixMatch = edgeClean.match(
+    /^(?:БУКВА|ЛІТЕРА|БУКВУ|ЛІТЕРУ|Б|Л|ДАВАЙ|МОЖЕ|СТАВЛЮ|ХАЙ|ЦЕ|БУДЕ)[\s:.\-,!]+([А-ЩЬЮЯЄІЇҐ])(?:\1{0,11})?(?:[\s:.\-,!]*\d{1,3})?$/
+  );
+  if (letterPrefixMatch) return letterPrefixMatch[1];
+
+  // Suffix pattern: "а буква", "о літера", "а1 буква"
+  const letterSuffixMatch = edgeClean.match(
+    /^([А-ЩЬЮЯЄІЇҐ])(?:\1{0,11})?(?:[\s:.\-,!]*\d{1,3})?[\s:.\-,!]+(?:БУКВА|ЛІТЕРА|БУКВУ|ЛІТЕРУ)$/
+  );
+  if (letterSuffixMatch) return letterSuffixMatch[1];
+
+  // Bail out if unmapped Latin or non-Ukrainian Cyrillic letters remain
+  if (/[A-ZЫЭ]/.test(edgeClean)) return '';
+
+  const ukrOnly = edgeClean.replace(/[^А-ЩЬЮЯЄІЇҐ]/g, '');
+  if (!ukrOnly) return '';
+  if (ukrOnly.length === 1) {
+    // Handles "а 1", "1 о", "а1", "к!", "б..."
+    return ukrOnly;
+  }
+  if (ukrOnly.length <= 12 && new Set(ukrOnly).size === 1) {
+    // Handles repeated identical letters: "ааа", "ооо", "а а 1"
+    return ukrOnly[0];
+  }
+  return '';
 }
 
-export function parseChatAttempt(text) {
-  const letter = normalizeSingleLetter(text);
+export function parseChatAttempt(rawText, currentWord = '') {
+  const cleanedRaw = String(rawText || '').replace(INVISIBLE_CHARS_RE, '').trim();
+  if (!cleanedRaw) {
+    return { type: 'other', letter: '', wordNorm: '', tokenCount: 0, isChatter: false };
+  }
+
+  const targetHasSpaces = /[\s-]/.test(String(currentWord || '').trim());
+  const targetNorm = normalizeWordGuess(currentWord);
+
+  let guessSurface = mapLatinLookalikes(cleanedRaw).replace(
+    /^[^А-ЩЬЮЯЄІЇҐA-Z0-9]+|[^А-ЩЬЮЯЄІЇҐA-Z0-9]+$/g,
+    ''
+  );
+
+  // Check exact full-word match BEFORE letter/chatter heuristics
+  const rawWordNorm = normalizeWordGuess(guessSurface);
+  if (targetNorm && targetNorm.length >= 2 && rawWordNorm === targetNorm) {
+    return {
+      type: 'word',
+      letter: '',
+      wordNorm: rawWordNorm,
+      tokenCount: guessSurface.split(/\s+/).filter(Boolean).length,
+      isChatter: false,
+    };
+  }
+
+  const letter = normalizeSingleLetter(cleanedRaw);
   if (letter) {
-    return { type: 'letter', letter, wordNorm: '', tokenCount: 1 };
+    return { type: 'letter', letter, wordNorm: '', tokenCount: 1, isChatter: false };
   }
-  const cleanEdge = mapLatinLookalikes(text).replace(/^[^А-ЩЬЮЯЄІЇҐA-Z0-9]+|[^А-ЩЬЮЯЄІЇҐA-Z0-9]+$/g, '');
-  const tokenCount = cleanEdge ? cleanEdge.split(/\s+/).filter(Boolean).length : 0;
-  const wordNorm = normalizeWordGuess(cleanEdge);
+
+  guessSurface = guessSurface.replace(
+    /^(?:СЛОВО|ЦЕ|ВІДПОВІДЬ|ВІДГАДКА|МОЖЕ|ДАВАЙ)[\s:.\-,!]+/,
+    ''
+  );
+  const tokens = guessSurface ? guessSurface.split(/\s+/).filter(Boolean) : [];
+  const tokenCount = tokens.length;
+  const wordNorm = normalizeWordGuess(guessSurface);
+
+  if (targetNorm && targetNorm.length >= 2 && wordNorm === targetNorm) {
+    return { type: 'word', letter: '', wordNorm, tokenCount, isChatter: false };
+  }
+
   if (wordNorm.length >= 2 && /[А-ЩЬЮЯЄІЇҐ]/.test(wordNorm)) {
-    return { type: 'word', letter: '', wordNorm, tokenCount };
+    const isCasualGreeting =
+      CASUAL_CHATTER_SET.has(wordNorm) ||
+      /^(?:ПРИВІТ|ЗДАРОВА|ВСІМ ПРИВІТ|ЯК СПРАВИ|ТЕБЕ ЧУТИ|ДЯКУЮ)\b/.test(guessSurface);
+    const minLen = targetNorm ? Math.min(4, targetNorm.length) : 4;
+    if (isCasualGreeting || wordNorm.length < minLen || (tokenCount >= 2 && !targetHasSpaces)) {
+      return { type: 'other', letter: '', wordNorm, tokenCount, isChatter: true };
+    }
+    return { type: 'word', letter: '', wordNorm, tokenCount, isChatter: false };
   }
-  return { type: 'other', letter: '', wordNorm: '', tokenCount };
+
+  return { type: 'other', letter: '', wordNorm: '', tokenCount, isChatter: false };
 }
 
 export const SIM_BOTS = [

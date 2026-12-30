@@ -498,3 +498,133 @@ progress.like-progress::-moz-progress-bar {
     transform: scale(0.92);
   }
 }
+
+.luxury-glass {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 10px 28px rgba(0, 0, 0, 0.48);
+}
+
+.gold-satin-text {
+  background: linear-gradient(180deg, #f6e2b3 0%, #d4a959 60%, #b68a3e 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.72));
+}
+
+.tier3-shimmer {
+  position: relative;
+  border-color: rgba(236, 72, 153, 0.55);
+}
+
+.tier4-shimmer {
+  position: relative;
+  border-color: rgba(212, 169, 89, 0.7);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tier3-shimmer {
+    animation: tier3BorderPulse 3.2s ease-in-out infinite;
+  }
+  .tier4-shimmer {
+    animation: tier4BorderPulse 2.6s ease-in-out infinite;
+  }
+  .meme-bg-sticker {
+    animation: memeFloatUp var(--float-dur, 18s) linear var(--float-delay, 0s) infinite;
+    will-change: transform, opacity;
+  }
+  .meme-bg-turbo .meme-bg-sticker {
+    animation-duration: calc(var(--float-dur, 18s) * 0.45);
+  }
+  .meme-overlay-enter {
+    animation: memePopIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .meme-clown-bob {
+    animation: memeClownBob 0.55s ease-in-out infinite alternate;
+  }
+  .meme-wasted-pulse {
+    animation: memeWastedPulse 0.75s ease-in-out infinite alternate;
+  }
+  .meme-god-aura {
+    animation: memeGodAura 1.2s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes tier3BorderPulse {
+  0%, 100% {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 0 0 1px rgba(236, 72, 153, 0.25);
+  }
+  50% {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 0 14px rgba(236, 72, 153, 0.35);
+  }
+}
+
+@keyframes tier4BorderPulse {
+  0%, 100% {
+    box-shadow: inset 0 1px 0 rgba(246, 226, 179, 0.2), 0 0 0 1px rgba(212, 169, 89, 0.35);
+  }
+  50% {
+    box-shadow: inset 0 1px 0 rgba(246, 226, 179, 0.34), 0 0 18px rgba(212, 169, 89, 0.48);
+  }
+}
+
+@keyframes memeFloatUp {
+  0% {
+    transform: translate3d(0, 108dvh, 0) rotate(var(--rot-a, -8deg)) scale(0.92);
+    opacity: 0;
+  }
+  12% {
+    opacity: var(--sticker-opacity, 0.16);
+  }
+  85% {
+    opacity: var(--sticker-opacity, 0.16);
+  }
+  100% {
+    transform: translate3d(var(--drift-x, 18px), -14dvh, 0) rotate(var(--rot-b, 12deg)) scale(1.06);
+    opacity: 0;
+  }
+}
+
+@keyframes memePopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.74) translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes memeClownBob {
+  0% {
+    transform: rotate(-5deg) scale(0.98);
+  }
+  100% {
+    transform: rotate(5deg) scale(1.06);
+  }
+}
+
+@keyframes memeWastedPulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.92;
+  }
+  100% {
+    transform: scale(1.04);
+    opacity: 1;
+  }
+}
+
+@keyframes memeGodAura {
+  0% {
+    transform: scale(0.96);
+    opacity: 0.88;
+  }
+  100% {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+}
+
