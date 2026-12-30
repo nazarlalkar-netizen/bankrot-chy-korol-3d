@@ -1401,7 +1401,7 @@ export default function AdminConsole() {
                 className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-amber-400/55 bg-amber-950/65 px-1.5 py-2 text-center text-[10px] font-black text-amber-100 transition active:scale-95"
               >
                 <span className="text-sm leading-none" aria-hidden="true">🍩</span>
-                <span>Тест Спіну (30🪙)</span>
+                <span>Тест Пончик (30🪙)</span>
               </button>
             </div>
           </div>
@@ -2250,11 +2250,11 @@ export default function AdminConsole() {
 
             <div className="grid grid-cols-2 gap-1.5">
               {[
-                { k: 'ignored1', label: '🚫 Тест 1🪙 (ігнор)' },
-                { k: 'tier1', label: '🍩 Тест Tier 1 (30🪙)' },
-                { k: 'tier2', label: '🧢 Тест Tier 2 DJ (99🪙)' },
-                { k: 'tier3', label: '🕶️ Тест Tier 3 Рейд (199🪙)' },
-                { k: 'tier4', label: '💸 Тест Tier 4 Король (500🪙)' },
+                { k: 'ignored1', label: '🚫 Тест Роза (1🪙 ігнор)' },
+                { k: 'tier1', label: '🍩 Пончик (30🪙)' },
+                { k: 'tier2', label: '🎉 Конфетті DJ (100🪙)' },
+                { k: 'tier3', label: '🥊 Рукавиці Рейд (299🪙)' },
+                { k: 'tier4', label: '💸 Пістолет Король (500🪙)' },
                 { k: 'like100', label: '⚡ 100% Лайків (Народний)' },
                 { k: 'blitz', label: '🚨 Бліц x2' },
                 { k: 'win', label: '🏆 Вгадали слово' },

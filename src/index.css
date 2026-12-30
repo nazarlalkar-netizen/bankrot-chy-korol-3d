@@ -455,6 +455,20 @@ progress.like-progress::-moz-progress-bar {
   .afk-blink {
     animation: afkBlink 0.9s ease-in-out infinite;
   }
+  .tip-rotator-enter {
+    animation: tipFadeSlide 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+@keyframes tipFadeSlide {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 @keyframes djEq {

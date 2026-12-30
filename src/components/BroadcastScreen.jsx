@@ -17,7 +17,13 @@ import {
 } from 'lucide-react';
 import Studio3D from './Studio3D.jsx';
 import { useGameBridge } from '../engine/useGameBridge.js';
-import { resolveAvatarUrl, getPlayerTitleBadge, DEFAULT_SCORING, DEFAULT_GAME_RULES } from '../data/gameConstants.js';
+import {
+  resolveAvatarUrl,
+  getPlayerTitleBadge,
+  DEFAULT_SCORING,
+  DEFAULT_GAME_RULES,
+  HUD_ROTATING_TIPS,
+} from '../data/gameConstants.js';
 
 function formatScore(val) {
   return Number(val || 0).toLocaleString('uk-UA');
@@ -58,6 +64,14 @@ export default function BroadcastScreen() {
   const [visibleMemeStamp, setVisibleMemeStamp] = useState(null);
   const [visibleRoast, setVisibleRoast] = useState(null);
   const [visibleGiftAlert, setVisibleGiftAlert] = useState(null);
+  const [tipIndex, setTipIndex] = useState(0);
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      setTipIndex((i) => (i + 1) % HUD_ROTATING_TIPS.length);
+    }, 5500);
+    return () => clearInterval(id);
+  }, []);
 
   useEffect(() => {
     const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -375,6 +389,16 @@ export default function BroadcastScreen() {
           </div>
         </section>
 
+        {/* Компактна 1-рядкова інструкція для нових глядачів (НЕ зменшує верхній Safe Zone) */}
+        <div
+          aria-label="Як грати"
+          className="pointer-events-none relative z-20 mx-2.5 mt-0.5 flex h-[24px] shrink-0 items-center justify-center rounded-lg border border-amber-400/35 bg-[#091024]/88 px-1.5 text-center shadow backdrop-blur-md"
+        >
+          <span className="w-full whitespace-nowrap text-[clamp(0.51rem,1.35vw+0.27rem,0.65rem)] font-black tracking-tight text-amber-100">
+            ✍️ Пиши букву/слово в чат • 🏆 Бийся за ТОП-1 • 🎁 Подарунки = Суперсили
+          </span>
+        </div>
+
         {/* =======================================================
             ZONE 3: КОМПАКТНА КАРТКА ЗАГАДКИ
            ======================================================= */}
@@ -442,17 +466,17 @@ export default function BroadcastScreen() {
           id="slot-3d-board"
           ref={boardSlotRef}
           aria-hidden="true"
-          className="pointer-events-none mx-auto mt-1 mb-0.5 min-h-[76px] w-[92%] flex-[0.74]"
+          className="pointer-events-none mx-auto mt-0.5 mb-0.5 min-h-[70px] w-[92%] flex-[0.70]"
         />
 
         {/* =======================================================
-            ZONE 5: ЗБІЛЬШЕНИЙ НЕВИДИМИЙ FLEX-СЛОТ ДЛЯ 3D-БАРАБАНА (+15-18%)
+            ZONE 5: ЗБІЛЬШЕНИЙ НЕВИДИМИЙ FLEX-СЛОТ ДЛЯ 3D-БАРАБАНА
            ======================================================= */}
         <div
           id="slot-3d-wheel"
           ref={wheelSlotRef}
           aria-hidden="true"
-          className="pointer-events-none min-h-[235px] w-full flex-[2.08]"
+          className="pointer-events-none min-h-[225px] w-full flex-[2.15]"
         />
 
         {/* =======================================================
@@ -602,33 +626,74 @@ export default function BroadcastScreen() {
               )}
             </div>
 
-            {/* Compact 2x2 Gift Tier Board (NO clipping at 390px) */}
+            {/* TikTok Gift Catalog 2x2 Cards (NO clipping at 390px) */}
             <div
               aria-label="Дошка 4 подарунків"
-              className="grid grid-cols-2 gap-1 border-t border-white/10 pt-1 text-[8.2px] leading-tight font-extrabold"
+              className="grid grid-cols-2 gap-1 border-t border-white/10 pt-1 leading-tight"
             >
-              <div className="flex items-center justify-between whitespace-nowrap rounded-md border border-amber-400/35 bg-amber-950/45 px-1.5 py-0.5 text-amber-100">
-                <span>🍩 {tier1Coins}+🪙 Спін</span>
-                <span className="font-score text-amber-300">+500</span>
+              {/* Картка 1: Пончик 30+ */}
+              <div className="flex flex-col rounded-lg border border-amber-400/45 bg-gradient-to-br from-amber-950/70 to-[#140e06]/85 px-1.5 py-0.5 text-amber-50">
+                <div className="flex items-center justify-between gap-1 text-[8.5px] font-black">
+                  <span className="whitespace-nowrap">🍩 Пончик · {tier1Coins}🪙</span>
+                  <span className="shrink-0 rounded bg-amber-400/20 px-1 py-0 text-[7px] font-extrabold text-amber-200">
+                    {tier1Coins}+
+                  </span>
+                </div>
+                <div className="whitespace-nowrap text-[7.8px] font-extrabold text-amber-200/95">
+                  🎡 Крутиш барабан · +500
+                </div>
               </div>
-              <div className="flex items-center justify-between whitespace-nowrap rounded-md border border-emerald-400/35 bg-emerald-950/45 px-1.5 py-0.5 text-emerald-100">
-                <span>🧢 {tier2Coins}+🪙 Пісня</span>
-                <span className="font-score text-emerald-300">+1000</span>
+
+              {/* Картка 2: Конфетті 100 / Капелюх 99+ */}
+              <div className="flex flex-col rounded-lg border border-cyan-400/45 bg-gradient-to-br from-cyan-950/70 to-[#071522]/85 px-1.5 py-0.5 text-cyan-50">
+                <div className="flex items-center justify-between gap-1 text-[8.5px] font-black">
+                  <span className="whitespace-nowrap">🎉 Конфетті · 100🪙</span>
+                  <span className="shrink-0 rounded bg-cyan-400/20 px-1 py-0 text-[7px] font-extrabold text-cyan-200">
+                    🎩 {tier2Coins}+
+                  </span>
+                </div>
+                <div className="whitespace-nowrap text-[7.8px] font-extrabold text-cyan-200/95">
+                  🎵 Твоя пісня + буква · +1К
+                </div>
               </div>
-              <div className="flex items-center justify-between whitespace-nowrap rounded-md border border-purple-400/40 bg-purple-950/50 px-1.5 py-0.5 text-purple-100">
-                <span>🕶️ {tier3Coins}+🪙 Рейд -30%</span>
-                <span className="font-score text-purple-200">+2000</span>
+
+              {/* Картка 3: Рукавиці 299 / Сердечки 199+ */}
+              <div className="flex flex-col rounded-lg border border-purple-400/50 bg-gradient-to-br from-purple-950/75 to-[#160926]/85 px-1.5 py-0.5 text-purple-50">
+                <div className="flex items-center justify-between gap-1 text-[8.5px] font-black">
+                  <span className="whitespace-nowrap">🥊 Рукавиці · 299🪙</span>
+                  <span className="shrink-0 rounded bg-purple-400/25 px-1 py-0 text-[7px] font-extrabold text-purple-200">
+                    💖 {tier3Coins}+
+                  </span>
+                </div>
+                <div className="whitespace-nowrap text-[7.8px] font-extrabold text-purple-200/95">
+                  🔫 Рейд -30% ТОП-1 + x2 · +2К
+                </div>
               </div>
-              <div className="flex items-center justify-between whitespace-nowrap rounded-md border border-amber-300/60 bg-gradient-to-r from-amber-900/65 to-yellow-950/55 px-1.5 py-0.5 text-amber-50">
-                <span>💸 {tier4Coins}+🪙 Король+Слово</span>
-                <span className="font-score text-amber-300">+5000</span>
+
+              {/* Картка 4: Грошовий пістолет 500+ */}
+              <div className="flex flex-col rounded-lg border border-amber-300/70 bg-gradient-to-r from-rose-950/80 via-amber-950/80 to-yellow-950/75 px-1.5 py-0.5 text-amber-50 shadow-[0_0_12px_rgba(255,184,0,0.2)]">
+                <div className="flex items-center justify-between gap-1 text-[8.5px] font-black">
+                  <span className="whitespace-nowrap">💸 Пістолет · {tier4Coins}🪙</span>
+                  <span className="shrink-0 rounded bg-amber-300/25 px-1 py-0 text-[7px] font-extrabold text-amber-200">
+                    {tier4Coins}+
+                  </span>
+                </div>
+                <div className="whitespace-nowrap text-[7.8px] font-extrabold text-amber-200">
+                  👑 Своє слово + Бліц x3 · +5К
+                </div>
               </div>
             </div>
           </div>
 
-          <p className="mt-0.5 text-center text-[clamp(0.52rem,1.35vw+0.3rem,0.62rem)] font-bold tracking-tight text-amber-200/90">
-            Пиши літеру/слово • 10 000 ❤️ = Спін • Подарунок {tier1Coins}+🪙 = Мега-Бонус
-          </p>
+          {/* Live 5.5s Rotating Motivating Explainer */}
+          <div className="mt-0.5 flex min-h-[16px] items-center justify-center overflow-hidden px-1 text-center">
+            <p
+              key={tipIndex}
+              className="tip-rotator-enter text-[clamp(0.54rem,1.38vw+0.28rem,0.65rem)] font-extrabold leading-tight tracking-tight text-amber-200"
+            >
+              {HUD_ROTATING_TIPS[tipIndex]}
+            </p>
+          </div>
         </section>
 
         {/* =======================================================

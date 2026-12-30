@@ -2233,18 +2233,18 @@ export class GameEngineCore {
     }
     if (kind === 'tier2' || kind === 'box') {
       return this.handleGift(targetUser, {
-        giftName: 'Кепка DJ 🧢',
-        unitDiamonds: 99,
+        giftName: 'Конфетті 🎉',
+        unitDiamonds: 100,
         repeatCount: 1,
-        diamondCount: 99,
+        diamondCount: 100,
       });
     }
     if (kind === 'tier3' || kind === 'sniper') {
       return this.handleGift(targetUser, {
-        giftName: 'Окуляри Боса 🕶️',
-        unitDiamonds: 199,
+        giftName: 'Рукавиці 🥊',
+        unitDiamonds: 299,
         repeatCount: 1,
-        diamondCount: 199,
+        diamondCount: 299,
       });
     }
     if (kind === 'tier4' || kind === 'galaxy') {

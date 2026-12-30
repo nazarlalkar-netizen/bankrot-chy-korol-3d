@@ -428,11 +428,27 @@ class SoundEngine {
     }
   }
 
-  playTick(speed = 6) {
-    const norm = Math.min(1, Math.max(0.15, speed / 14));
-    const baseFreq = 700 + norm * 520;
-    this._tone(baseFreq, 'triangle', 0, 0.035, 0.16 * (0.6 + norm * 0.4), baseFreq * 0.45);
-    this._noise(0, 0.018, 2800, 'highpass', 0.08);
+  playWheelWindup() {
+    this._tone(165, 'triangle', 0, 0.24, 0.11, 310);
+    [0.03, 0.1, 0.17].forEach((offset, idx) => {
+      const f = 540 + idx * 140;
+      this._tone(f, 'triangle', offset, 0.025, 0.09, f * 0.65);
+      this._noise(offset, 0.014, 2400 + idx * 350, 'bandpass', 0.055);
+    });
+  }
+
+  playTick(omega = 6) {
+    const absOmega = Math.abs(Number(omega) || 0);
+    const norm = Math.min(1, Math.max(0, absOmega / 16));
+    const isSlowCrawl = absOmega < 2.6;
+
+    // Sharp metallic transient + wood-body thump whose timbre shifts with wheel speed
+    const bodyFreq = isSlowCrawl ? 560 + norm * 240 : 760 + norm * 520;
+    const bodyDur = isSlowCrawl ? 0.048 : 0.028;
+    const bodyGain = isSlowCrawl ? 0.2 : 0.13 + norm * 0.06;
+    this._tone(bodyFreq, 'triangle', 0, bodyDur, bodyGain, bodyFreq * 0.42);
+    this._tone(bodyFreq * 1.92, 'sine', 0, 0.018, 0.075, bodyFreq * 1.15);
+    this._noise(0, isSlowCrawl ? 0.02 : 0.012, isSlowCrawl ? 2200 : 3200, 'highpass', 0.09);
   }
 
   playLetterOpen() {
@@ -600,6 +616,12 @@ class SoundEngine {
         break;
       case 'tension':
         this.playDrumroll();
+        break;
+      case 'windup':
+        this.playWheelWindup();
+        break;
+      case 'tick':
+        this.playTick(6);
         break;
       case 'wrong':
         this.playWrongLetter();

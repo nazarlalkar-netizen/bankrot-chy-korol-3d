@@ -45,7 +45,7 @@ function drawWheelCanvas(canvas) {
   const cx = size / 2;
   const cy = size / 2;
   const outerR = size * 0.478;
-  const innerR = size * 0.185;
+  const innerR = size * 0.156;
   const count = WHEEL_SECTORS.length;
   const step = (Math.PI * 2) / count;
 
@@ -57,13 +57,14 @@ function drawWheelCanvas(canvas) {
     const startAngle = startPhi - Math.PI / 2;
     const endAngle = endPhi - Math.PI / 2;
     const midAngle = (startAngle + endAngle) / 2;
+    const flipped = Math.cos(midAngle) < -0.001;
 
     const grad = ctx.createRadialGradient(cx, cy, innerR, cx, cy, outerR);
-    grad.addColorStop(0, '#070914');
-    grad.addColorStop(0.22, sec.color);
-    grad.addColorStop(0.68, sec.color);
-    grad.addColorStop(0.92, '#10162B');
-    grad.addColorStop(1, '#05070E');
+    grad.addColorStop(0, '#070A16');
+    grad.addColorStop(0.24, sec.color);
+    grad.addColorStop(0.76, sec.color);
+    grad.addColorStop(0.95, '#0C1226');
+    grad.addColorStop(1, '#04060E');
 
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(startAngle) * innerR, cy + Math.sin(startAngle) * innerR);
@@ -75,14 +76,14 @@ function drawWheelCanvas(canvas) {
 
     // Accent outer bevel band & subtle inner metallic arc
     ctx.beginPath();
-    ctx.arc(cx, cy, outerR - 18, startAngle + 0.012, endAngle - 0.012);
+    ctx.arc(cx, cy, outerR - 18, startAngle + 0.014, endAngle - 0.014);
     ctx.strokeStyle = sec.accent;
     ctx.lineWidth = 14;
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.arc(cx, cy, innerR + 148, startAngle + 0.018, endAngle - 0.018);
-    ctx.strokeStyle = 'rgba(255, 224, 125, 0.22)';
+    ctx.arc(cx, cy, innerR + 148, startAngle + 0.02, endAngle - 0.02);
+    ctx.strokeStyle = 'rgba(255, 224, 125, 0.16)';
     ctx.lineWidth = 3;
     ctx.stroke();
 
@@ -91,57 +92,63 @@ function drawWheelCanvas(canvas) {
     ctx.moveTo(cx + Math.cos(startAngle) * innerR, cy + Math.sin(startAngle) * innerR);
     ctx.lineTo(cx + Math.cos(startAngle) * outerR, cy + Math.sin(startAngle) * outerR);
     ctx.strokeStyle = '#05070e';
-    ctx.lineWidth = 10;
+    ctx.lineWidth = 12;
     ctx.stroke();
 
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(startAngle) * innerR, cy + Math.sin(startAngle) * innerR);
     ctx.lineTo(cx + Math.cos(startAngle) * outerR, cy + Math.sin(startAngle) * outerR);
-    ctx.strokeStyle = '#FFB800';
+    ctx.strokeStyle = '#F5B324';
     ctx.lineWidth = 5;
     ctx.stroke();
 
-    // Crisp white sector text with thick black contour + drop shadow BEFORE fillText
+    // Crisp upright sector text (flip left half +PI so no word is ever upside-down)
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.rotate(midAngle);
+    ctx.rotate(flipped ? midAngle + Math.PI : midAngle);
     ctx.textBaseline = 'middle';
 
-    ctx.textAlign = 'right';
-    ctx.font = '900 66px "Exo 2", "Unbounded", sans-serif';
+    const labelMaxWidth = outerR - innerR - 188;
+    const textX = flipped ? -(outerR - 44) : outerR - 44;
+    const iconX = flipped ? -(innerR + 74) : innerR + 74;
+
+    ctx.textAlign = flipped ? 'left' : 'right';
+    ctx.font = '900 72px "Exo 2", "Russo One", sans-serif';
     ctx.lineJoin = 'round';
     ctx.miterLimit = 2;
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
-    ctx.shadowBlur = 7;
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.92)';
+    ctx.shadowBlur = 8;
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = 3;
-    ctx.strokeStyle = '#05070e';
-    ctx.lineWidth = 11;
-    const labelMaxWidth = outerR - innerR - 196;
-    ctx.strokeText(sec.shortLabel, outerR - 52, 0, labelMaxWidth);
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 12;
+    ctx.strokeText(sec.shortLabel, textX, 0, labelMaxWidth);
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
-    ctx.fillStyle = '#F8FAFC';
-    ctx.fillText(sec.shortLabel, outerR - 52, 0, labelMaxWidth);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText(sec.shortLabel, textX, 0, labelMaxWidth);
 
-    // Icon strictly inside inner dedicated track outside center medallion
+    // Crisp large sector icon with clean offset from center medallion & label
     ctx.textAlign = 'center';
-    ctx.font = '52px sans-serif';
-    ctx.fillText(sec.icon, innerR + 82, 2);
+    ctx.font = '58px sans-serif';
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.88)';
+    ctx.lineWidth = 8;
+    ctx.strokeText(sec.icon, iconX, 2);
+    ctx.fillText(sec.icon, iconX, 2);
     ctx.restore();
   });
 
   // Outer & inner luxury gold collar lines
   ctx.beginPath();
   ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
-  ctx.strokeStyle = '#FFB800';
-  ctx.lineWidth = 16;
+  ctx.strokeStyle = '#F5B324';
+  ctx.lineWidth = 14;
   ctx.stroke();
 
   ctx.beginPath();
   ctx.arc(cx, cy, innerR + 6, 0, Math.PI * 2);
-  ctx.strokeStyle = '#FFB800';
-  ctx.lineWidth = 12;
+  ctx.strokeStyle = '#F5B324';
+  ctx.lineWidth = 10;
   ctx.stroke();
 }
 
@@ -355,7 +362,7 @@ export default function Studio3D({
     });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.96;
+    renderer.toneMappingExposure = 0.94;
     container.appendChild(renderer.domElement);
 
     // Real Metallic Studio Reflections via PMREMGenerator + RoomEnvironment
@@ -367,13 +374,13 @@ export default function Studio3D({
     roomEnv.dispose();
     pmremGenerator.dispose();
 
-    // Surgical Bloom (0.32, 0.30, 0.92): ONLY specular LEDs & crystals bloom, text stays razor-sharp
+    // Surgical Bloom (0.28, 0.24, 0.92): ZERO hazy halo around rim, crisp LED pinpoint glow only
     const composer = new EffectComposer(renderer);
     const renderPass = new RenderPass(scene, camera);
     const bloomPass = new UnrealBloomPass(
       new THREE.Vector2(container.clientWidth || 360, container.clientHeight || 640),
-      0.32,
-      0.30,
+      0.28,
+      0.24,
       0.92
     );
     const outputPass = new OutputPass();
@@ -613,42 +620,71 @@ export default function Studio3D({
     drawWheelCanvas(wheelCanvas);
     const wheelTex = new THREE.CanvasTexture(wheelCanvas);
     wheelTex.colorSpace = THREE.SRGBColorSpace;
-    wheelTex.anisotropy = 8;
+    wheelTex.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy?.() || 8);
 
-    const wheelRadius = 2.16;
+    const wheelRadius = 2.18;
 
     const wheelFace = new THREE.Mesh(
       new THREE.CircleGeometry(wheelRadius, 72),
       new THREE.MeshStandardMaterial({
         map: wheelTex,
         color: '#FFFFFF',
-        roughness: 0.85,
-        metalness: 0.0,
-        envMapIntensity: 0.08,
+        emissive: '#000000',
+        emissiveIntensity: 0,
+        roughness: 0.58,
+        metalness: 0.02,
+        envMapIntensity: 0.1,
         toneMapped: true,
       })
     );
     wheelFace.position.z = 0.36;
     wheelSpinner.add(wheelFace);
 
+    // Winning sector pulse overlay wedge (aligned 1-to-1 with Clockwise Canvas2D sector 0)
+    const sectorStep = (Math.PI * 2) / WHEEL_SECTORS.length;
+    const sectorHighlightMat = new THREE.MeshBasicMaterial({
+      color: '#FFE07D',
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const sectorHighlightMesh = new THREE.Mesh(
+      new THREE.RingGeometry(0.68, wheelRadius - 0.02, 24, 1, Math.PI / 2 - sectorStep, sectorStep),
+      sectorHighlightMat
+    );
+    sectorHighlightMesh.position.z = 0.368;
+    sectorHighlightMesh.visible = false;
+    wheelSpinner.add(sectorHighlightMesh);
+
+    const darkTitaniumMat = new THREE.MeshStandardMaterial({
+      color: '#141C32',
+      roughness: 0.25,
+      metalness: 0.92,
+    });
+
     const wheelDrum = new THREE.Mesh(
-      new THREE.CylinderGeometry(wheelRadius + 0.09, wheelRadius + 0.27, 0.94, 72),
-      new THREE.MeshStandardMaterial({
-        color: '#131B33',
-        roughness: 0.18,
-        metalness: 0.94,
-      })
+      new THREE.CylinderGeometry(wheelRadius + 0.16, wheelRadius + 0.34, 0.96, 72),
+      darkTitaniumMat
     );
     wheelDrum.rotation.x = Math.PI / 2;
     wheelDrum.position.z = -0.18;
     wheelSpinner.add(wheelDrum);
 
+    // Outer dark-titanium structural ring for multi-layer depth
+    const wheelTitaniumFrame = new THREE.Mesh(
+      new THREE.TorusGeometry(wheelRadius + 0.22, 0.085, 20, 72),
+      darkTitaniumMat
+    );
+    wheelTitaniumFrame.position.z = 0.27;
+    wheelSpinner.add(wheelTitaniumFrame);
+
     const goldRimMat = new THREE.MeshStandardMaterial({
-      color: '#FFB800',
-      emissive: '#FFB800',
-      emissiveIntensity: 0.14,
-      roughness: 0.18,
-      metalness: 0.96,
+      color: '#F5B324',
+      emissive: '#3D2600',
+      emissiveIntensity: 0.03,
+      roughness: 0.22,
+      metalness: 0.9,
     });
     const wheelOuterBezel = new THREE.Mesh(
       new THREE.TorusGeometry(wheelRadius + 0.1, 0.088, 20, 72),
@@ -657,32 +693,32 @@ export default function Studio3D({
     wheelOuterBezel.position.z = 0.31;
     wheelSpinner.add(wheelOuterBezel);
 
-    // Second stepped inner gold lip for richer depth
+    // Second stepped inner gold bevel lip for crisp metallic framing
     const wheelStepBezel = new THREE.Mesh(
-      new THREE.TorusGeometry(wheelRadius + 0.015, 0.045, 16, 72),
+      new THREE.TorusGeometry(wheelRadius + 0.012, 0.044, 16, 72),
       goldRimMat
     );
     wheelStepBezel.position.z = 0.37;
     wheelSpinner.add(wheelStepBezel);
 
     const wheelMidBezel = new THREE.Mesh(
-      new THREE.TorusGeometry(wheelRadius + 0.19, 0.045, 14, 72),
+      new THREE.TorusGeometry(wheelRadius + 0.21, 0.044, 14, 72),
       goldRimMat
     );
     wheelMidBezel.position.z = -0.14;
     wheelSpinner.add(wheelMidBezel);
 
     const wheelBackBezel = new THREE.Mesh(
-      new THREE.TorusGeometry(wheelRadius + 0.25, 0.065, 14, 72),
+      new THREE.TorusGeometry(wheelRadius + 0.31, 0.064, 14, 72),
       goldRimMat
     );
-    wheelBackBezel.position.z = -0.56;
+    wheelBackBezel.position.z = -0.58;
     wheelSpinner.add(wheelBackBezel);
 
     // 12 Volumetric Metallic Sector Spoke Dividers
-    const spokeLen = wheelRadius - 0.62;
-    const spokeGeo = new THREE.BoxGeometry(0.028, spokeLen, 0.032);
-    const spokeMidR = 0.60 + spokeLen / 2;
+    const spokeLen = wheelRadius - 0.65;
+    const spokeGeo = new THREE.BoxGeometry(0.028, spokeLen, 0.034);
+    const spokeMidR = 0.64 + spokeLen / 2;
     for (let i = 0; i < WHEEL_SECTORS.length; i++) {
       const phi = (i * Math.PI * 2) / WHEEL_SECTORS.length;
       const spoke = new THREE.Mesh(spokeGeo, goldRimMat);
@@ -691,36 +727,41 @@ export default function Studio3D({
       wheelSpinner.add(spoke);
     }
 
-    // 24 Volumetric Gold LED Bulbs around outer bezel
+    // 24 Volumetric LED Bulbs inside Dark Sockets (Zero blurred yellow wash)
     const bulbCount = 24;
-    const bulbGeo = new THREE.SphereGeometry(0.048, 12, 12);
+    const socketGeo = new THREE.CylinderGeometry(0.058, 0.066, 0.044, 12);
+    const bulbGeo = new THREE.SphereGeometry(0.038, 12, 12);
     const bulbMeshes = [];
     for (let i = 0; i < bulbCount; i++) {
       const phi = (i * Math.PI * 2) / bulbCount;
+      const bx = Math.sin(phi) * (wheelRadius + 0.105);
+      const by = Math.cos(phi) * (wheelRadius + 0.105);
+
+      const socket = new THREE.Mesh(socketGeo, darkTitaniumMat);
+      socket.rotation.x = Math.PI / 2;
+      socket.position.set(bx, by, 0.382);
+      wheelSpinner.add(socket);
+
       const bMat = new THREE.MeshStandardMaterial({
-        color: '#FFE07D',
-        emissive: '#FFB800',
-        emissiveIntensity: 1.75,
-        roughness: 0.15,
-        metalness: 0.4,
+        color: '#FFE8A3',
+        emissive: '#FFC947',
+        emissiveIntensity: 0.95,
+        roughness: 0.18,
+        metalness: 0.3,
       });
       const bulb = new THREE.Mesh(bulbGeo, bMat);
-      bulb.position.set(
-        Math.sin(phi) * (wheelRadius + 0.1),
-        Math.cos(phi) * (wheelRadius + 0.1),
-        0.398
-      );
+      bulb.position.set(bx, by, 0.408);
       wheelSpinner.add(bulb);
       bulbMeshes.push(bulb);
     }
 
-    // 24 Metallic Gold Pegs
-    const pegCount = 24;
-    const pegGeo = new THREE.CylinderGeometry(0.034, 0.044, 0.24, 12);
+    // 12 Chrome-Gold Metallic Pegs strictly on the 12 sector borders
+    const pegCount = 12;
+    const pegGeo = new THREE.CylinderGeometry(0.038, 0.05, 0.25, 14);
     const pegMat = new THREE.MeshStandardMaterial({
-      color: '#FFE07D',
-      emissive: '#FFB800',
-      emissiveIntensity: 0.24,
+      color: '#FFF2C2',
+      emissive: '#000000',
+      emissiveIntensity: 0,
       roughness: 0.14,
       metalness: 0.98,
     });
@@ -729,75 +770,64 @@ export default function Studio3D({
       const peg = new THREE.Mesh(pegGeo, pegMat);
       peg.rotation.x = Math.PI / 2;
       peg.position.set(
-        Math.sin(phi) * (wheelRadius - 0.02),
-        Math.cos(phi) * (wheelRadius - 0.02),
-        0.398
+        Math.sin(phi) * (wheelRadius - 0.025),
+        Math.cos(phi) * (wheelRadius - 0.025),
+        0.41
       );
       wheelSpinner.add(peg);
     }
 
-    // Enlarged (+25%) Bloom-Proof Center 3D Medallion + Voice-Reactive Ring + King 3D Crown
+    // Crystal-Clear Bloom-Proof Center 3D Medallion (ZERO glare on face!)
     const medallionGroup = new THREE.Group();
-    medallionGroup.position.z = 0.41;
+    medallionGroup.position.z = 0.415;
     wheelAnchor.add(medallionGroup);
 
     const medallionHousing = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.61, 0.65, 0.18, 48),
-      goldRimMat
+      new THREE.CylinderGeometry(0.64, 0.68, 0.18, 48),
+      darkTitaniumMat
     );
     medallionHousing.rotation.x = Math.PI / 2;
     medallionGroup.add(medallionHousing);
 
     const avatarContrastRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.525, 0.575, 56),
+      new THREE.RingGeometry(0.555, 0.612, 56),
       new THREE.MeshBasicMaterial({ color: '#04060E', toneMapped: true })
     );
     avatarContrastRing.position.z = 0.102;
     medallionGroup.add(avatarContrastRing);
 
     const avatarGoldRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.58, 0.024, 16, 56),
+      new THREE.TorusGeometry(0.615, 0.024, 16, 56),
       goldRimMat
     );
-    avatarGoldRing.position.z = 0.102;
+    avatarGoldRing.position.z = 0.104;
     medallionGroup.add(avatarGoldRing);
 
     const avatarFallbackTex = createFallbackAvatarTexture('3D');
     const avatarMat = new THREE.MeshStandardMaterial({
       map: avatarFallbackTex,
-      color: '#E6ECF5',
+      color: '#FFFFFF',
       emissive: '#000000',
       emissiveIntensity: 0,
-      roughness: 0.9,
+      roughness: 0.85,
       metalness: 0.0,
-      envMapIntensity: 0.05,
+      envMapIntensity: 0.04,
       toneMapped: true,
     });
-    const avatarDisc = new THREE.Mesh(new THREE.CircleGeometry(0.53, 56), avatarMat);
+    const avatarDisc = new THREE.Mesh(new THREE.CircleGeometry(0.56, 56), avatarMat);
     avatarDisc.position.z = 0.1;
     medallionGroup.add(avatarDisc);
 
     const voiceRingMat = new THREE.MeshStandardMaterial({
-      color: '#FFE07D',
-      emissive: '#FFB800',
-      emissiveIntensity: 1.25,
-      roughness: 0.15,
-      metalness: 0.8,
+      color: '#FFD86B',
+      emissive: '#F5B324',
+      emissiveIntensity: 0.45,
+      roughness: 0.2,
+      metalness: 0.88,
     });
-    const voiceRing = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.032, 16, 56), voiceRingMat);
+    const voiceRing = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.028, 16, 56), voiceRingMat);
     voiceRing.position.z = 0.092;
     medallionGroup.add(voiceRing);
-
-    const voiceGlowHaloMat = new THREE.MeshBasicMaterial({
-      color: '#FFB800',
-      transparent: true,
-      opacity: 0.12,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    const voiceGlowHalo = new THREE.Mesh(new THREE.RingGeometry(0.63, 0.80, 48), voiceGlowHaloMat);
-    voiceGlowHalo.position.z = 0.06;
-    medallionGroup.add(voiceGlowHalo);
 
     // Floating Rotating 3D Golden Crown over center medallion during King of Stream!
     const crownGeo = new THREE.ExtrudeGeometry(createCrownShape(), {
@@ -1074,12 +1104,12 @@ export default function Studio3D({
       boardGroup.position.set(0, boardWorldY, 0);
       wheelAnchor.position.set(0, wheelWorldY, 0);
 
-      // Total wheel + top pointer crystal height in local units ~4.95
-      const wheelDiameterH = 4.95;
-      const wheelDiameterW = wheelRadius * 2 + 0.42;
+      // Total wheel + outer titanium bezel + top pointer crystal height in local units ~5.02
+      const wheelDiameterH = 5.02;
+      const wheelDiameterW = wheelRadius * 2 + 0.56;
       const wheelScale = Math.min(
         (wheelSlot.maxH * 0.99) / wheelDiameterH,
-        (wheelSlot.maxW * 0.97) / wheelDiameterW
+        (wheelSlot.maxW * 0.98) / wheelDiameterW
       );
       wheelAnchor.scale.setScalar(Math.max(0.32, wheelScale));
 
@@ -1128,10 +1158,11 @@ export default function Studio3D({
       });
     }
 
-    // Explicitly wait for Exo 2 + Dela Gothic One before re-rendering canvas textures!
+    // Explicitly wait for Exo 2 + Russo One + Dela Gothic One before re-rendering canvas textures!
     if (document.fonts?.load) {
       Promise.all([
-        document.fonts.load('900 64px "Exo 2"').catch(() => {}),
+        document.fonts.load('900 72px "Exo 2"').catch(() => {}),
+        document.fonts.load('400 72px "Russo One"').catch(() => {}),
         document.fonts.load('400 260px "Dela Gothic One"').catch(() => {}),
         document.fonts.ready,
       ]).then(() => {
@@ -1174,16 +1205,21 @@ export default function Studio3D({
     const spinAnim = {
       active: false,
       eventId: null,
+      sectorIndex: 0,
       startRz: 0,
       deltaRz: 0,
       elapsed: 0,
-      duration: 4.5,
+      duration: 4.9,
+      windupDur: 0.28,
       lastPegIndex: 0,
+      prevRz: 0,
       currentOmega: 0,
     };
 
     let pointerAngle = 0;
     let pointerVelocity = 0;
+    let sectorGlowTimer = 0;
+    let winningSectorIdx = 0;
     let cameraShake = 0;
     let camPunchZ = 0;
     let boxTimer = 0;
@@ -1198,7 +1234,7 @@ export default function Studio3D({
     function startWheelSpin(event) {
       const sectorIndex = Math.max(0, Math.min(11, event.payload?.sectorIndex ?? 0));
       const sectorSpan = (Math.PI * 2) / WHEEL_SECTORS.length;
-      const jitter = (Math.random() - 0.5) * sectorSpan * 0.52;
+      const jitter = (Math.random() - 0.5) * sectorSpan * 0.44;
       const targetLocalAngle = (sectorIndex + 0.5) * sectorSpan + jitter;
 
       const currentRz = wheelSpinner.rotation.z;
@@ -1209,12 +1245,18 @@ export default function Studio3D({
 
       spinAnim.active = true;
       spinAnim.eventId = event.id;
+      spinAnim.sectorIndex = sectorIndex;
       spinAnim.startRz = currentRz;
       spinAnim.deltaRz = diff - extraTurns;
       spinAnim.elapsed = 0;
-      spinAnim.duration = Math.max(3.6, ((event.durationMs || 5200) - 900) / 1000);
-      spinAnim.lastPegIndex = Math.floor((-currentRz / (Math.PI * 2)) * pegCount);
-      spinAnim.currentOmega = 14;
+      spinAnim.windupDur = 0.28;
+      spinAnim.duration = Math.max(4.1, ((event.durationMs || 5200) - 620) / 1000);
+      spinAnim.prevRz = currentRz;
+      spinAnim.lastPegIndex = Math.floor((-currentRz + 0.015) / sectorSpan);
+      spinAnim.currentOmega = 0;
+      sectorGlowTimer = 0;
+      sectorHighlightMesh.visible = false;
+      soundEngine.playWheelWindup();
     }
 
     function triggerEventVisuals(event) {
@@ -1353,6 +1395,7 @@ export default function Studio3D({
       if (goldFlashTimer > 0) goldFlashTimer = Math.max(0, goldFlashTimer - dt);
       if (sirenTimer > 0) sirenTimer = Math.max(0, sirenTimer - dt);
       if (bankruptTimer > 0) bankruptTimer = Math.max(0, bankruptTimer - dt);
+      if (sectorGlowTimer > 0) sectorGlowTimer = Math.max(0, sectorGlowTimer - dt);
 
       // Show 3D Golden Crown over center medallion in God Mode!
       kingCrownMesh.visible = Boolean(
@@ -1363,11 +1406,9 @@ export default function Studio3D({
         kingCrownMesh.position.y = 1.04 + Math.sin(tSec * 3.0) * 0.05;
       }
 
-      // 1. Voice-reactive Medallion & Volumetric Scanning Spotlights
-      voiceRing.scale.setScalar(1 + smoothedVoice * 0.22);
-      voiceGlowHalo.scale.setScalar(1 + smoothedVoice * 0.55);
-      voiceGlowHaloMat.opacity = 0.1 + smoothedVoice * 0.45;
-      voiceRingMat.emissiveIntensity = 1.2 + smoothedVoice * 2.1;
+      // 1. Voice-reactive Medallion (zero glare on avatar) & Volumetric Scanning Spotlights
+      voiceRing.scale.setScalar(1 + smoothedVoice * 0.16);
+      voiceRingMat.emissiveIntensity = 0.42 + smoothedVoice * 0.72;
 
       if (!isReduced) {
         leftBeam.rotation.z = -0.3 + Math.sin(tSec * 0.42) * 0.09;
@@ -1396,12 +1437,12 @@ export default function Studio3D({
       } else if (isGold) {
         leftSpot.color.set('#FFB800');
         rightSpot.color.set('#FFE07D');
-        leftSpot.intensity = 15 + smoothedVoice * 16;
-        rightSpot.intensity = 15 + smoothedVoice * 16;
+        leftSpot.intensity = 14 + smoothedVoice * 14;
+        rightSpot.intensity = 14 + smoothedVoice * 14;
         leftBeamMat.color.set('#FFB800');
         rightBeamMat.color.set('#FFE07D');
-        leftBeamMat.opacity = 0.048 + smoothedVoice * 0.04;
-        rightBeamMat.opacity = 0.048 + smoothedVoice * 0.04;
+        leftBeamMat.opacity = 0.045 + smoothedVoice * 0.035;
+        rightBeamMat.opacity = 0.045 + smoothedVoice * 0.035;
       } else if (isBlitz) {
         const pulse = 0.5 + 0.5 * Math.sin(tSec * 8.5);
         leftSpot.color.set('#FF2A54');
@@ -1415,34 +1456,48 @@ export default function Studio3D({
       } else if (isHype) {
         leftSpot.color.set('#00F5A0');
         rightSpot.color.set('#FFB800');
-        leftSpot.intensity = 11.5 + smoothedVoice * 14;
-        rightSpot.intensity = 11.5 + smoothedVoice * 14;
+        leftSpot.intensity = 11.5 + smoothedVoice * 12;
+        rightSpot.intensity = 11.5 + smoothedVoice * 12;
         leftBeamMat.color.set('#00F5A0');
         rightBeamMat.color.set('#FFB800');
-        leftBeamMat.opacity = 0.038 + smoothedVoice * 0.04;
-        rightBeamMat.opacity = 0.038 + smoothedVoice * 0.04;
+        leftBeamMat.opacity = 0.036 + smoothedVoice * 0.035;
+        rightBeamMat.opacity = 0.036 + smoothedVoice * 0.035;
       } else {
         leftSpot.color.set('#FFB800');
         rightSpot.color.set('#7B2CBF');
-        leftSpot.intensity = 9.5 + smoothedVoice * 14;
-        rightSpot.intensity = 8.5 + smoothedVoice * 14;
+        leftSpot.intensity = 9.5 + smoothedVoice * 12;
+        rightSpot.intensity = 8.5 + smoothedVoice * 12;
         leftBeamMat.color.set('#FFB800');
         rightBeamMat.color.set('#7B2CBF');
-        leftBeamMat.opacity = 0.032 + smoothedVoice * 0.035;
-        rightBeamMat.opacity = 0.028 + smoothedVoice * 0.035;
+        leftBeamMat.opacity = 0.03 + smoothedVoice * 0.03;
+        rightBeamMat.opacity = 0.026 + smoothedVoice * 0.03;
       }
 
-      // 2. Dynamic 24 Gold LED Bulbs Marquee Chase
+      // 2. Dynamic 24 Socketed LED Bulbs Chase + Winning Sector Pulse
       const chaseSpeed = spinAnim.active
-        ? 4 + spinAnim.currentOmega * 1.2
-        : isGold
-          ? 10
-          : 2.8;
+        ? 6 + Math.min(20, spinAnim.currentOmega * 1.45)
+        : sectorGlowTimer > 0
+          ? 14
+          : isGold
+            ? 9
+            : 2.6;
       bulbPhase += dt * chaseSpeed;
       for (let i = 0; i < bulbMeshes.length; i++) {
         const wave = Math.sin(bulbPhase - i * 0.65);
-        const active = wave > 0.15 || isGold;
-        bulbMeshes[i].material.emissiveIntensity = active ? 2.15 : 0.25;
+        const isWinBulb =
+          sectorGlowTimer > 0 &&
+          (i === winningSectorIdx * 2 || i === winningSectorIdx * 2 + 1 || i === ((winningSectorIdx * 2 + 2) % 24));
+        const active = wave > 0.18 || isGold || isWinBulb;
+        bulbMeshes[i].material.emissiveIntensity = isWinBulb ? 1.55 : active ? 1.15 : 0.1;
+      }
+
+      if (sectorGlowTimer > 0) {
+        sectorHighlightMesh.visible = true;
+        const winSec = WHEEL_SECTORS[winningSectorIdx] || WHEEL_SECTORS[0];
+        sectorHighlightMat.color.set(winSec.accent);
+        sectorHighlightMat.opacity = 0.18 + Math.abs(Math.sin(tSec * 9.5)) * 0.34;
+      } else {
+        sectorHighlightMesh.visible = false;
       }
 
       if (!isReduced) {
@@ -1455,43 +1510,92 @@ export default function Studio3D({
         emberGeo.attributes.position.needsUpdate = true;
       }
 
-      // 3. Wheel Spin Physics, Sparks & Pointer Clicks
+      // 3. Cinematic 4-Phase Wheel Physics (Windup -> Turbo -> 1.8s Suspense Crawl + Rebound -> Impact)
       if (spinAnim.active) {
         spinAnim.elapsed += dt;
-        const tNorm = Math.min(1, spinAnim.elapsed / spinAnim.duration);
-        const power = 3.2;
-        const eased = 1 - Math.pow(1 - tNorm, power);
-        const newRz = spinAnim.startRz + spinAnim.deltaRz * eased;
-        const omega = Math.abs(
-          (spinAnim.deltaRz * power * Math.pow(1 - tNorm, power - 1)) / spinAnim.duration
-        );
-        spinAnim.currentOmega = omega;
-        wheelSpinner.rotation.z = newRz;
-        wheelAnchor.rotation.y = 0.09;
+        const wT = spinAnim.windupDur;
+        let newRz = spinAnim.startRz;
+        let done = false;
 
-        const pegIdx = Math.floor((-newRz / (Math.PI * 2)) * pegCount);
-        if (pegIdx !== spinAnim.lastPegIndex) {
-          spinAnim.lastPegIndex = pegIdx;
-          pointerAngle = Math.min(0.68, 0.25 + omega * 0.025);
-          pointerVelocity = -4.6;
-          soundEngine.playTick(omega);
-          if (omega > 2.2) {
-            const topWorld = new THREE.Vector3(0, wheelWorldY + wheelRadius * wheelAnchor.scale.y * 0.85, 0.65);
-            spawnSparks(topWorld, '#FFE07D', omega > 8 ? 5 : 2);
+        if (spinAnim.elapsed < wT) {
+          // Phase 1: Pull back ~12 deg (+0.21 rad) over 0.28s, then whip forward to zero
+          const t = spinAnim.elapsed;
+          if (t < 0.2) {
+            const p = t / 0.2;
+            newRz = spinAnim.startRz + 0.21 * (0.5 - 0.5 * Math.cos(Math.PI * p));
+          } else {
+            const p = (t - 0.2) / (wT - 0.2);
+            newRz = spinAnim.startRz + 0.21 * (1 - p * p);
+          }
+        } else {
+          // Phase 2 + 3: Turbo deceleration with extended 1.8s crawl + ~1.5 deg final spring rebound
+          const spinElapsed = spinAnim.elapsed - wT;
+          const spinDur = Math.max(3.6, spinAnim.duration - wT);
+          const u = Math.min(1, spinElapsed / spinDur);
+          const ease = 1 - Math.pow(1 - u, 3.6);
+          const rebound = u > 0.87 && u < 1 ? 0.0265 * Math.sin(((u - 0.87) / 0.13) * Math.PI) * u : 0;
+          newRz = spinAnim.startRz + spinAnim.deltaRz * ease - rebound;
+          if (u >= 1) {
+            newRz = spinAnim.startRz + spinAnim.deltaRz;
+            done = true;
           }
         }
 
-        if (tNorm >= 1) {
+        const safeDt = Math.max(0.001, dt);
+        const signedOmega = (newRz - spinAnim.prevRz) / safeDt;
+        const omega = Math.abs(signedOmega);
+        spinAnim.prevRz = newRz;
+        spinAnim.currentOmega = omega;
+        wheelSpinner.rotation.z = newRz;
+
+        // Smooth camera dynamic tilt during active spin
+        wheelAnchor.rotation.y += (0.04 - wheelAnchor.rotation.y) * Math.min(1, dt * 4);
+        wheelAnchor.rotation.x += (-0.48 - wheelAnchor.rotation.x) * Math.min(1, dt * 4);
+
+        const pegIdx = Math.floor((-newRz + 0.015) / sectorStep);
+        if (pegIdx !== spinAnim.lastPegIndex) {
+          spinAnim.lastPegIndex = pegIdx;
+          if (signedOmega <= 0) {
+            // Forward CW peg impact: flapper bends right (+angle) proportional to velocity
+            pointerAngle = Math.min(0.68, 0.26 + omega * 0.024);
+            pointerVelocity = -4.2;
+          } else {
+            // Reverse CCW windup/rebound peg graze: flapper bends left (-angle)
+            pointerAngle = -0.22;
+            pointerVelocity = 2.8;
+          }
+          soundEngine.playTick(omega);
+          if (omega > 2.4 && !isReduced) {
+            const topWorld = new THREE.Vector3(0, wheelWorldY + wheelRadius * wheelAnchor.scale.y * 0.86, 0.65);
+            spawnSparks(topWorld, '#FFE07D', omega > 9 ? 5 : 2);
+          }
+        }
+
+        if (done) {
+          // Phase 4: Impact winning sector highlight + accent burst + camera punch
           spinAnim.active = false;
           spinAnim.currentOmega = 0;
-          cameraShake = 0.14;
+          winningSectorIdx = spinAnim.sectorIndex;
+          const winSec = WHEEL_SECTORS[winningSectorIdx] || WHEEL_SECTORS[0];
+          sectorHighlightMesh.rotation.z = -winningSectorIdx * sectorStep;
+          sectorHighlightMat.color.set(winSec.accent);
+          sectorGlowTimer = 2.1;
+          cameraShake = 0.22;
+          camPunchZ = 0.44;
+          const impactOrigin = new THREE.Vector3(0, wheelWorldY, 0.72);
+          spawnShockwave(impactOrigin, winSec.accent, 6.8);
+          spawnSparks(impactOrigin, winSec.accent, 34);
           stateRef.current.onWheelSpinComplete?.(spinAnim.eventId);
         }
-      } else if (!isReduced) {
-        wheelAnchor.rotation.y = 0.09 + Math.sin(tSec * 0.75) * 0.045;
+      } else {
+        wheelAnchor.rotation.x += (-0.43 - wheelAnchor.rotation.x) * Math.min(1, dt * 4);
+        if (!isReduced) {
+          wheelAnchor.rotation.y = 0.09 + Math.sin(tSec * 0.75) * 0.042;
+        }
       }
 
-      const accel = -145 * pointerAngle - 14 * pointerVelocity;
+      // Spring-damper physics on hinged top flapper needle
+      const accel = -155 * pointerAngle - 13.5 * pointerVelocity;
       pointerVelocity += accel * dt;
       pointerAngle += pointerVelocity * dt;
       pointerPivot.rotation.z = pointerAngle;
@@ -1582,12 +1686,12 @@ export default function Studio3D({
         }
       }
 
-      // 8. Dynamic Camera Choreography (Spin Push-In + Crane Breath + Impact Punch + Shake)
-      const camTargetZ = spinAnim.active ? BASE_CAM_Z - 1.35 : BASE_CAM_Z;
+      // 8. Dynamic Camera Choreography (~+10% spin zoom-in + Crane Breath + Impact Punch + Shake)
+      const camTargetZ = spinAnim.active ? BASE_CAM_Z * 0.895 : BASE_CAM_Z;
       const camTargetY = spinAnim.active
-        ? BASE_CAM_Y + (wheelWorldY - BASE_CAM_Y) * 0.34
+        ? BASE_CAM_Y + (wheelWorldY - BASE_CAM_Y) * 0.36
         : BASE_CAM_Y;
-      const lookTargetY = spinAnim.active ? wheelWorldY * 0.38 : 0.04;
+      const lookTargetY = spinAnim.active ? wheelWorldY * 0.40 : 0.04;
 
       camPosZ += (camTargetZ - camPosZ) * Math.min(1, dt * 4.5);
       camPosY += (camTargetY - camPosY) * Math.min(1, dt * 4.5);
