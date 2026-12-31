@@ -100,8 +100,18 @@ function loadHostPrefs() {
     const raw = localStorage.getItem(HOST_PREFS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      return {
-        gameRules: { ...DEFAULT_GAME_RULES, ...(parsed?.gameRules || {}) },
+      const storedRules = parsed?.gameRules || {};
+      const needsV7LayoutMigration = Number(storedRules.layoutVersion || 0) < 2;
+      const migratedRules = {
+        ...DEFAULT_GAME_RULES,
+        ...storedRules,
+        ...(needsV7LayoutMigration ? { topSafeZonePx: 38, layoutVersion: 2 } : { layoutVersion: 2 }),
+        bgMascotType: ['moai', 'skull', 'cat', 'off'].includes(storedRules.bgMascotType)
+          ? storedRules.bgMascotType
+          : 'moai',
+      };
+      const result = {
+        gameRules: migratedRules,
         scoring: { ...DEFAULT_SCORING, ...(parsed?.scoring || {}) },
         giftTiers:
           Array.isArray(parsed?.giftTiers) && parsed.giftTiers.length === 4
@@ -110,6 +120,10 @@ function loadHostPrefs() {
         botSoundEnabled:
           typeof parsed?.botSoundEnabled === 'boolean' ? parsed.botSoundEnabled : true,
       };
+      if (needsV7LayoutMigration) {
+        localStorage.setItem(HOST_PREFS_KEY, JSON.stringify(result));
+      }
+      return result;
     }
   } catch {
     // ignore
@@ -942,6 +956,7 @@ export function useGameBridge(role = 'viewer', options = {}) {
       const merged = {
         ...hostPrefsRef.current.gameRules,
         ...(patch && typeof patch === 'object' ? patch : {}),
+        layoutVersion: 2,
       };
       hostPrefsRef.current = { ...hostPrefsRef.current, gameRules: merged };
       saveHostPrefs(hostPrefsRef.current);

@@ -158,15 +158,27 @@ export default function BroadcastScreen() {
   const bombLeft = typeof round?.bombSecondsLeft === 'number' ? Math.max(0, round.bombSecondsLeft) : null;
   const cameraSlotEnabled = Boolean(settings?.cameraSlotEnabled);
 
-  const topSafeZonePx = Number(gameRules.topSafeZonePx ?? 72);
+  const topSafeZonePx = Math.max(
+    12,
+    Math.min(140, Number(gameRules.topSafeZonePx ?? 38))
+  );
   const screenBrightnessPct = Math.max(
     70,
     Math.min(110, Number(gameRules.screenBrightnessPct ?? 88))
   );
   const safeTopPad =
-    topSafeZonePx === 72
-      ? 'calc(max(68px, 8.5dvh) + env(safe-area-inset-top))'
-      : `calc(${Math.max(48, Math.min(160, topSafeZonePx))}px + env(safe-area-inset-top))`;
+    topSafeZonePx === 38
+      ? 'calc(clamp(28px, 4.4dvh, 42px) + env(safe-area-inset-top))'
+      : `calc(${topSafeZonePx}px + env(safe-area-inset-top))`;
+
+  const mascotType = gameRules.bgMascotType || 'moai';
+  const lastGiftReactionTs = Math.max(
+    Number(round?.lastMascotGiftTs || 0),
+    Number(giftAlertPayload?.ts || 0)
+  );
+  const musicPlaying = Boolean(
+    audioUnlocked && (settings?.musicEnabled || activeDjTrack) && !silentMirror
+  );
 
   const activeSpinnerObj =
     activeEvent?.type === 'SPIN'
@@ -203,7 +215,7 @@ export default function BroadcastScreen() {
   return (
     <main className="broadcast-viewport select-none">
       <div
-        className="stage-9-16 relative flex flex-col overflow-hidden text-slate-100 transition-[filter] duration-150"
+        className="stage-9-16 relative flex flex-col justify-start overflow-hidden text-slate-100 transition-[filter] duration-150"
         style={{ filter: `brightness(${screenBrightnessPct / 100})` }}
       >
         {/* Full-bleed Next-Gen 3D Studio bound strictly to #slot-3d-board and #slot-3d-wheel */}
@@ -217,6 +229,12 @@ export default function BroadcastScreen() {
           layoutKey={layoutKey}
           spinnerAvatarUrl={spinnerAvatar}
           spinnerNickname={spinnerNick}
+          mascotType={mascotType}
+          lastMissTs={round?.lastMissTs || 0}
+          wrongStreak={round?.wrongStreak || 0}
+          lastGiftTs={lastGiftReactionTs}
+          lastBankruptTs={round?.lastMascotBankruptTs || 0}
+          musicPlaying={musicPlaying}
           godMode={isGodMode}
           blitzActive={isBlitz}
           feverActive={isFever}
@@ -372,7 +390,7 @@ export default function BroadcastScreen() {
           aria-label="Дошка 4 подарунків"
           className="pointer-events-none relative z-20 shrink-0 px-2.5 pb-1"
         >
-          <div className="font-editorial grid grid-cols-2 gap-1 leading-tight">
+          <div className="font-editorial grid grid-cols-2 gap-1.5 leading-tight">
             {giftTiers.map((tier, idx) => {
               const cardTheme =
                 idx === 0
@@ -395,23 +413,23 @@ export default function BroadcastScreen() {
               return (
                 <div
                   key={tier.tier}
-                  className={`luxury-glass flex flex-col justify-between rounded-xl border px-2 py-1 ${cardTheme} ${
+                  className={`luxury-glass flex flex-col justify-between rounded-xl border px-2.5 py-1.5 ${cardTheme} ${
                     disabled ? 'opacity-45' : ''
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-1 text-[9.5px] font-extrabold text-white">
+                  <div className="flex items-center justify-between gap-1 text-[10.5px] font-extrabold text-white">
                     <span className="truncate">
-                      {tier.giftEmoji} {tier.giftName}
+                      <span className="text-[12px]">{tier.giftEmoji}</span> {tier.giftName}
                     </span>
-                    <span className="font-score tabular-nums shrink-0 rounded-md bg-white/10 px-1.5 py-0 text-[8px] font-bold text-[#f6e2b3]">
+                    <span className="font-score tabular-nums shrink-0 rounded-md bg-white/12 px-1.5 py-0.5 text-[9px] font-bold text-[#f6e2b3]">
                       {tier.minCoins}+🪙
                     </span>
                   </div>
-                  <div className="mt-0.5 flex items-center justify-between gap-1 text-[8px] font-bold">
+                  <div className="mt-0.5 flex items-center justify-between gap-1 text-[8.8px] font-bold">
                     <span className={`truncate ${subColor}`}>
                       {disabled ? '⏸ Вимкнено' : tier.shortAction}
                     </span>
-                    <span className="font-score tabular-nums shrink-0 text-emerald-300">
+                    <span className="font-score tabular-nums shrink-0 text-[9.5px] text-emerald-300">
                       +{formatScore(tier.points)}
                     </span>
                   </div>
@@ -448,13 +466,13 @@ export default function BroadcastScreen() {
               return (
                 <div
                   key={rank}
-                  className={`luxury-glass flex items-center gap-1.5 rounded-xl border px-1.5 py-1 ${cardBorder}`}
+                  className={`luxury-glass flex items-center gap-1.5 rounded-xl border px-2 py-1.5 ${cardBorder}`}
                 >
                   <div className="relative shrink-0">
                     <img
                       src={resolveAvatarUrl(player?.avatar, conn.backendUrl)}
                       alt=""
-                      className={`h-7 w-7 rounded-full object-cover ${
+                      className={`h-8 w-8 rounded-full object-cover ${
                         isFirst
                           ? 'ring-2 ring-[#d4a959]/90'
                           : isSecond
@@ -477,7 +495,7 @@ export default function BroadcastScreen() {
                   </div>
 
                   <div className="min-w-0 flex-1 leading-none">
-                    <div className="font-editorial flex items-center gap-0.5 text-[10px] font-extrabold text-slate-100">
+                    <div className="font-editorial flex items-center gap-0.5 text-[10.5px] font-extrabold text-slate-100">
                       <span className="shrink-0" aria-hidden="true">
                         {titleBadge.emoji}
                       </span>
@@ -499,13 +517,13 @@ export default function BroadcastScreen() {
                         </span>
                       )}
                       {(player?.streak || 0) >= 2 && (
-                        <span className="shrink-0 text-[8px] font-bold text-orange-300">
+                        <span className="shrink-0 text-[8.5px] font-bold text-orange-300">
                           🔥{player.streak}
                         </span>
                       )}
                     </div>
                     <div
-                      className={`font-score tabular-nums mt-0.5 text-[11px] font-bold ${
+                      className={`font-score tabular-nums mt-0.5 text-[12px] font-bold ${
                         isFirst ? 'gold-satin-text' : isSecond ? 'text-slate-100' : 'text-[#d4a959]'
                       }`}
                     >
@@ -521,9 +539,9 @@ export default function BroadcastScreen() {
         {/* Компактна 1-рядкова інструкція для нових глядачів */}
         <div
           aria-label="Як грати"
-          className="pointer-events-none relative z-20 mx-2.5 flex h-[21px] shrink-0 items-center justify-center rounded-lg border border-[#d4a959]/30 bg-[#0a0d18]/88 px-1.5 text-center luxury-glass"
+          className="pointer-events-none relative z-20 mx-2.5 flex h-[22px] shrink-0 items-center justify-center rounded-lg border border-[#d4a959]/30 bg-[#0a0d18]/88 px-2 text-center luxury-glass"
         >
-          <span className="font-body w-full whitespace-nowrap text-[clamp(0.52rem,1.35vw+0.27rem,0.64rem)] font-semibold tracking-normal text-slate-200">
+          <span className="font-body w-full whitespace-nowrap text-[clamp(0.54rem,1.38vw+0.28rem,0.67rem)] font-semibold tracking-normal text-slate-200">
             ✍️ Пиши букву/слово в чат  •  🏆 Бийся за ТОП-1  •  🎁 Подарунки = Суперсили
           </span>
         </div>
@@ -533,26 +551,26 @@ export default function BroadcastScreen() {
            ======================================================= */}
         <section
           aria-label="Загадка раунду"
-          className="pointer-events-none relative z-20 shrink-0 px-2.5 pt-1.5 pb-0.5"
+          className="pointer-events-none relative z-20 shrink-0 px-2.5 pt-2 pb-0.5"
         >
-          <div className="luxury-gold-card luxury-glass relative w-full rounded-2xl px-3 pt-1.5 pb-1 text-center">
+          <div className="luxury-gold-card luxury-glass relative w-full rounded-2xl px-3 pt-2 pb-1.5 text-center">
             <div className="absolute -top-2.5 left-1/2 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap">
-              <span className="font-score rounded-full border border-[#d4a959]/40 bg-[#0a0d18] px-2.5 py-0.5 text-[8.2px] tracking-wide text-[#f6e2b3]">
+              <span className="font-score rounded-full border border-[#d4a959]/45 bg-[#0a0d18] px-2.5 py-0.5 text-[8.8px] tracking-wide text-[#f6e2b3]">
                 {round?.category || 'УКР ЖИЗА 100%'} · #{round?.roundNumber || 1}
               </span>
               {(traffic?.multiplier || 1) > 1 && (
-                <span className="font-score tabular-nums rounded-full border border-rose-400/55 bg-rose-950 px-1.5 py-0.5 text-[8.2px] text-[#f6e2b3]">
+                <span className="font-score tabular-nums rounded-full border border-rose-400/55 bg-rose-950 px-1.5 py-0.5 text-[8.8px] text-[#f6e2b3]">
                   x{traffic.multiplier}
                 </span>
               )}
               {round?.donorName && (
-                <span className="font-editorial rounded-full border border-[#d4a959]/50 bg-[#1b150c] px-1.5 py-0.5 text-[8px] font-bold text-[#f6e2b3]">
+                <span className="font-editorial rounded-full border border-[#d4a959]/50 bg-[#1b150c] px-1.5 py-0.5 text-[8.5px] font-bold text-[#f6e2b3]">
                   👑 ВІД @{truncateNick(round.donorName, 10)}
                 </span>
               )}
             </div>
 
-            <p className="font-editorial max-h-[48px] overflow-hidden text-[clamp(0.75rem,1.7vw+0.40rem,0.88rem)] font-extrabold leading-tight text-[#F8FAFC] line-clamp-3">
+            <p className="font-editorial max-h-[54px] overflow-hidden text-[clamp(0.84rem,1.85vw+0.44rem,0.98rem)] font-extrabold leading-tight text-[#F8FAFC] line-clamp-3">
               {round?.clue || 'Готуємо нову загадку…'}
             </p>
           </div>
@@ -589,23 +607,23 @@ export default function BroadcastScreen() {
         </section>
 
         {/* =======================================================
-            ZONE 5: НЕВИДИМИЙ FLEX-СЛОТ ДЛЯ 3D-ТАБЛА ЛІТЕР
+            ZONE 5: ЗБІЛЬШЕНИЙ FLEX-СЛОТ ДЛЯ 3D-ТАБЛА ЛІТЕР (+15–18%)
            ======================================================= */}
         <div
           id="slot-3d-board"
           ref={boardSlotRef}
           aria-hidden="true"
-          className="pointer-events-none mx-auto my-0.5 min-h-[84px] w-[94%] flex-[0.95]"
+          className="pointer-events-none mx-auto my-0.5 min-h-[82px] w-[96%] flex-[1.08]"
         />
 
         {/* =======================================================
-            ZONE 6: ЗБІЛЬШЕНИЙ НЕВИДИМИЙ FLEX-СЛОТ ДЛЯ 3D-БАРАБАНА
+            ZONE 6: ДОМІНУЮЧИЙ FLEX-СЛОТ ДЛЯ 3D-БАРАБАНА (+18–22%)
            ======================================================= */}
         <div
           id="slot-3d-wheel"
           ref={wheelSlotRef}
           aria-hidden="true"
-          className="pointer-events-none min-h-[205px] w-full flex-[2.15]"
+          className="pointer-events-none min-h-[205px] w-full flex-[2.55]"
         />
 
         {/* =======================================================
@@ -746,11 +764,11 @@ export default function BroadcastScreen() {
         </section>
 
         {/* =======================================================
-            ZONE 8: ЧИСТА НИЖНЯ SAFE ZONE ПІД ЧАТ TIKTOK (~21% ВИСОТИ)
+            ZONE 8: ЧИСТА НИЖНЯ SAFE ZONE ПІД ЧАТ TIKTOK (~12–14% ВИСОТИ)
            ======================================================= */}
         <footer
           aria-hidden="true"
-          className="pointer-events-none h-[20.5%] min-h-[160px] max-h-[188px] shrink-0 pb-[env(safe-area-inset-bottom)]"
+          className="pointer-events-none h-[12.5%] min-h-[96px] max-h-[120px] shrink-0 pb-[env(safe-area-inset-bottom)]"
         />
 
         {/* =======================================================
@@ -841,12 +859,13 @@ export default function BroadcastScreen() {
         {/* =======================================================
             ЛЕГКІ АВТО-ТОСТИ (АВТО-МЕМИ / DJ REJECT / AFK)
            ======================================================= */}
-        {activeAutoToast && !visibleMemeStamp && !visibleRoast && !activeMemeOverlay && (
+        {activeAutoToast && !visibleMemeStamp && !visibleRoast && !activeMemeOverlay && !visibleGiftAlert && (
           <div
             aria-live="polite"
-            className="pointer-events-none absolute inset-x-4 top-[31%] z-35 flex justify-center"
+            style={{ top: safeTopPad }}
+            className="pointer-events-none absolute inset-x-3 z-35 flex justify-center"
           >
-            <div className="event-banner-enter luxury-glass font-body rounded-full border border-[#d4a959]/45 bg-[#0a0d18]/92 px-3.5 py-1.5 text-center text-[11px] font-semibold text-[#f6e2b3]">
+            <div className="event-banner-enter luxury-glass font-body rounded-full border border-[#d4a959]/55 bg-[#0a0d18]/94 px-3.5 py-1.5 text-center text-[11px] font-semibold text-[#f6e2b3] shadow-lg">
               {activeAutoToast.text}
             </div>
           </div>

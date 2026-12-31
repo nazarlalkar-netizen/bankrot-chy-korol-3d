@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
@@ -38,8 +37,8 @@ function createCrownShape() {
 }
 
 function drawSectorLabelCanvas(canvas, sec) {
-  const w = 640;
-  const h = 200;
+  const w = 1024;
+  const h = 320;
   if (canvas.width !== w) canvas.width = w;
   if (canvas.height !== h) canvas.height = h;
   const ctx = canvas.getContext('2d');
@@ -47,24 +46,42 @@ function drawSectorLabelCanvas(canvas, sec) {
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = '900 72px "Montserrat", "Unbounded", sans-serif';
+  ctx.font = '900 112px "Montserrat", "Unbounded", sans-serif';
   ctx.lineJoin = 'round';
   ctx.miterLimit = 2;
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.92)';
-  ctx.shadowBlur = 9;
+
+  const cx = w / 2;
+  const cy = h / 2 + 4;
+  const maxW = w - 84;
+
+  // Layer 1: deep drop shadow + bold dark contour for maximum contrast in 480p live streams
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.96)';
+  ctx.shadowBlur = 18;
   ctx.shadowOffsetX = 0;
-  ctx.shadowOffsetY = 3;
-  ctx.strokeStyle = '#04060d';
-  ctx.lineWidth = 15;
-  ctx.strokeText(sec.shortLabel, w / 2, h / 2 + 2, w - 56);
+  ctx.shadowOffsetY = 6;
+  ctx.strokeStyle = '#04060c';
+  ctx.lineWidth = 28;
+  ctx.strokeText(sec.shortLabel, cx, cy, maxW);
+
+  // Layer 2: inner slate bevel contour
   ctx.shadowBlur = 0;
   ctx.shadowOffsetY = 0;
-  ctx.fillStyle = sec.textColor || '#F8FAFC';
-  ctx.fillText(sec.shortLabel, w / 2, h / 2 + 2, w - 56);
+  ctx.strokeStyle = '#0c1326';
+  ctx.lineWidth = 10;
+  ctx.strokeText(sec.shortLabel, cx, cy, maxW);
+
+  // Layer 3: razor-sharp top-highlighted fill
+  const fillGrad = ctx.createLinearGradient(0, cy - 58, 0, cy + 58);
+  const baseCol = sec.textColor || '#FFFFFF';
+  fillGrad.addColorStop(0, '#FFFFFF');
+  fillGrad.addColorStop(0.55, baseCol);
+  fillGrad.addColorStop(1, '#E2E8F0');
+  ctx.fillStyle = fillGrad;
+  ctx.fillText(sec.shortLabel, cx, cy, maxW);
 }
 
 function drawSectorIconCanvas(canvas, sec) {
-  const size = 180;
+  const size = 256;
   if (canvas.width !== size) canvas.width = size;
   if (canvas.height !== size) canvas.height = size;
   const ctx = canvas.getContext('2d');
@@ -72,18 +89,23 @@ function drawSectorIconCanvas(canvas, sec) {
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = '106px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+  ctx.font = '146px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
   ctx.lineJoin = 'round';
-  ctx.strokeStyle = 'rgba(4, 6, 13, 0.92)';
-  ctx.lineWidth = 10;
-  ctx.strokeText(sec.icon, size / 2, size / 2 + 6);
-  ctx.fillText(sec.icon, size / 2, size / 2 + 6);
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+  ctx.shadowBlur = 12;
+  ctx.shadowOffsetY = 4;
+  ctx.strokeStyle = 'rgba(4, 6, 13, 0.95)';
+  ctx.lineWidth = 16;
+  ctx.strokeText(sec.icon, size / 2, size / 2 + 8);
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
+  ctx.fillText(sec.icon, size / 2, size / 2 + 8);
 }
 
-function drawWheelCanvas(canvas) {
-  const size = 2048;
+function drawWheelCanvas(canvas, size = 4096) {
   canvas.width = size;
   canvas.height = size;
+  const scale = size / 2048;
   const ctx = canvas.getContext('2d');
   const cx = size / 2;
   const cy = size / 2;
@@ -101,11 +123,11 @@ function drawWheelCanvas(canvas) {
     const endAngle = endPhi - Math.PI / 2;
 
     const grad = ctx.createRadialGradient(cx, cy, innerR, cx, cy, outerR);
-    grad.addColorStop(0, '#070A16');
-    grad.addColorStop(0.24, sec.color);
-    grad.addColorStop(0.76, sec.color);
-    grad.addColorStop(0.94, '#0C1226');
-    grad.addColorStop(1, '#04060E');
+    grad.addColorStop(0, '#050812');
+    grad.addColorStop(0.2, sec.color);
+    grad.addColorStop(0.74, sec.color);
+    grad.addColorStop(0.92, '#0A1022');
+    grad.addColorStop(1, '#04060D');
 
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(startAngle) * innerR, cy + Math.sin(startAngle) * innerR);
@@ -115,32 +137,32 @@ function drawWheelCanvas(canvas) {
     ctx.fillStyle = grad;
     ctx.fill();
 
-    // Accent outer bevel band & subtle inner metallic ring arc
+    // Accent outer bevel band & fine satin inner divider arc
     ctx.beginPath();
-    ctx.arc(cx, cy, outerR - 18, startAngle + 0.014, endAngle - 0.014);
+    ctx.arc(cx, cy, outerR - 18 * scale, startAngle + 0.014, endAngle - 0.014);
     ctx.strokeStyle = sec.accent;
-    ctx.lineWidth = 14;
+    ctx.lineWidth = 15 * scale;
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.arc(cx, cy, innerR + 148, startAngle + 0.02, endAngle - 0.02);
-    ctx.strokeStyle = 'rgba(255, 224, 125, 0.16)';
-    ctx.lineWidth = 3;
+    ctx.arc(cx, cy, innerR + 148 * scale, startAngle + 0.02, endAngle - 0.02);
+    ctx.strokeStyle = 'rgba(216, 180, 106, 0.22)';
+    ctx.lineWidth = 3.2 * scale;
     ctx.stroke();
 
-    // Crisp dark border + gold divider spoke
+    // Contact shadow along sector borders + crisp brushed gold line
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(startAngle) * innerR, cy + Math.sin(startAngle) * innerR);
     ctx.lineTo(cx + Math.cos(startAngle) * outerR, cy + Math.sin(startAngle) * outerR);
-    ctx.strokeStyle = '#05070e';
-    ctx.lineWidth = 12;
+    ctx.strokeStyle = '#04060D';
+    ctx.lineWidth = 14 * scale;
     ctx.stroke();
 
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(startAngle) * innerR, cy + Math.sin(startAngle) * innerR);
     ctx.lineTo(cx + Math.cos(startAngle) * outerR, cy + Math.sin(startAngle) * outerR);
     ctx.strokeStyle = '#D8B46A';
-    ctx.lineWidth = 4.5;
+    ctx.lineWidth = 5 * scale;
     ctx.stroke();
   });
 
@@ -148,14 +170,118 @@ function drawWheelCanvas(canvas) {
   ctx.beginPath();
   ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
   ctx.strokeStyle = '#D8B46A';
-  ctx.lineWidth = 13;
+  ctx.lineWidth = 14 * scale;
   ctx.stroke();
 
   ctx.beginPath();
-  ctx.arc(cx, cy, innerR + 6, 0, Math.PI * 2);
+  ctx.arc(cx, cy, innerR + 6 * scale, 0, Math.PI * 2);
   ctx.strokeStyle = '#D8B46A';
-  ctx.lineWidth = 9;
+  ctx.lineWidth = 9 * scale;
   ctx.stroke();
+}
+
+function drawWheelRoughnessMap() {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const cx = size / 2;
+  const cy = size / 2;
+
+  // Low roughness (glossy lacquer ~0.18) except matte anti-glare ring over icons & labels (~0.82)
+  const rad = ctx.createRadialGradient(cx, cy, 0, cx, cy, cx);
+  rad.addColorStop(0, '#2B2B2B');
+  rad.addColorStop(0.28, '#2E2E2E');
+  rad.addColorStop(0.36, '#B8B8B8');
+  rad.addColorStop(0.86, '#D0D0D0');
+  rad.addColorStop(0.93, '#333333');
+  rad.addColorStop(1, '#262626');
+  ctx.fillStyle = rad;
+  ctx.fillRect(0, 0, size, size);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  return tex;
+}
+
+function createBrushedMetalMaps() {
+  const size = 256;
+  const rCanvas = document.createElement('canvas');
+  rCanvas.width = size;
+  rCanvas.height = size;
+  const rCtx = rCanvas.getContext('2d');
+  rCtx.fillStyle = '#505050';
+  rCtx.fillRect(0, 0, size, size);
+
+  const bCanvas = document.createElement('canvas');
+  bCanvas.width = size;
+  bCanvas.height = size;
+  const bCtx = bCanvas.getContext('2d');
+  bCtx.fillStyle = '#808080';
+  bCtx.fillRect(0, 0, size, size);
+
+  for (let y = 0; y < size; y++) {
+    const shadeR = 52 + ((y * 37) % 44);
+    const shadeB = 114 + ((y * 29) % 28);
+    rCtx.fillStyle = `rgb(${shadeR},${shadeR},${shadeR})`;
+    rCtx.fillRect(0, y, size, 1);
+    bCtx.fillStyle = `rgb(${shadeB},${shadeB},${shadeB})`;
+    bCtx.fillRect(0, y, size, 1);
+  }
+  for (let i = 0; i < 420; i++) {
+    const x = (i * 97) % size;
+    const y = (i * 53) % size;
+    const len = 18 + (i % 46);
+    const val = i % 2 === 0 ? 156 : 96;
+    bCtx.fillStyle = `rgba(${val},${val},${val},0.35)`;
+    bCtx.fillRect(x, y, len, 1);
+  }
+
+  const roughnessMap = new THREE.CanvasTexture(rCanvas);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(4, 4);
+
+  const bumpMap = new THREE.CanvasTexture(bCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(4, 4);
+
+  return { roughnessMap, bumpMap };
+}
+
+function createStudioEnvTexture(renderer) {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color('#070B18');
+
+  const panelGeo = new THREE.PlaneGeometry(1, 1);
+  const addPanel = (color, intensity, pos, scale, lookAtCenter = true) => {
+    const c = new THREE.Color(color).multiplyScalar(intensity);
+    const mat = new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(panelGeo, mat);
+    mesh.position.set(pos[0], pos[1], pos[2]);
+    mesh.scale.set(scale[0], scale[1], 1);
+    if (lookAtCenter) mesh.lookAt(0, 0, 0);
+    envScene.add(mesh);
+  };
+
+  // 3 Softboxes + Gold rim + Sapphire counter-rim
+  addPanel('#FFF7E6', 3.4, [0, 8.5, 4.5], [14, 4.5]);
+  addPanel('#FFE6B5', 2.8, [-8.5, 2.8, 5.5], [5.5, 9]);
+  addPanel('#8EB4FF', 2.4, [8.5, 2.8, 5.5], [5.5, 9]);
+  addPanel('#F2B84B', 3.0, [0, 1.5, -9.5], [12, 3.5]);
+  addPanel('#38BDF8', 1.6, [0, -7.5, -4], [10, 4]);
+
+  const rt = pmrem.fromScene(envScene, 0.035);
+  panelGeo.dispose();
+  envScene.traverse((obj) => {
+    if (obj.material) obj.material.dispose();
+  });
+  pmrem.dispose();
+  return rt;
 }
 
 function drawTileCanvas(canvas, letter, revealed, goldMode = false) {
@@ -165,56 +291,380 @@ function drawTileCanvas(canvas, letter, revealed, goldMode = false) {
   const ctx = canvas.getContext('2d');
 
   if (!revealed) {
+    // Closed Brushed Carbon / Obsidian Face w/ Subtle Weave + Milled Gold Inlay & Diamond Bevel
     const grad = ctx.createLinearGradient(0, 0, size, size);
-    grad.addColorStop(0, '#10172F');
-    grad.addColorStop(0.5, '#090D1D');
-    grad.addColorStop(1, '#050711');
+    grad.addColorStop(0, '#131C38');
+    grad.addColorStop(0.5, '#090E20');
+    grad.addColorStop(1, '#04060E');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
 
-    ctx.strokeStyle = 'rgba(216, 180, 106, 0.22)';
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.moveTo(size / 2, 118);
-    ctx.lineTo(size - 118, size / 2);
-    ctx.lineTo(size / 2, size - 118);
-    ctx.lineTo(118, size / 2);
-    ctx.closePath();
-    ctx.stroke();
+    // Micro carbon diagonal texture lines
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.035)';
+    ctx.lineWidth = 4;
+    for (let d = -size; d < size * 2; d += 24) {
+      ctx.beginPath();
+      ctx.moveTo(d, 0);
+      ctx.lineTo(d + size, size);
+      ctx.stroke();
+    }
 
-    ctx.strokeStyle = 'rgba(216, 180, 106, 0.42)';
+    // Milled dark recess shadow + brushed gold inner border
+    ctx.strokeStyle = 'rgba(216, 180, 106, 0.48)';
     ctx.lineWidth = 14;
     ctx.strokeRect(18, 18, size - 36, size - 36);
+
+    ctx.strokeStyle = 'rgba(246, 226, 179, 0.22)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(34, 34, size - 68, size - 68);
+
+    // 3D beveled diamond center emblem
+    const dGrad = ctx.createLinearGradient(120, 120, size - 120, size - 120);
+    dGrad.addColorStop(0, 'rgba(216, 180, 106, 0.24)');
+    dGrad.addColorStop(1, 'rgba(12, 18, 38, 0.55)');
+    ctx.fillStyle = dGrad;
+    ctx.beginPath();
+    ctx.moveTo(size / 2, 114);
+    ctx.lineTo(size - 114, size / 2);
+    ctx.lineTo(size / 2, size - 114);
+    ctx.lineTo(114, size / 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(216, 180, 106, 0.42)';
+    ctx.lineWidth = 7;
+    ctx.stroke();
   } else {
-    const grad = ctx.createRadialGradient(size / 2, size / 2, 20, size / 2, size / 2, size * 0.7);
+    // Open Velvet Inner Recess + Milled Gold Inlay Frame
+    const grad = ctx.createRadialGradient(size / 2, size / 2, 24, size / 2, size / 2, size * 0.68);
     if (goldMode) {
-      grad.addColorStop(0, '#332207');
-      grad.addColorStop(1, '#100A03');
+      grad.addColorStop(0, '#362308');
+      grad.addColorStop(0.7, '#1B1104');
+      grad.addColorStop(1, '#0C0702');
     } else {
-      grad.addColorStop(0, '#101830');
-      grad.addColorStop(1, '#04060d');
+      grad.addColorStop(0, '#121C3A');
+      grad.addColorStop(0.72, '#080D1D');
+      grad.addColorStop(1, '#04060D');
     }
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
 
-    ctx.strokeStyle = goldMode ? '#E8CFA0' : '#D8B46A';
+    // Outer milled gold inlay
+    ctx.strokeStyle = goldMode ? '#F6E2B3' : '#D8B46A';
     ctx.lineWidth = 18;
     ctx.strokeRect(16, 16, size - 32, size - 32);
 
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+    // Recessed velvet interior cavity w/ top inner shadow
+    ctx.fillStyle = 'rgba(2, 4, 10, 0.52)';
     ctx.fillRect(36, 36, size - 72, size - 72);
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.72)';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(41, 41, size - 82, size - 82);
 
-    // Crisp geometric Unbounded 800 off-white letter (stays below bloom threshold)
+    // Crisp geometric Unbounded 800 glyph (recess shadow -> contour -> satin white-gold gradient)
     ctx.font = '800 256px "Unbounded", "Montserrat", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#04060d';
-    ctx.lineWidth = 22;
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.92)';
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetY = 6;
+    ctx.strokeStyle = '#04060D';
+    ctx.lineWidth = 24;
     ctx.strokeText(letter || '', size / 2, size / 2 + 8);
-    ctx.fillStyle = '#E2E8F0';
+
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+    const glyphGrad = ctx.createLinearGradient(0, size * 0.24, 0, size * 0.78);
+    if (goldMode) {
+      glyphGrad.addColorStop(0, '#FFF8E1');
+      glyphGrad.addColorStop(1, '#F6E2B3');
+    } else {
+      glyphGrad.addColorStop(0, '#FFFFFF');
+      glyphGrad.addColorStop(0.6, '#F1F5F9');
+      glyphGrad.addColorStop(1, '#CBD5E1');
+    }
+    ctx.fillStyle = glyphGrad;
     ctx.fillText(letter || '', size / 2, size / 2 + 8);
   }
+}
+
+function buildMascotRig(brushedMetalMaps) {
+  const root = new THREE.Group();
+  const headGroup = new THREE.Group();
+  root.add(headGroup);
+
+  const rightBrows = [];
+  const leftBrows = [];
+  const jaws = [];
+  const shades = [];
+  const crowns = [];
+  const eyeMats = [];
+  const eyes = [];
+
+  const stoneMat = new THREE.MeshStandardMaterial({
+    color: '#465069',
+    roughness: 0.78,
+    metalness: 0.14,
+    roughnessMap: brushedMetalMaps?.roughnessMap || null,
+    bumpMap: brushedMetalMaps?.bumpMap || null,
+    bumpScale: 0.032,
+  });
+  const stoneDarkMat = new THREE.MeshStandardMaterial({
+    color: '#192033',
+    roughness: 0.88,
+    metalness: 0.1,
+  });
+  const boneMat = new THREE.MeshStandardMaterial({
+    color: '#D7DCE8',
+    roughness: 0.36,
+    metalness: 0.18,
+    bumpMap: brushedMetalMaps?.bumpMap || null,
+    bumpScale: 0.014,
+  });
+  const cyberObsidianMat = new THREE.MeshPhysicalMaterial({
+    color: '#141B30',
+    roughness: 0.22,
+    metalness: 0.86,
+    clearcoat: 0.85,
+  });
+  const goldCrownMat = new THREE.MeshStandardMaterial({
+    color: '#DFB664',
+    emissive: '#6E5019',
+    emissiveIntensity: 0.35,
+    metalness: 0.94,
+    roughness: 0.2,
+  });
+
+  const makeEyePair = (parent, xSpan, yPos, zPos, baseColor = '#00F5A0') => {
+    const eMat = new THREE.MeshStandardMaterial({
+      color: baseColor,
+      emissive: baseColor,
+      emissiveIntensity: 1.5,
+      roughness: 0.12,
+    });
+    eyeMats.push({ mat: eMat, baseColor });
+    const geo = new THREE.SphereGeometry(0.082, 12, 10);
+    const lEye = new THREE.Mesh(geo, eMat);
+    lEye.position.set(-xSpan, yPos, zPos);
+    const rEye = new THREE.Mesh(geo, eMat);
+    rEye.position.set(xSpan, yPos, zPos);
+    parent.add(lEye, rEye);
+    eyes.push({ lEye, rEye, baseLx: -xSpan, baseRx: xSpan, baseY: yPos });
+  };
+
+  const makeThugShades = (parent, yRest = 0.08, zPos = 0.64) => {
+    const sg = new THREE.Group();
+    sg.position.set(0, yRest + 0.52, zPos);
+    sg.userData.restY = yRest;
+    sg.visible = false;
+
+    const frameMat = new THREE.MeshPhysicalMaterial({
+      color: '#07090F',
+      roughness: 0.12,
+      metalness: 0.65,
+      clearcoat: 1.0,
+    });
+    const lensL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.06), frameMat);
+    lensL.position.set(-0.21, 0, 0);
+    const lensR = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.06), frameMat);
+    lensR.position.set(0.21, 0, 0);
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.055, 0.05), frameMat);
+    bridge.position.set(0, 0.035, 0);
+
+    const glintMat = new THREE.MeshBasicMaterial({ color: '#F8FAFC' });
+    const glint1 = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.11, 0.066), glintMat);
+    glint1.position.set(-0.24, 0, 0.005);
+    glint1.rotation.z = -0.35;
+    const glint2 = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.11, 0.066), glintMat);
+    glint2.position.set(0.18, 0, 0.005);
+    glint2.rotation.z = -0.35;
+
+    sg.add(lensL, lensR, bridge, glint1, glint2);
+    parent.add(sg);
+    shades.push(sg);
+  };
+
+  const makeMiniCrown = (parent, yPos = 0.88) => {
+    const cg = new THREE.Group();
+    cg.position.set(0, yPos, 0.05);
+    const cGeo = new THREE.ExtrudeGeometry(createCrownShape(), {
+      depth: 0.14,
+      bevelEnabled: true,
+      bevelThickness: 0.025,
+      bevelSize: 0.02,
+      bevelSegments: 2,
+    });
+    cGeo.center();
+    const cm = new THREE.Mesh(cGeo, goldCrownMat);
+    cm.scale.setScalar(0.68);
+    cg.add(cm);
+    parent.add(cg);
+    crowns.push(cg);
+  };
+
+  // 1) SIGMA MOAI (🗿 Сігма-Моаї)
+  const moaiGroup = new THREE.Group();
+  const moaiSkull = new THREE.Mesh(new THREE.CylinderGeometry(0.50, 0.62, 1.28, 7), stoneMat);
+  moaiSkull.scale.set(0.95, 1, 0.88);
+  moaiSkull.position.y = 0.06;
+  moaiGroup.add(moaiSkull);
+
+  const moaiNose = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.56, 0.34), stoneMat);
+  moaiNose.position.set(0, 0.02, 0.48);
+  moaiNose.rotation.x = -0.22;
+  moaiGroup.add(moaiNose);
+
+  const moaiSockets = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.22, 0.28), stoneDarkMat);
+  moaiSockets.position.set(0, 0.18, 0.36);
+  moaiGroup.add(moaiSockets);
+
+  const moaiLeftBrow = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.11, 0.22), stoneMat);
+  moaiLeftBrow.position.set(-0.22, 0.31, 0.48);
+  moaiLeftBrow.userData.baseY = 0.31;
+  const moaiRightBrow = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.11, 0.22), stoneMat);
+  moaiRightBrow.position.set(0.22, 0.31, 0.48);
+  moaiRightBrow.userData.baseY = 0.31;
+  moaiGroup.add(moaiLeftBrow, moaiRightBrow);
+  leftBrows.push(moaiLeftBrow);
+  rightBrows.push(moaiRightBrow);
+
+  const moaiJaw = new THREE.Group();
+  moaiJaw.position.set(0, -0.42, 0.14);
+  const moaiChin = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.34, 0.68), stoneMat);
+  moaiChin.position.set(0, -0.1, 0.14);
+  const moaiMouth = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.06, 0.1), stoneDarkMat);
+  moaiMouth.position.set(0, 0.06, 0.46);
+  moaiJaw.add(moaiChin, moaiMouth);
+  moaiGroup.add(moaiJaw);
+  jaws.push(moaiJaw);
+
+  makeEyePair(moaiGroup, 0.2, 0.17, 0.48, '#F6E2B3');
+  makeThugShades(moaiGroup, 0.17, 0.61);
+  makeMiniCrown(moaiGroup, 0.88);
+  headGroup.add(moaiGroup);
+
+  // 2) MEME SKULL (💀 Мем-Череп)
+  const skullGroup = new THREE.Group();
+  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.58, 12, 10), boneMat);
+  cranium.scale.set(0.92, 1.05, 0.94);
+  cranium.position.y = 0.12;
+  skullGroup.add(cranium);
+
+  const cheekL = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.24, 0.26), boneMat);
+  cheekL.position.set(-0.28, -0.12, 0.34);
+  const cheekR = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.24, 0.26), boneMat);
+  cheekR.position.set(0.28, -0.12, 0.34);
+  skullGroup.add(cheekL, cheekR);
+
+  const socketL = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.12, 0.16, 12), stoneDarkMat);
+  socketL.rotation.x = Math.PI / 2;
+  socketL.position.set(-0.21, 0.1, 0.44);
+  const socketR = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.12, 0.16, 12), stoneDarkMat);
+  socketR.rotation.x = Math.PI / 2;
+  socketR.position.set(0.21, 0.1, 0.44);
+  const noseHole = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.18, 3), stoneDarkMat);
+  noseHole.position.set(0, -0.08, 0.50);
+  skullGroup.add(socketL, socketR, noseHole);
+
+  const sBrowL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.18), boneMat);
+  sBrowL.position.set(-0.21, 0.26, 0.47);
+  sBrowL.userData.baseY = 0.26;
+  const sBrowR = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.18), boneMat);
+  sBrowR.position.set(0.21, 0.26, 0.47);
+  sBrowR.userData.baseY = 0.26;
+  skullGroup.add(sBrowL, sBrowR);
+  leftBrows.push(sBrowL);
+  rightBrows.push(sBrowR);
+
+  const skullJaw = new THREE.Group();
+  skullJaw.position.set(0, -0.32, 0.12);
+  const sJawBox = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.24, 0.56), boneMat);
+  sJawBox.position.set(0, -0.1, 0.14);
+  const teeth = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.1, 0.08), new THREE.MeshBasicMaterial({ color: '#F8FAFC' }));
+  teeth.position.set(0, 0.04, 0.41);
+  skullJaw.add(sJawBox, teeth);
+  skullGroup.add(skullJaw);
+  jaws.push(skullJaw);
+
+  makeEyePair(skullGroup, 0.21, 0.1, 0.5, '#00F5A0');
+  makeThugShades(skullGroup, 0.11, 0.58);
+  makeMiniCrown(skullGroup, 0.88);
+  skullGroup.visible = false;
+  headGroup.add(skullGroup);
+
+  // 3) NEON CAT DJ (👾 Неон-Кіт DJ)
+  const catGroup = new THREE.Group();
+  const catHead = new THREE.Mesh(new THREE.SphereGeometry(0.56, 16, 12), cyberObsidianMat);
+  catHead.scale.set(1.04, 0.96, 0.95);
+  catGroup.add(catHead);
+
+  const earGeo = new THREE.ConeGeometry(0.22, 0.44, 4);
+  const earInnerMat = new THREE.MeshStandardMaterial({
+    color: '#00F5A0',
+    emissive: '#00F5A0',
+    emissiveIntensity: 1.4,
+  });
+  [-1, 1].forEach((dir) => {
+    const ear = new THREE.Mesh(earGeo, cyberObsidianMat);
+    ear.position.set(dir * 0.38, 0.56, 0.04);
+    ear.rotation.z = -dir * 0.34;
+    ear.rotation.y = Math.PI / 4;
+    const earNeon = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.26, 3), earInnerMat);
+    earNeon.position.set(dir * 0.37, 0.54, 0.12);
+    earNeon.rotation.z = -dir * 0.34;
+    catGroup.add(ear, earNeon);
+  });
+
+  // Glowing DJ Headphones
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.055, 10, 24, Math.PI), goldCrownMat);
+  band.position.y = 0.04;
+  catGroup.add(band);
+  [-1, 1].forEach((dir) => {
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.14, 16), goldCrownMat);
+    cup.rotation.z = Math.PI / 2;
+    cup.position.set(dir * 0.62, 0.02, 0.04);
+    const cupGlow = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.024, 8, 18), earInnerMat);
+    cupGlow.rotation.y = Math.PI / 2;
+    cupGlow.position.set(dir * 0.695, 0.02, 0.04);
+    catGroup.add(cup, cupGlow);
+  });
+
+  const cBrowL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.1), earInnerMat);
+  cBrowL.position.set(-0.2, 0.22, 0.52);
+  cBrowL.userData.baseY = 0.22;
+  const cBrowR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.1), earInnerMat);
+  cBrowR.position.set(0.2, 0.22, 0.52);
+  cBrowR.userData.baseY = 0.22;
+  catGroup.add(cBrowL, cBrowR);
+  leftBrows.push(cBrowL);
+  rightBrows.push(cBrowR);
+
+  const catJaw = new THREE.Group();
+  catJaw.position.set(0, -0.26, 0.16);
+  const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.16, 0.34), cyberObsidianMat);
+  muzzle.position.set(0, -0.04, 0.26);
+  catJaw.add(muzzle);
+  catGroup.add(catJaw);
+  jaws.push(catJaw);
+
+  makeEyePair(catGroup, 0.2, 0.06, 0.53, '#38BDF8');
+  makeThugShades(catGroup, 0.06, 0.61);
+  makeMiniCrown(catGroup, 0.86);
+  catGroup.visible = false;
+  headGroup.add(catGroup);
+
+  return {
+    root,
+    headGroup,
+    variants: { moai: moaiGroup, skull: skullGroup, cat: catGroup },
+    rightBrows,
+    leftBrows,
+    jaws,
+    shades,
+    crowns,
+    eyeMats,
+    eyes,
+  };
 }
 
 function createFloorGlowTexture() {
@@ -298,6 +748,12 @@ export default function Studio3D({
   layoutKey = '',
   spinnerAvatarUrl = '',
   spinnerNickname = '',
+  mascotType = 'moai',
+  lastMissTs = 0,
+  wrongStreak = 0,
+  lastGiftTs = 0,
+  lastBankruptTs = 0,
+  musicPlaying = false,
   godMode = false,
   blitzActive = false,
   feverActive = false,
@@ -311,6 +767,12 @@ export default function Studio3D({
     revealedLetters,
     activeEvent,
     activeMemeTrigger,
+    mascotType,
+    lastMissTs,
+    wrongStreak,
+    lastGiftTs,
+    lastBankruptTs,
+    musicPlaying,
     godMode,
     blitzActive,
     feverActive,
@@ -326,6 +788,12 @@ export default function Studio3D({
       revealedLetters,
       activeEvent,
       activeMemeTrigger,
+      mascotType,
+      lastMissTs,
+      wrongStreak,
+      lastGiftTs,
+      lastBankruptTs,
+      musicPlaying,
       godMode,
       blitzActive,
       feverActive,
@@ -339,6 +807,12 @@ export default function Studio3D({
     revealedLetters,
     activeEvent,
     activeMemeTrigger,
+    mascotType,
+    lastMissTs,
+    wrongStreak,
+    lastGiftTs,
+    lastBankruptTs,
+    musicPlaying,
     godMode,
     blitzActive,
     feverActive,
@@ -375,14 +849,11 @@ export default function Studio3D({
     renderer.toneMappingExposure = 0.84;
     container.appendChild(renderer.domElement);
 
-    // Real Metallic Studio Reflections via PMREMGenerator + RoomEnvironment
-    const pmremGenerator = new THREE.PMREMGenerator(renderer);
-    const roomEnv = new RoomEnvironment();
-    const envRT = pmremGenerator.fromScene(roomEnv, 0.04);
+    // Unreal-Style Studio HDR Lighting (3 softboxes + gold rim + sapphire fill)
+    const envRT = createStudioEnvTexture(renderer);
     scene.environment = envRT.texture;
-    scene.environmentIntensity = 0.48;
-    roomEnv.dispose();
-    pmremGenerator.dispose();
+    scene.environmentIntensity = 0.72;
+    const brushedMetalMaps = createBrushedMetalMaps();
 
     // Ultra-delicate Surgical Bloom (0.18, 0.22, 0.96): crisp glints only, zero halo
     const composer = new EffectComposer(renderer);
@@ -450,9 +921,10 @@ export default function Studio3D({
     const floorPlane = new THREE.Mesh(
       new THREE.PlaneGeometry(36, 36),
       new THREE.MeshStandardMaterial({
-        color: '#04060d',
-        roughness: 0.2,
-        metalness: 0.88,
+        color: '#03050c',
+        roughness: 0.88,
+        metalness: 0.05,
+        envMapIntensity: 0.04,
       })
     );
     floorPlane.rotation.x = -Math.PI / 2;
@@ -461,11 +933,11 @@ export default function Studio3D({
 
     const floorGlowTex = createFloorGlowTexture();
     const floorGlow = new THREE.Mesh(
-      new THREE.PlaneGeometry(11, 11),
+      new THREE.PlaneGeometry(10, 10),
       new THREE.MeshBasicMaterial({
         map: floorGlowTex,
         transparent: true,
-        opacity: 0.35,
+        opacity: 0.14,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
       })
@@ -518,20 +990,67 @@ export default function Studio3D({
     }
 
     const closedBevelMat = new THREE.MeshPhysicalMaterial({
-      color: '#151E38',
-      metalness: 0.88,
-      roughness: 0.24,
-      clearcoat: 0.72,
-      clearcoatRoughness: 0.18,
+      color: '#11182E',
+      metalness: 0.90,
+      roughness: 0.25,
+      roughnessMap: brushedMetalMaps.roughnessMap,
+      bumpMap: brushedMetalMaps.bumpMap,
+      bumpScale: 0.01,
+      clearcoat: 0.78,
+      clearcoatRoughness: 0.16,
     });
     const openGoldBevelMat = new THREE.MeshPhysicalMaterial({
-      color: '#D8B46A',
+      color: '#DFB664',
       emissive: '#5C4316',
-      emissiveIntensity: 0.2,
-      metalness: 0.88,
-      roughness: 0.22,
-      clearcoat: 0.82,
-      clearcoatRoughness: 0.14,
+      emissiveIntensity: 0.22,
+      metalness: 0.93,
+      roughness: 0.20,
+      roughnessMap: brushedMetalMaps.roughnessMap,
+      bumpMap: brushedMetalMaps.bumpMap,
+      bumpScale: 0.008,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.12,
+    });
+
+    // Living Procedural 3D Mascot in Studio Background (visible from frame 1, zero overlap)
+    const mascotRig = buildMascotRig(brushedMetalMaps);
+    mascotRig.root.position.set(1.78, -0.1, -2.35);
+    mascotRig.root.rotation.y = -0.34;
+    mascotRig.root.scale.setScalar(0.58);
+    scene.add(mascotRig.root);
+
+    const mascotRimLight = new THREE.PointLight('#F2C879', 5.2, 7.5, 1.5);
+    mascotRimLight.position.set(2.55, 1.05, -1.35);
+    scene.add(mascotRimLight);
+
+    // 6 PBR Orbiting Gold Coins around outer flanks
+    const coinGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.032, 20);
+    const coinRimGeo = new THREE.TorusGeometry(0.15, 0.018, 8, 20);
+    const coinMat = new THREE.MeshStandardMaterial({
+      color: '#DFB664',
+      emissive: '#4A340E',
+      emissiveIntensity: 0.22,
+      metalness: 0.94,
+      roughness: 0.2,
+      roughnessMap: brushedMetalMaps.roughnessMap,
+    });
+    const coinSpecs = [
+      { bx: -2.05, by: 0.35, bz: -2.6, rx: 0.18, ry: 0.22, sp: 1.1, ph: 0.0 },
+      { bx: -1.85, by: -1.45, bz: -2.9, rx: 0.14, ry: 0.26, sp: 0.9, ph: 1.3 },
+      { bx: -2.15, by: 1.85, bz: -3.2, rx: 0.2, ry: 0.18, sp: 1.25, ph: 2.4 },
+      { bx: 2.15, by: 1.45, bz: -3.0, rx: 0.16, ry: 0.24, sp: 1.05, ph: 3.1 },
+      { bx: 2.02, by: -1.65, bz: -2.7, rx: 0.18, ry: 0.2, sp: 0.95, ph: 4.5 },
+      { bx: 1.92, by: -2.55, bz: -2.5, rx: 0.14, ry: 0.28, sp: 1.18, ph: 5.4 },
+    ];
+    const coinMeshes = coinSpecs.map((spec) => {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(coinGeo, coinMat);
+      body.rotation.x = Math.PI / 2;
+      const rim = new THREE.Mesh(coinRimGeo, coinMat);
+      g.add(body, rim);
+      g.position.set(spec.bx, spec.by, spec.bz);
+      scene.add(g);
+      return { group: g, spec };
     });
 
     const sparks = [];
@@ -616,47 +1135,55 @@ export default function Studio3D({
     }
 
     // =========================================================
-    // 3D WHEEL OF CHAOS (Bound strictly to #slot-3d-wheel)
+    // 3D WHEEL OF CHAOS (Unreal-Style Millimeter Engineering)
     // =========================================================
     const wheelAnchor = new THREE.Group();
-    wheelAnchor.rotation.x = -0.43; // ~24.5 deg depth perspective
-    wheelAnchor.rotation.y = 0.09;
+    wheelAnchor.rotation.x = -0.43; // ~24.5 deg cinematic depth perspective
+    wheelAnchor.rotation.y = 0.085;
     scene.add(wheelAnchor);
 
     const wheelSpinner = new THREE.Group();
     wheelAnchor.add(wheelSpinner);
 
+    const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy?.() || 8);
+    const maxTexSize = renderer.capabilities?.maxTextureSize || 2048;
+    const wheelTexSize = maxTexSize >= 4096 ? 4096 : 2048;
+
     const wheelCanvas = document.createElement('canvas');
-    drawWheelCanvas(wheelCanvas);
+    drawWheelCanvas(wheelCanvas, wheelTexSize);
     const wheelTex = new THREE.CanvasTexture(wheelCanvas);
     wheelTex.colorSpace = THREE.SRGBColorSpace;
-    wheelTex.anisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy?.() || 8);
+    wheelTex.generateMipmaps = true;
+    wheelTex.minFilter = THREE.LinearMipmapLinearFilter;
+    wheelTex.magFilter = THREE.LinearFilter;
+    wheelTex.anisotropy = maxAniso;
 
+    const wheelRoughTex = drawWheelRoughnessMap();
     const wheelRadius = 2.18;
 
     const wheelFace = new THREE.Mesh(
       new THREE.CircleGeometry(wheelRadius, 72),
       new THREE.MeshPhysicalMaterial({
         map: wheelTex,
+        roughnessMap: wheelRoughTex,
         color: '#FFFFFF',
         emissive: '#000000',
         emissiveIntensity: 0,
-        roughness: 0.44,
-        metalness: 0.08,
-        clearcoat: 0.45,
-        clearcoatRoughness: 0.25,
-        envMapIntensity: 0.22,
+        roughness: 0.56,
+        metalness: 0.12,
+        clearcoat: 0.55,
+        clearcoatRoughness: 0.22,
+        envMapIntensity: 0.34,
         toneMapped: true,
       })
     );
     wheelFace.position.z = 0.36;
     wheelSpinner.add(wheelFace);
 
-    // 12 Crisp Dynamic Upright Sector Decals (never upside-down regardless of wheel rotation!)
+    // 12 Crisp Upright Anti-Glare Sector Decals (never upside-down regardless of wheel rotation!)
     const sectorStep = (Math.PI * 2) / WHEEL_SECTORS.length;
-    const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy?.() || 8);
-    const labelDecalGeo = new THREE.PlaneGeometry(1.06, 0.33);
-    const iconDecalGeo = new THREE.PlaneGeometry(0.30, 0.30);
+    const labelDecalGeo = new THREE.PlaneGeometry(1.12, 0.35);
+    const iconDecalGeo = new THREE.PlaneGeometry(0.32, 0.32);
     const sectorDecals = WHEEL_SECTORS.map((sec, i) => {
       const localTheta = Math.PI / 2 - (i + 0.5) * sectorStep;
 
@@ -664,6 +1191,9 @@ export default function Studio3D({
       drawSectorLabelCanvas(labelCanvas, sec);
       const labelTex = new THREE.CanvasTexture(labelCanvas);
       labelTex.colorSpace = THREE.SRGBColorSpace;
+      labelTex.generateMipmaps = true;
+      labelTex.minFilter = THREE.LinearMipmapLinearFilter;
+      labelTex.magFilter = THREE.LinearFilter;
       labelTex.anisotropy = maxAniso;
       const labelMesh = new THREE.Mesh(
         labelDecalGeo,
@@ -675,8 +1205,8 @@ export default function Studio3D({
           toneMapped: true,
         })
       );
-      const rLabel = 1.56;
-      labelMesh.position.set(Math.cos(localTheta) * rLabel, Math.sin(localTheta) * rLabel, 0.372);
+      const rLabel = 1.54;
+      labelMesh.position.set(Math.cos(localTheta) * rLabel, Math.sin(localTheta) * rLabel, 0.376);
       labelMesh.rotation.z = localTheta;
       wheelSpinner.add(labelMesh);
 
@@ -684,6 +1214,9 @@ export default function Studio3D({
       drawSectorIconCanvas(iconCanvas, sec);
       const iconTex = new THREE.CanvasTexture(iconCanvas);
       iconTex.colorSpace = THREE.SRGBColorSpace;
+      iconTex.generateMipmaps = true;
+      iconTex.minFilter = THREE.LinearMipmapLinearFilter;
+      iconTex.magFilter = THREE.LinearFilter;
       iconTex.anisotropy = maxAniso;
       const iconMesh = new THREE.Mesh(
         iconDecalGeo,
@@ -695,8 +1228,8 @@ export default function Studio3D({
           toneMapped: true,
         })
       );
-      const rIcon = 0.89;
-      iconMesh.position.set(Math.cos(localTheta) * rIcon, Math.sin(localTheta) * rIcon, 0.373);
+      const rIcon = 0.88;
+      iconMesh.position.set(Math.cos(localTheta) * rIcon, Math.sin(localTheta) * rIcon, 0.377);
       wheelSpinner.add(iconMesh);
 
       return { sec, localTheta, labelCanvas, labelTex, labelMesh, iconTex, iconMesh };
@@ -725,84 +1258,118 @@ export default function Studio3D({
       new THREE.RingGeometry(0.68, wheelRadius - 0.02, 24, 1, Math.PI / 2 - sectorStep, sectorStep),
       sectorHighlightMat
     );
-    sectorHighlightMesh.position.z = 0.368;
+    sectorHighlightMesh.position.z = 0.37;
     sectorHighlightMesh.visible = false;
     wheelSpinner.add(sectorHighlightMesh);
 
     const darkTitaniumMat = new THREE.MeshStandardMaterial({
-      color: '#141C32',
-      roughness: 0.25,
+      color: '#12182C',
+      roughness: 0.30,
       metalness: 0.92,
+      roughnessMap: brushedMetalMaps.roughnessMap,
+      bumpMap: brushedMetalMaps.bumpMap,
+      bumpScale: 0.012,
     });
 
     const wheelDrum = new THREE.Mesh(
-      new THREE.CylinderGeometry(wheelRadius + 0.16, wheelRadius + 0.34, 0.96, 72),
+      new THREE.CylinderGeometry(wheelRadius + 0.16, wheelRadius + 0.36, 0.98, 72),
       darkTitaniumMat
     );
     wheelDrum.rotation.x = Math.PI / 2;
     wheelDrum.position.z = -0.18;
     wheelSpinner.add(wheelDrum);
 
-    // Outer dark-titanium structural ring for multi-layer depth
+    // Inner dark contact shadow cavity separating rim bezel from disc face
+    const shadowGrooveRing = new THREE.Mesh(
+      new THREE.TorusGeometry(wheelRadius + 0.01, 0.036, 12, 72),
+      new THREE.MeshBasicMaterial({ color: '#03040A', toneMapped: true })
+    );
+    shadowGrooveRing.position.z = 0.355;
+    wheelSpinner.add(shadowGrooveRing);
+
+    // Outer anodized dark-titanium structural ring
     const wheelTitaniumFrame = new THREE.Mesh(
-      new THREE.TorusGeometry(wheelRadius + 0.22, 0.085, 20, 72),
+      new THREE.TorusGeometry(wheelRadius + 0.23, 0.088, 20, 72),
       darkTitaniumMat
     );
     wheelTitaniumFrame.position.z = 0.27;
     wheelSpinner.add(wheelTitaniumFrame);
 
     const goldRimMat = new THREE.MeshStandardMaterial({
-      color: '#D8B46A',
-      emissive: '#261C0A',
+      color: '#DFB664',
+      emissive: '#221807',
       emissiveIntensity: 0.02,
-      roughness: 0.26,
-      metalness: 0.88,
+      roughness: 0.22,
+      metalness: 0.94,
+      roughnessMap: brushedMetalMaps.roughnessMap,
+      bumpMap: brushedMetalMaps.bumpMap,
+      bumpScale: 0.01,
     });
     const wheelOuterBezel = new THREE.Mesh(
-      new THREE.TorusGeometry(wheelRadius + 0.1, 0.088, 20, 72),
+      new THREE.TorusGeometry(wheelRadius + 0.105, 0.09, 22, 72),
       goldRimMat
     );
     wheelOuterBezel.position.z = 0.31;
     wheelSpinner.add(wheelOuterBezel);
 
-    // Second stepped inner gold bevel lip for crisp metallic framing
+    // Second stepped inner brushed gold bevel lip
     const wheelStepBezel = new THREE.Mesh(
-      new THREE.TorusGeometry(wheelRadius + 0.012, 0.044, 16, 72),
+      new THREE.TorusGeometry(wheelRadius + 0.016, 0.044, 16, 72),
       goldRimMat
     );
-    wheelStepBezel.position.z = 0.37;
+    wheelStepBezel.position.z = 0.375;
     wheelSpinner.add(wheelStepBezel);
 
     const wheelMidBezel = new THREE.Mesh(
-      new THREE.TorusGeometry(wheelRadius + 0.21, 0.044, 14, 72),
+      new THREE.TorusGeometry(wheelRadius + 0.21, 0.045, 14, 72),
       goldRimMat
     );
     wheelMidBezel.position.z = -0.14;
     wheelSpinner.add(wheelMidBezel);
 
     const wheelBackBezel = new THREE.Mesh(
-      new THREE.TorusGeometry(wheelRadius + 0.31, 0.064, 14, 72),
+      new THREE.TorusGeometry(wheelRadius + 0.32, 0.066, 14, 72),
       goldRimMat
     );
     wheelBackBezel.position.z = -0.58;
     wheelSpinner.add(wheelBackBezel);
 
-    // 12 Volumetric Metallic Sector Spoke Dividers
+    // 12 Beveled Metallic Spoke Ribs with raised crest
     const spokeLen = wheelRadius - 0.65;
-    const spokeGeo = new THREE.BoxGeometry(0.028, spokeLen, 0.034);
+    const spokeGeo = new THREE.BoxGeometry(0.036, spokeLen, 0.036);
+    const spokeCrestGeo = new THREE.BoxGeometry(0.014, spokeLen, 0.046);
     const spokeMidR = 0.64 + spokeLen / 2;
     for (let i = 0; i < WHEEL_SECTORS.length; i++) {
       const phi = (i * Math.PI * 2) / WHEEL_SECTORS.length;
+      const sx = Math.sin(phi) * spokeMidR;
+      const sy = Math.cos(phi) * spokeMidR;
+
       const spoke = new THREE.Mesh(spokeGeo, goldRimMat);
-      spoke.position.set(Math.sin(phi) * spokeMidR, Math.cos(phi) * spokeMidR, 0.375);
+      spoke.position.set(sx, sy, 0.375);
       spoke.rotation.z = -phi;
       wheelSpinner.add(spoke);
+
+      const crest = new THREE.Mesh(spokeCrestGeo, goldRimMat);
+      crest.position.set(sx, sy, 0.382);
+      crest.rotation.z = -phi;
+      wheelSpinner.add(crest);
     }
 
-    // 24 Volumetric LED Bulbs inside Dark Sockets (Restrained warm satin glow)
+    // 24 Volumetric Glass-Domed LED Bulbs in Machined Dark Sockets
     const bulbCount = 24;
-    const socketGeo = new THREE.CylinderGeometry(0.058, 0.066, 0.044, 12);
-    const bulbGeo = new THREE.SphereGeometry(0.038, 12, 12);
+    const socketGeo = new THREE.CylinderGeometry(0.06, 0.068, 0.046, 14);
+    const bulbGeo = new THREE.SphereGeometry(0.034, 12, 10);
+    const glassDomeGeo = new THREE.SphereGeometry(0.046, 12, 10);
+    const glassDomeMat = new THREE.MeshPhysicalMaterial({
+      color: '#FFFFFF',
+      transparent: true,
+      opacity: 0.32,
+      roughness: 0.05,
+      metalness: 0.1,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      depthWrite: false,
+    });
     const bulbMeshes = [];
     for (let i = 0; i < bulbCount; i++) {
       const phi = (i * Math.PI * 2) / bulbCount;
@@ -811,7 +1378,7 @@ export default function Studio3D({
 
       const socket = new THREE.Mesh(socketGeo, darkTitaniumMat);
       socket.rotation.x = Math.PI / 2;
-      socket.position.set(bx, by, 0.382);
+      socket.position.set(bx, by, 0.384);
       wheelSpinner.add(socket);
 
       const bMat = new THREE.MeshStandardMaterial({
@@ -825,54 +1392,69 @@ export default function Studio3D({
       bulb.position.set(bx, by, 0.408);
       wheelSpinner.add(bulb);
       bulbMeshes.push(bulb);
+
+      const dome = new THREE.Mesh(glassDomeGeo, glassDomeMat);
+      dome.position.set(bx, by, 0.412);
+      wheelSpinner.add(dome);
     }
 
-    // 12 Satin Chrome-Gold Metallic Pegs strictly on the 12 sector borders
+    // 12 Turned Chrome Pegs w/ Machined Base Washers on sector borders
     const pegCount = 12;
-    const pegGeo = new THREE.CylinderGeometry(0.038, 0.05, 0.25, 14);
-    const pegMat = new THREE.MeshStandardMaterial({
-      color: '#E7CFA0',
+    const pegWasherGeo = new THREE.CylinderGeometry(0.066, 0.074, 0.028, 16);
+    const pegGeo = new THREE.CylinderGeometry(0.04, 0.052, 0.27, 16);
+    const pegCapGeo = new THREE.SphereGeometry(0.041, 12, 10);
+    const chromePegMat = new THREE.MeshStandardMaterial({
+      color: '#F1E8D6',
       emissive: '#000000',
       emissiveIntensity: 0,
-      roughness: 0.18,
-      metalness: 0.94,
+      roughness: 0.14,
+      metalness: 0.97,
+      roughnessMap: brushedMetalMaps.roughnessMap,
     });
     for (let i = 0; i < pegCount; i++) {
       const phi = (i * Math.PI * 2) / pegCount;
-      const peg = new THREE.Mesh(pegGeo, pegMat);
+      const px = Math.sin(phi) * (wheelRadius - 0.024);
+      const py = Math.cos(phi) * (wheelRadius - 0.024);
+
+      const washer = new THREE.Mesh(pegWasherGeo, goldRimMat);
+      washer.rotation.x = Math.PI / 2;
+      washer.position.set(px, py, 0.382);
+      wheelSpinner.add(washer);
+
+      const peg = new THREE.Mesh(pegGeo, chromePegMat);
       peg.rotation.x = Math.PI / 2;
-      peg.position.set(
-        Math.sin(phi) * (wheelRadius - 0.025),
-        Math.cos(phi) * (wheelRadius - 0.025),
-        0.41
-      );
+      peg.position.set(px, py, 0.43);
       wheelSpinner.add(peg);
+
+      const cap = new THREE.Mesh(pegCapGeo, chromePegMat);
+      cap.position.set(px, py, 0.56);
+      wheelSpinner.add(cap);
     }
 
-    // Crystal-Clear Bloom-Proof Center 3D Medallion (ZERO glare on face!)
+    // Crystal-Clear Zero-Glare Center 3D Medallion
     const medallionGroup = new THREE.Group();
     medallionGroup.position.z = 0.415;
     wheelAnchor.add(medallionGroup);
 
     const medallionHousing = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.64, 0.68, 0.18, 48),
+      new THREE.CylinderGeometry(0.65, 0.69, 0.19, 48),
       darkTitaniumMat
     );
     medallionHousing.rotation.x = Math.PI / 2;
     medallionGroup.add(medallionHousing);
 
     const avatarContrastRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.555, 0.612, 56),
-      new THREE.MeshBasicMaterial({ color: '#04060d', toneMapped: true })
+      new THREE.RingGeometry(0.555, 0.616, 56),
+      new THREE.MeshBasicMaterial({ color: '#03050B', toneMapped: true })
     );
-    avatarContrastRing.position.z = 0.102;
+    avatarContrastRing.position.z = 0.104;
     medallionGroup.add(avatarContrastRing);
 
     const avatarGoldRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.615, 0.024, 16, 56),
+      new THREE.TorusGeometry(0.62, 0.026, 16, 56),
       goldRimMat
     );
-    avatarGoldRing.position.z = 0.104;
+    avatarGoldRing.position.z = 0.108;
     medallionGroup.add(avatarGoldRing);
 
     const avatarFallbackTex = createFallbackAvatarTexture('3D');
@@ -881,24 +1463,37 @@ export default function Studio3D({
       color: '#FFFFFF',
       emissive: '#000000',
       emissiveIntensity: 0,
-      roughness: 0.85,
+      roughness: 0.9,
       metalness: 0.0,
-      envMapIntensity: 0.04,
+      envMapIntensity: 0.02,
       toneMapped: true,
     });
     const avatarDisc = new THREE.Mesh(new THREE.CircleGeometry(0.56, 56), avatarMat);
-    avatarDisc.position.z = 0.1;
+    avatarDisc.position.z = 0.102;
     medallionGroup.add(avatarDisc);
+
+    // Subtle glass catchlight strictly along the outer edge (zero glare over the center face)
+    const avatarEdgeGlint = new THREE.Mesh(
+      new THREE.RingGeometry(0.525, 0.56, 56),
+      new THREE.MeshBasicMaterial({
+        color: '#FFFFFF',
+        transparent: true,
+        opacity: 0.11,
+        depthWrite: false,
+      })
+    );
+    avatarEdgeGlint.position.z = 0.106;
+    medallionGroup.add(avatarEdgeGlint);
 
     const voiceRingMat = new THREE.MeshStandardMaterial({
       color: '#D8B46A',
       emissive: '#B68A3E',
       emissiveIntensity: 0.28,
-      roughness: 0.24,
-      metalness: 0.88,
+      roughness: 0.22,
+      metalness: 0.9,
     });
-    const voiceRing = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.028, 16, 56), voiceRingMat);
-    voiceRing.position.z = 0.092;
+    const voiceRing = new THREE.Mesh(new THREE.TorusGeometry(0.665, 0.03, 16, 56), voiceRingMat);
+    voiceRing.position.z = 0.094;
     medallionGroup.add(voiceRing);
 
     // Floating Rotating 3D Satin-Gold Crown over center medallion during King of Stream!
@@ -920,47 +1515,60 @@ export default function Studio3D({
         roughness: 0.2,
       })
     );
-    kingCrownMesh.position.set(0, 1.04, 0.25);
+    kingCrownMesh.position.set(0, 1.06, 0.25);
     kingCrownMesh.visible = false;
     medallionGroup.add(kingCrownMesh);
 
-    // Volumetric 3D Ruby-Lit Top Flapper Pointer
+    // Jeweler's Hinged Gold Bracket & Backlit Faceted Ruby Pointer
+    const pointerBracketBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.16, 0.19, 0.16, 20),
+      darkTitaniumMat
+    );
+    pointerBracketBase.rotation.x = Math.PI / 2;
+    pointerBracketBase.position.set(0, wheelRadius + 0.25, 0.42);
+    wheelAnchor.add(pointerBracketBase);
+
     const pointerPivot = new THREE.Group();
-    pointerPivot.position.set(0, wheelRadius + 0.22, 0.47);
+    pointerPivot.position.set(0, wheelRadius + 0.24, 0.5);
     wheelAnchor.add(pointerPivot);
 
     const pointerShape = new THREE.Shape();
-    pointerShape.moveTo(-0.16, 0.2);
-    pointerShape.lineTo(0.16, 0.2);
-    pointerShape.lineTo(0, -0.38);
+    pointerShape.moveTo(-0.17, 0.2);
+    pointerShape.lineTo(0.17, 0.2);
+    pointerShape.lineTo(0, -0.4);
     pointerShape.closePath();
     const pointerGeo = new THREE.ExtrudeGeometry(pointerShape, {
-      depth: 0.1,
+      depth: 0.11,
       bevelEnabled: true,
-      bevelThickness: 0.025,
-      bevelSize: 0.025,
+      bevelThickness: 0.028,
+      bevelSize: 0.026,
       bevelSegments: 2,
     });
-    const pointerGoldMat = new THREE.MeshStandardMaterial({
-      color: '#D8B46A',
-      roughness: 0.22,
-      metalness: 0.9,
-    });
-    const pointerMesh = new THREE.Mesh(pointerGeo, pointerGoldMat);
-    pointerMesh.position.z = -0.05;
+    const pointerMesh = new THREE.Mesh(pointerGeo, goldRimMat);
+    pointerMesh.position.z = -0.055;
     pointerPivot.add(pointerMesh);
 
+    const pointerHingeCap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.068, 0.068, 0.08, 16),
+      chromePegMat
+    );
+    pointerHingeCap.rotation.x = Math.PI / 2;
+    pointerHingeCap.position.set(0, 0.11, 0.06);
+    pointerPivot.add(pointerHingeCap);
+
     const pointerRuby = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.085, 0),
-      new THREE.MeshStandardMaterial({
-        color: '#E11D48',
+      new THREE.OctahedronGeometry(0.095, 0),
+      new THREE.MeshPhysicalMaterial({
+        color: '#FF2A54',
         emissive: '#E11D48',
-        emissiveIntensity: 2.1,
-        roughness: 0.12,
-        metalness: 0.2,
+        emissiveIntensity: 1.7,
+        roughness: 0.08,
+        metalness: 0.15,
+        clearcoat: 1.0,
       })
     );
-    pointerRuby.position.set(0, -0.04, 0.06);
+    pointerRuby.scale.set(0.95, 1.35, 0.85);
+    pointerRuby.position.set(0, -0.05, 0.068);
     pointerPivot.add(pointerRuby);
 
     // =========================================================
@@ -1063,7 +1671,8 @@ export default function Studio3D({
       lastWordSig = sig;
 
       while (boardGroup.children.length > 0) {
-        boardGroup.remove(boardGroup.children[0]);
+        const child = boardGroup.children[0];
+        boardGroup.remove(child);
       }
       tileMeshes.length = 0;
 
@@ -1072,12 +1681,12 @@ export default function Studio3D({
       const row2Count = twoRows ? len - row1Count : 0;
       const maxCols = Math.max(row1Count, row2Count);
 
-      const safeW = Math.max(1.5, availBoardW * 0.90);
-      const safeH = Math.max(0.45, availBoardH * 0.78);
-      const gap = 0.085;
+      const safeW = Math.max(1.6, availBoardW * 0.96);
+      const safeH = Math.max(0.44, availBoardH * (twoRows ? 0.78 : 0.86));
+      const gap = 0.07;
       const tileSizeByW = (safeW - gap * (maxCols - 1)) / maxCols;
-      const tileSizeByH = twoRows ? (safeH - gap * 1.15) / 2 : safeH;
-      const tileSize = Math.max(0.24, Math.min(0.80, tileSizeByW, tileSizeByH));
+      const tileSizeByH = twoRows ? (safeH - gap * 1.12) / 2 : safeH;
+      const tileSize = Math.max(0.27, Math.min(0.94, tileSizeByW, tileSizeByH));
 
       const frameShape = createRoundedSquareShape(tileSize, tileSize * 0.14);
       const frameGeo = new THREE.ExtrudeGeometry(frameShape, {
@@ -1089,6 +1698,7 @@ export default function Studio3D({
       });
       frameGeo.center();
 
+      const ledEdgesGeo = new THREE.EdgesGeometry(frameGeo, 24);
       const plateSize = tileSize * 0.88;
       const plateGeo = new THREE.PlaneGeometry(plateSize, plateSize);
       const zOffset = tileSize * 0.155;
@@ -1115,6 +1725,15 @@ export default function Studio3D({
         const frameMesh = new THREE.Mesh(frameGeo, isOpen ? openGoldBevelMat : closedBevelMat);
         tileGroup.add(frameMesh);
 
+        const ledMat = new THREE.LineBasicMaterial({
+          color: isOpen ? '#F6E2B3' : '#314068',
+          transparent: true,
+          opacity: isOpen ? 0.82 : 0.42,
+        });
+        const ledBorder = new THREE.LineSegments(ledEdgesGeo, ledMat);
+        ledBorder.scale.setScalar(1.008);
+        tileGroup.add(ledBorder);
+
         const frontPlate = new THREE.Mesh(
           plateGeo,
           new THREE.MeshBasicMaterial({
@@ -1138,6 +1757,7 @@ export default function Studio3D({
         tileMeshes.push({
           group: tileGroup,
           frameMesh,
+          ledMat,
           frontPlate,
           backPlate,
           revealed: isOpen,
@@ -1146,6 +1766,7 @@ export default function Studio3D({
           currentRotY: isOpen ? Math.PI : 0,
           rotVel: 0,
           popZ: 0,
+          shimmer: 0,
         });
       }
     }
@@ -1175,18 +1796,27 @@ export default function Studio3D({
 
       boardGroup.position.set(0, boardWorldY, 0);
 
-      // Total wheel + outer titanium bezel + top pointer crystal height in local units (~5.20 with perspective)
-      const wheelDiameterH = 5.20;
-      const wheelDiameterW = wheelRadius * 2 + 0.52;
+      // Full projected wheel height incl. top ruby bracket & tilted rim (~5.26 units)
+      const wheelDiameterH = 5.26;
+      const wheelDiameterW = wheelRadius * 2 + 0.56;
       const wheelScale = Math.max(
-        0.34,
+        0.36,
         Math.min(
-          (wheelSlot.maxH * 0.96) / wheelDiameterH,
+          (wheelSlot.maxH * 0.95) / wheelDiameterH,
           (wheelSlot.maxW * 0.97) / wheelDiameterW
         )
       );
-      wheelAnchor.position.set(0, wheelWorldY - 0.08 * wheelScale, 0);
+      wheelAnchor.position.set(0, wheelWorldY - 0.05 * wheelScale, 0);
       wheelAnchor.scale.setScalar(wheelScale);
+
+      // Place living 3D mascot clearly in studio flank beside top-right rim of wheel
+      const wheelScreenR = wheelRadius * wheelScale;
+      const mascotScale = Math.max(0.42, Math.min(0.68, wheelScale * 0.82));
+      const mascotX = Math.min(viewWidth * 0.43, wheelScreenR * 0.94 + 0.34);
+      const mascotY = Math.max(-0.55, Math.min(0.32, wheelAnchor.position.y + wheelScreenR * 0.72));
+      mascotRig.root.position.set(mascotX, mascotY, -2.25);
+      mascotRig.root.scale.setScalar(mascotScale);
+      mascotRimLight.position.set(mascotX + 0.85, mascotY + 1.1, -1.25);
 
       rebuildBoardGeometry();
     }
@@ -1210,6 +1840,7 @@ export default function Studio3D({
           tile.currentRotY = 0;
           tile.rotVel = 0;
           tile.popZ = 0;
+          tile.shimmer = 0;
           tile.group.rotation.y = 0;
           tile.frameMesh.material = closedBevelMat;
           tile.frontPlate.material.map = getCachedTileTexture('', false, isGold);
@@ -1218,14 +1849,16 @@ export default function Studio3D({
           tile.revealed = true;
           tile.letter = ch;
           tile.targetRotY = Math.PI;
-          tile.popZ = 0.54;
+          tile.rotVel = -3.4; // crisp micro-windup before 180-deg overshoot flip
+          tile.popZ = 0.58;
+          tile.shimmer = 1.0;
           tile.frameMesh.material = openGoldBevelMat;
           tile.backPlate.material.map = getCachedTileTexture(ch, true, isGold);
           tile.backPlate.material.needsUpdate = true;
 
           const worldPos = new THREE.Vector3();
           tile.group.getWorldPosition(worldPos);
-          spawnSparks(worldPos, '#FFE07D', 18);
+          spawnSparks(worldPos, '#FFE07D', 20);
         } else if (shouldOpen && isGold) {
           tile.backPlate.material.map = getCachedTileTexture(ch, true, true);
           tile.backPlate.material.needsUpdate = true;
@@ -1236,12 +1869,12 @@ export default function Studio3D({
     // Explicitly wait for Montserrat + Unbounded + Manrope before re-rendering canvas textures!
     if (document.fonts?.load) {
       Promise.all([
-        document.fonts.load('900 72px "Montserrat"').catch(() => {}),
+        document.fonts.load('900 112px "Montserrat"').catch(() => {}),
         document.fonts.load('800 264px "Unbounded"').catch(() => {}),
         document.fonts.load('600 18px "Manrope"').catch(() => {}),
         document.fonts.ready,
       ]).then(() => {
-        drawWheelCanvas(wheelCanvas);
+        drawWheelCanvas(wheelCanvas, wheelTexSize);
         wheelTex.needsUpdate = true;
         sectorDecals.forEach((d) => {
           drawSectorLabelCanvas(d.labelCanvas, d.sec);
@@ -1308,6 +1941,9 @@ export default function Studio3D({
     let goldFlashTimer = 0;
     let sirenTimer = 0;
     let bankruptTimer = 0;
+    let mascotEyebrowTimer = 0;
+    let mascotGiftTimer = 0;
+    let mascotBankruptTimer = 0;
     let handledEventId = null;
     let handledOutcomeSig = '';
     let handledMemeTs = 0;
@@ -1349,12 +1985,14 @@ export default function Studio3D({
         handledOutcomeSig = outcomeSig;
         if (event.payload.outcomeVisual === 'bankrupt') {
           bankruptTimer = 2.0;
+          mascotBankruptTimer = 2.6;
           cameraShake = 0.34;
           camPunchZ = 0.55;
           spawnShockwave(new THREE.Vector3(0, wheelWorldY, 0.7), '#FF2A54', 7.0);
           spawnSparks(new THREE.Vector3(0, wheelWorldY, 0.7), '#FF2A54', 34);
         } else if (event.payload.outcomeVisual === 'jackpot') {
           goldFlashTimer = 2.4;
+          mascotGiftTimer = Math.max(mascotGiftTimer, 3.0);
           cameraShake = 0.25;
           camPunchZ = 0.45;
           spawnShockwave(new THREE.Vector3(0, wheelWorldY, 0.7), '#FFE07D', 7.4);
@@ -1371,6 +2009,7 @@ export default function Studio3D({
       } else if (event.type === 'BLACK_BOX') {
         boxTimer = 2.6;
         boxBurstDone = false;
+        mascotGiftTimer = Math.max(mascotGiftTimer, 2.8);
         blackBoxGroup.visible = true;
         blackBoxGroup.position.set(0, 0, 5.5);
         blackBoxGroup.scale.setScalar(0.1);
@@ -1381,6 +2020,7 @@ export default function Studio3D({
       } else if (event.type === 'SNIPER' || event.type === 'BOSS_RAID') {
         cameraShake = 0.28;
         camPunchZ = 0.45;
+        mascotGiftTimer = Math.max(mascotGiftTimer, 2.8);
         spawnShockwave(new THREE.Vector3(0, boardWorldY, 0.6), '#C084FC', 6.8);
         spawnSparks(new THREE.Vector3(0, boardWorldY, 0.4), '#C084FC', 36);
         soundEngine.playAirhorn();
@@ -1388,6 +2028,7 @@ export default function Studio3D({
         cameraShake = 0.34;
         camPunchZ = 0.55;
         goldFlashTimer = 3.2;
+        mascotGiftTimer = Math.max(mascotGiftTimer, 3.5);
         spawnShockwave(new THREE.Vector3(0, wheelWorldY, 0.7), '#FFE07D', 8.0);
         spawnSparks(new THREE.Vector3(0, wheelWorldY, 0.6), '#FFE07D', 44);
         spawnConfetti(140, true);
@@ -1396,6 +2037,7 @@ export default function Studio3D({
         cameraShake = 0.24;
         camPunchZ = 0.4;
         goldFlashTimer = 2.5;
+        mascotGiftTimer = Math.max(mascotGiftTimer, 3.4);
         spawnShockwave(new THREE.Vector3(0, boardWorldY, 0.5), '#00F5A0', 6.8);
         spawnConfetti(180, false);
         soundEngine.playWinFanfare();
@@ -1413,11 +2055,13 @@ export default function Studio3D({
         sirenTimer = 2.2;
       } else if (eff === 'gold_flash') {
         goldFlashTimer = 1.6;
+        mascotGiftTimer = Math.max(mascotGiftTimer, 2.2);
         spawnShockwave(new THREE.Vector3(0, wheelWorldY, 0.6), '#FFE07D', 5.2);
         spawnSparks(new THREE.Vector3(0, wheelWorldY, 0.5), '#FFE07D', 24);
       } else if (eff === 'boom') {
         cameraShake = 0.26;
         camPunchZ = 0.38;
+        mascotEyebrowTimer = Math.max(mascotEyebrowTimer, 1.8);
         spawnShockwave(new THREE.Vector3(0, wheelWorldY, 0.6), '#FF2A54', 5.4);
         spawnSparks(new THREE.Vector3(0, 0, 1.5), '#FF2A54', 22);
       }
@@ -1427,9 +2071,20 @@ export default function Studio3D({
       cameraShake = 0.22;
       camPunchZ = 0.42;
       goldFlashTimer = 1.8;
+      mascotGiftTimer = Math.max(mascotGiftTimer, 2.6);
       spawnShockwave(new THREE.Vector3(0, wheelWorldY, 0.7), '#FFE07D', 6.8);
       spawnSparks(new THREE.Vector3(0, wheelWorldY, 0.7), '#FFE07D', 28);
       spawnSparks(new THREE.Vector3(0, wheelWorldY, 0.7), '#FF2A54', 16);
+    }
+
+    function triggerMascotReaction(kind) {
+      if (kind === 'miss') {
+        mascotEyebrowTimer = 2.3;
+      } else if (kind === 'gift') {
+        mascotGiftTimer = Math.max(mascotGiftTimer, 3.2);
+      } else if (kind === 'bankrupt') {
+        mascotBankruptTimer = 2.6;
+      }
     }
 
     apiRef.current = {
@@ -1439,6 +2094,7 @@ export default function Studio3D({
       triggerEventVisuals,
       triggerMemeVisuals,
       triggerLikeExplosion,
+      triggerMascotReaction,
     };
 
     updateLayout();
@@ -1706,14 +2362,35 @@ export default function Studio3D({
       pointerAngle += pointerVelocity * dt;
       pointerPivot.rotation.z = pointerAngle;
 
-      // 4. Spring Overshoot 3D Beveled Tile Flip Physics
+      // 4. Spring Overshoot 3D Beveled Tile Flip Physics + Inner LED Perimeter Shimmer
       for (const tile of tileMeshes) {
-        const springF = (tile.targetRotY - tile.currentRotY) * 85 - tile.rotVel * 11;
+        const springF = (tile.targetRotY - tile.currentRotY) * 95 - tile.rotVel * 10.5;
         tile.rotVel += springF * dt;
         tile.currentRotY += tile.rotVel * dt;
         tile.popZ += (0 - tile.popZ) * Math.min(1, dt * 8);
         tile.group.rotation.y = tile.currentRotY;
         tile.group.position.z = tile.popZ;
+
+        if (tile.ledMat) {
+          if (tile.shimmer > 0) {
+            tile.shimmer = Math.max(0, tile.shimmer - dt * 1.4);
+            tile.ledMat.color.set(tile.shimmer > 0.5 ? '#38BDF8' : '#FFE07D');
+            tile.ledMat.opacity = 0.72 + tile.shimmer * 0.28;
+          } else if (isBlitz) {
+            const p = 0.5 + 0.5 * Math.sin(tSec * 7.5);
+            tile.ledMat.color.set('#FF2A54');
+            tile.ledMat.opacity = 0.45 + p * 0.48;
+          } else if (isFever) {
+            tile.ledMat.color.set('#F59E0B');
+            tile.ledMat.opacity = 0.75;
+          } else if (tile.revealed) {
+            tile.ledMat.color.set(isGold ? '#FFE07D' : '#D8B46A');
+            tile.ledMat.opacity = 0.76;
+          } else {
+            tile.ledMat.color.set('#2E3C66');
+            tile.ledMat.opacity = 0.42;
+          }
+        }
       }
 
       // 5. Spinning 3D Neon Black Box Cube & Inner Core Burst
@@ -1792,16 +2469,139 @@ export default function Studio3D({
         }
       }
 
-      // 8. Dynamic Camera Choreography (~+10% spin zoom-in + Crane Breath + Impact Punch + Shake)
-      const camTargetZ = spinAnim.active ? BASE_CAM_Z * 0.895 : BASE_CAM_Z;
-      const camTargetY = spinAnim.active
-        ? BASE_CAM_Y + (wheelWorldY - BASE_CAM_Y) * 0.36
-        : BASE_CAM_Y;
-      const lookTargetY = spinAnim.active ? wheelWorldY * 0.40 : 0.0;
+      // 7b. Orbiting PBR Gold Coins & Living 3D Mascot Choreography
+      if (mascotEyebrowTimer > 0) mascotEyebrowTimer = Math.max(0, mascotEyebrowTimer - dt);
+      if (mascotGiftTimer > 0) mascotGiftTimer = Math.max(0, mascotGiftTimer - dt);
+      if (mascotBankruptTimer > 0) mascotBankruptTimer = Math.max(0, mascotBankruptTimer - dt);
+
+      const activeMascotType = stateRef.current.mascotType || 'moai';
+      const mascotOn = activeMascotType !== 'off';
+      mascotRig.root.visible = mascotOn;
+      mascotRimLight.visible = mascotOn;
+
+      if (!isReduced) {
+        const coinSpin = spinAnim.active || mascotGiftTimer > 0 || isFever || isBlitz ? 3.8 : 1.35;
+        for (let i = 0; i < coinMeshes.length; i++) {
+          const c = coinMeshes[i];
+          const s = c.spec;
+          c.group.visible = mascotOn || spinAnim.active || isFever || isGold;
+          if (!c.group.visible) continue;
+          const phase = tSec * s.sp + s.ph;
+          c.group.position.set(
+            s.bx + Math.cos(phase) * s.rx,
+            s.by + Math.sin(phase * 1.15) * s.ry,
+            s.bz
+          );
+          c.group.rotation.y += dt * coinSpin;
+          c.group.rotation.z = Math.sin(phase) * 0.25;
+        }
+      } else {
+        for (let i = 0; i < coinMeshes.length; i++) coinMeshes[i].group.visible = false;
+      }
+
+      if (mascotOn) {
+        mascotRig.variants.moai.visible = activeMascotType === 'moai';
+        mascotRig.variants.skull.visible = activeMascotType === 'skull';
+        mascotRig.variants.cat.visible = activeMascotType === 'cat';
+
+        const isAngry = mascotBankruptTimer > 0;
+        const isHypedGift = mascotGiftTimer > 0;
+        const isEyebrow = mascotEyebrowTimer > 0;
+
+        // Beat bobbing & idle glance between Board and Wheel
+        const beatBob = !isReduced
+          ? stateRef.current.musicPlaying
+            ? Math.abs(Math.sin(tSec * 4.4)) * 0.085
+            : Math.sin(tSec * 1.7) * 0.035
+          : 0;
+        const giftBounce = isHypedGift && !isReduced ? Math.abs(Math.sin(tSec * 8.2)) * 0.14 : 0;
+        const bankruptShake = isAngry && !isReduced ? Math.sin(tSec * 36) * 0.11 : 0;
+
+        const targetHeadRotY = spinAnim.active ? -0.18 : isEyebrow ? 0.12 : Math.sin(tSec * 0.8) * 0.09;
+        const targetHeadRotZ = isEyebrow ? -0.1 : bankruptShake * 0.8;
+        const targetHeadRotX = spinAnim.active ? 0.08 : isAngry ? -0.06 : 0;
+
+        mascotRig.headGroup.position.y +=
+          (beatBob + giftBounce - mascotRig.headGroup.position.y) * Math.min(1, dt * 10);
+        mascotRig.headGroup.position.x = bankruptShake;
+        mascotRig.headGroup.rotation.y +=
+          (targetHeadRotY - mascotRig.headGroup.rotation.y) * Math.min(1, dt * 7);
+        mascotRig.headGroup.rotation.z +=
+          (targetHeadRotZ - mascotRig.headGroup.rotation.z) * Math.min(1, dt * 10);
+        mascotRig.headGroup.rotation.x +=
+          (targetHeadRotX - mascotRig.headGroup.rotation.x) * Math.min(1, dt * 8);
+
+        // Rotating 3D gold crown above mascot
+        for (const cg of mascotRig.crowns) {
+          if (!isReduced) cg.rotation.y += dt * (isHypedGift ? 3.2 : 1.15);
+          cg.position.y = 0.88 + beatBob * 0.5;
+        }
+
+        // Rock Eyebrow Raise on miss / 3 errors
+        const targetRBrowLift = isEyebrow ? 0.16 : isAngry ? -0.03 : 0;
+        const targetRBrowRot = isEyebrow ? 0.28 : isAngry ? -0.22 : 0;
+        const targetLBrowLift = isEyebrow ? -0.03 : isAngry ? -0.03 : 0;
+        const targetLBrowRot = isEyebrow ? 0.12 : isAngry ? 0.22 : 0;
+        for (const rb of mascotRig.rightBrows) {
+          rb.position.y += ((rb.userData.baseY + targetRBrowLift) - rb.position.y) * Math.min(1, dt * 14);
+          rb.rotation.z += (targetRBrowRot - rb.rotation.z) * Math.min(1, dt * 14);
+        }
+        for (const lb of mascotRig.leftBrows) {
+          lb.position.y += ((lb.userData.baseY + targetLBrowLift) - lb.position.y) * Math.min(1, dt * 14);
+          lb.rotation.z += (targetLBrowRot - lb.rotation.z) * Math.min(1, dt * 14);
+        }
+
+        // Bankrupt jaw-drop shock
+        const targetJawRot = isAngry ? 0.44 : isHypedGift ? 0.12 : 0;
+        for (const jw of mascotRig.jaws) {
+          jw.rotation.x += (targetJawRot - jw.rotation.x) * Math.min(1, dt * 12);
+        }
+
+        // Sliding 3D Thug Life Shades on Gift / Round Win
+        for (const sg of mascotRig.shades) {
+          const restY = sg.userData.restY;
+          if (isHypedGift) {
+            sg.visible = true;
+            sg.position.y += (restY - sg.position.y) * Math.min(1, dt * 11);
+          } else if (sg.visible) {
+            sg.position.y += ((restY + 0.52) - sg.position.y) * Math.min(1, dt * 9);
+            if (sg.position.y > restY + 0.48) sg.visible = false;
+          }
+        }
+
+        // Eye tracking (glancing between word board & wheel) + Bankrupt crimson glare
+        const lookWheelFactor = spinAnim.active ? 1 : Math.sin(tSec * 1.1) > 0.2 ? 0.7 : 0;
+        const eyeOffsetX = -0.025 - lookWheelFactor * 0.015;
+        const eyeOffsetY = 0.028 - lookWheelFactor * 0.062;
+        for (const ep of mascotRig.eyes) {
+          ep.lEye.position.x = ep.baseLx + eyeOffsetX;
+          ep.rEye.position.x = ep.baseRx + eyeOffsetX;
+          ep.lEye.position.y = ep.baseY + eyeOffsetY;
+          ep.rEye.position.y = ep.baseY + eyeOffsetY;
+        }
+        for (const em of mascotRig.eyeMats) {
+          if (isAngry) {
+            em.mat.color.set('#FF2A54');
+            em.mat.emissive.set('#FF2A54');
+            em.mat.emissiveIntensity = 2.2;
+          } else {
+            em.mat.color.set(em.baseColor);
+            em.mat.emissive.set(em.baseColor);
+            em.mat.emissiveIntensity = isHypedGift ? 1.85 : 1.35;
+          }
+        }
+        mascotRimLight.color.set(isAngry ? '#FF2A54' : isHypedGift ? '#FFE07D' : '#F2C879');
+        mascotRimLight.intensity = isAngry ? 7.5 : isHypedGift ? 6.8 : 5.0;
+      }
+
+      // 8. Dynamic Camera Choreography (Wheel advances forward without shifting board tiles into HUD)
+      const camTargetZ = spinAnim.active ? BASE_CAM_Z * 0.965 : BASE_CAM_Z;
+      const wheelPopZ = spinAnim.active ? 0.34 : 0;
+      wheelAnchor.position.z += (wheelPopZ - wheelAnchor.position.z) * Math.min(1, dt * 5.0);
 
       camPosZ += (camTargetZ - camPosZ) * Math.min(1, dt * 4.5);
-      camPosY += (camTargetY - camPosY) * Math.min(1, dt * 4.5);
-      camLookY += (lookTargetY - camLookY) * Math.min(1, dt * 4.5);
+      camPosY += (BASE_CAM_Y - camPosY) * Math.min(1, dt * 4.5);
+      camLookY += (0.0 - camLookY) * Math.min(1, dt * 4.5);
       camPunchZ *= Math.exp(-dt * 7);
 
       const breathX = !isReduced && !spinAnim.active ? Math.sin(tSec * 0.42) * 0.1 : 0;
@@ -1833,6 +2633,12 @@ export default function Studio3D({
         d.iconTex.dispose();
       });
       wheelTex.dispose();
+      wheelRoughTex.dispose();
+      brushedMetalMaps.roughnessMap.dispose();
+      brushedMetalMaps.bumpMap.dispose();
+      coinGeo.dispose();
+      coinRimGeo.dispose();
+      coinMat.dispose();
       floorGlowTex.dispose();
       beamAlphaTex.dispose();
       avatarFallbackTex.dispose();
@@ -1881,6 +2687,38 @@ export default function Studio3D({
       apiRef.current?.triggerLikeExplosion();
     }
   }, [likeExplosionTs]);
+
+  const prevMissTsRef = useRef(lastMissTs);
+  useEffect(() => {
+    if (lastMissTs && lastMissTs !== prevMissTsRef.current) {
+      prevMissTsRef.current = lastMissTs;
+      apiRef.current?.triggerMascotReaction('miss');
+    }
+  }, [lastMissTs]);
+
+  const prevWrongStreakRef = useRef(wrongStreak);
+  useEffect(() => {
+    if (wrongStreak >= 2 && wrongStreak !== prevWrongStreakRef.current) {
+      apiRef.current?.triggerMascotReaction('miss');
+    }
+    prevWrongStreakRef.current = wrongStreak;
+  }, [wrongStreak]);
+
+  const prevGiftTsRef = useRef(lastGiftTs);
+  useEffect(() => {
+    if (lastGiftTs && lastGiftTs !== prevGiftTsRef.current) {
+      prevGiftTsRef.current = lastGiftTs;
+      apiRef.current?.triggerMascotReaction('gift');
+    }
+  }, [lastGiftTs]);
+
+  const prevBankruptTsRef = useRef(lastBankruptTs);
+  useEffect(() => {
+    if (lastBankruptTs && lastBankruptTs !== prevBankruptTsRef.current) {
+      prevBankruptTsRef.current = lastBankruptTs;
+      apiRef.current?.triggerMascotReaction('bankrupt');
+    }
+  }, [lastBankruptTs]);
 
   return (
     <div

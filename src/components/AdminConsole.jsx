@@ -53,6 +53,7 @@ import {
   BOT_QUICK_PHRASES,
   HOST_CHEATSHEET_PHRASES,
   DEFAULT_GAME_RULES,
+  BG_MASCOT_OPTIONS,
   DEFAULT_SCORING,
   DEFAULT_GIFT_TIERS,
   normalizeGiftTiers,
@@ -1453,16 +1454,18 @@ export default function AdminConsole() {
             <div>
               <div className="flex justify-between text-[11px] font-bold text-slate-200">
                 <label htmlFor="safe-zone-range">Відступ зверху (Safe Zone TikTok)</label>
-                <span className="tabular-nums text-[#d8b46a]">{gameRules.topSafeZonePx ?? 72}px</span>
+                <span className="tabular-nums text-[#d8b46a]">{gameRules.topSafeZonePx ?? 38}px</span>
               </div>
               <input
                 id="safe-zone-range"
                 type="range"
-                min="48"
-                max="160"
+                min="12"
+                max="140"
                 step="2"
-                value={gameRules.topSafeZonePx ?? 72}
-                onChange={(e) => actions.updateGameRules({ topSafeZonePx: Number(e.target.value) })}
+                value={gameRules.topSafeZonePx ?? 38}
+                onChange={(e) =>
+                  actions.updateGameRules({ topSafeZonePx: Number(e.target.value), layoutVersion: 2 })
+                }
                 className="w-full accent-[#d8b46a]"
               />
             </div>
@@ -1486,6 +1489,33 @@ export default function AdminConsole() {
                 }
                 className="w-full accent-[#d8b46a]"
               />
+            </div>
+
+            <div>
+              <div className="mb-1 text-[11px] font-bold text-slate-300">
+                🗿 3D-Мем на фоні (Замість плоских стікерів)
+              </div>
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                {BG_MASCOT_OPTIONS.map((opt) => {
+                  const active = (gameRules.bgMascotType || 'moai') === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        actions.updateGameRules({ bgMascotType: opt.id, layoutVersion: 2 })
+                      }
+                      className={`rounded-xl border px-2 py-2 text-[10px] font-black transition ${
+                        active
+                          ? 'border-[#d8b46a] bg-[#d8b46a]/20 text-[#f6e2b3]'
+                          : 'border-white/10 bg-[#0d152c] text-slate-300 hover:border-white/25'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             <div>

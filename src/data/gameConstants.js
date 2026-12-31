@@ -633,7 +633,15 @@ export const HOST_CHEATSHEET_PHRASES = [
   'РОКІРОВКА міняє тебе балами з випадковим гравцем із ТОП-3! Оце рулетка!',
 ];
 
+export const BG_MASCOT_OPTIONS = [
+  { id: 'moai', label: '🗿 Сігма-Моаї' },
+  { id: 'skull', label: '💀 Мем-Череп' },
+  { id: 'cat', label: '👾 Неон-Кіт DJ' },
+  { id: 'off', label: 'Вимкнено' },
+];
+
 export const DEFAULT_GAME_RULES = {
+  layoutVersion: 2,
   letterScoringMode: 'auto', // 'instant' | 'wave' | 'auto' (instant when CPM < 15, wave when CPM >= 15)
   wordAttemptsLimit: 0, // 0 = Unlimited, 1 | 2 | 3 | 5
   letterAttemptsLimit: 0, // 0 = Unlimited, 3 | 5 | 10
@@ -641,7 +649,8 @@ export const DEFAULT_GAME_RULES = {
   waveDurationSec: 12, // 5..25
   autoNextRound: true,
   autoNextDelaySec: 5, // 3 | 5 | 8
-  topSafeZonePx: 72, // 48..160 px top TikTok Safe Zone offset
+  topSafeZonePx: 38, // 12..140 px top TikTok Safe Zone offset (v7 default)
+  bgMascotType: 'moai', // 'moai' | 'skull' | 'cat' | 'off'
   screenBrightnessPct: 88, // 70..110 % screen brightness
   likeGoal: 10000, // 500..50000 likes for free People's Spin
   afkTimeoutMinutes: 5, // 0 (off) | 2 | 3 | 5 | 10

@@ -136,6 +136,9 @@ export class GameEngineCore {
     this.roundElapsedSec = 0;
     this.roundStagnationSec = 0;
     this.wrongStreak = 0;
+    this.lastMissTs = 0;
+    this.lastMascotGiftTs = 0;
+    this.lastMascotBankruptTs = 0;
     this.lastAutoMemeAt = 0;
     this.lastAutopilotSpeakAt = 0;
     this.roundIntroSpoken = false;
@@ -739,6 +742,7 @@ export class GameEngineCore {
     this.roundBonusMultiplier = 1;
     this.turboChallenge = null;
     this.revealedMask = this.revealedMask.map(() => true);
+    this.lastMascotBankruptTs = Date.now();
 
     this.onSfx('bankrupt');
     this._showAutoToast(
@@ -1022,6 +1026,17 @@ export class GameEngineCore {
     const rawBomb =
       patch.bombSeconds !== undefined ? Number(patch.bombSeconds) : Number(prev.bombSeconds ?? 75);
     const nextBombSec = rawBomb <= 0 ? 0 : clampInt(rawBomb, 30, 180, prev.bombSeconds ?? 75);
+    const hasV2Layout = Number(patch.layoutVersion) >= 2;
+    const prevTopSafeZonePx = clampInt(
+      prev.topSafeZonePx,
+      12,
+      140,
+      DEFAULT_GAME_RULES.topSafeZonePx ?? 38
+    );
+    const nextTopSafeZonePx =
+      hasV2Layout && patch.topSafeZonePx !== undefined
+        ? clampInt(patch.topSafeZonePx, 12, 140, prevTopSafeZonePx)
+        : prevTopSafeZonePx;
     const next = {
       letterScoringMode: ['instant', 'wave', 'auto'].includes(patch.letterScoringMode)
         ? patch.letterScoringMode
@@ -1055,7 +1070,7 @@ export class GameEngineCore {
         15,
         prev.autoNextDelaySec
       ),
-      topSafeZonePx: clampInt(patch.topSafeZonePx ?? prev.topSafeZonePx, 48, 160, prev.topSafeZonePx || 72),
+      topSafeZonePx: nextTopSafeZonePx,
       screenBrightnessPct: clampInt(
         patch.screenBrightnessPct ?? prev.screenBrightnessPct,
         70,
@@ -1095,6 +1110,12 @@ export class GameEngineCore {
         typeof patch.memberWelcomeEnabled === 'boolean'
           ? patch.memberWelcomeEnabled
           : prev.memberWelcomeEnabled !== false,
+      layoutVersion: 2,
+      bgMascotType: ['moai', 'skull', 'cat', 'off'].includes(patch.bgMascotType)
+        ? patch.bgMascotType
+        : ['moai', 'skull', 'cat', 'off'].includes(prev.bgMascotType)
+        ? prev.bgMascotType
+        : 'moai',
     };
     this.settings.gameRules = next;
     this.settings.autoNextRound = next.autoNextRound;
@@ -1738,6 +1759,7 @@ export class GameEngineCore {
 
     this.roundStatus = 'won';
     this.roundWonAt = Date.now();
+    this.lastMascotGiftTs = this.roundWonAt;
     this.blitzActive = false;
     this.blitzMultiplier = 2;
     this.roundBonusMultiplier = 1;
@@ -1894,6 +1916,7 @@ export class GameEngineCore {
 
     this.usedWrongLetters.add(letter);
     this.wrongStreak += 1;
+    this.lastMissTs = now;
     this.letterWave.lastResult = {
       letter,
       found: false,
@@ -2091,6 +2114,7 @@ export class GameEngineCore {
       if (isDirectGuessShape) {
         const nextCount = usedWordsCount + 1;
         this.playerWordAttempts.set(player.uniqueId, nextCount);
+        this.lastMissTs = now;
         if (wordLimit > 0) {
           feedItem.chatBadge = `❌ ${nextCount}/${wordLimit}`;
         }
@@ -2210,6 +2234,7 @@ export class GameEngineCore {
     const giftPoints = Math.round((tierBase + totalDiamonds * coinRate) * roundMult * feverMult);
     player.score += giftPoints;
     this._checkLeaderChange();
+    this.lastMascotGiftTs = Date.now();
 
     if (scoring.giftAlertsEnabled !== false) {
       const now = Date.now();
@@ -2922,6 +2947,7 @@ export class GameEngineCore {
             ? `💀 БАНКРОТ! ${spinner.nickname} втратив ${burned} балів!`
             : `💀 БАНКРОТ у 0 для ${spinner.nickname}!`;
         ev.payload.outcomeVisual = 'bankrupt';
+        this.lastMascotBankruptTs = Date.now();
         this.onSfx('bankrupt');
         this._triggerAutoMeme({
           emoji: '💀',
@@ -3360,6 +3386,10 @@ export class GameEngineCore {
         bombSecondsLeft: this.bombSecondsLeft,
         feverActive: this.feverActive,
         feverSecondsLeft: this.feverSecondsLeft,
+        wrongStreak: this.wrongStreak,
+        lastMissTs: this.lastMissTs,
+        lastMascotGiftTs: this.lastMascotGiftTs,
+        lastMascotBankruptTs: this.lastMascotBankruptTs,
       },
       leaderboard: this._getSortedLeaderboard(),
       letterWave: {
