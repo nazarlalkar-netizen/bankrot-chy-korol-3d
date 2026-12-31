@@ -388,10 +388,54 @@ function drawTileCanvas(canvas, letter, revealed, goldMode = false) {
   }
 }
 
+function createMoaiFaceShape() {
+  const s = new THREE.Shape();
+  s.moveTo(-0.34, -0.26);
+  s.lineTo(-0.44, 0.18);
+  s.lineTo(-0.36, 0.56);
+  s.lineTo(0.36, 0.56);
+  s.lineTo(0.44, 0.18);
+  s.lineTo(0.34, -0.26);
+  s.closePath();
+  return s;
+}
+
+function createContactShadowTexture() {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
+  grad.addColorStop(0, 'rgba(2, 4, 10, 0.85)');
+  grad.addColorStop(0.55, 'rgba(2, 4, 10, 0.42)');
+  grad.addColorStop(1, 'rgba(2, 4, 10, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function buildMascotRig(brushedMetalMaps) {
   const root = new THREE.Group();
-  const headGroup = new THREE.Group();
-  root.add(headGroup);
+
+  const shadowTex = createContactShadowTexture();
+  const contactShadow = new THREE.Mesh(
+    new THREE.CircleGeometry(0.68, 24),
+    new THREE.MeshBasicMaterial({
+      map: shadowTex,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.85,
+    })
+  );
+  contactShadow.rotation.x = -Math.PI / 2;
+  contactShadow.position.set(0, 0.015, 0.04);
+  root.add(contactShadow);
+
+  const bodyPivot = new THREE.Group();
+  root.add(bodyPivot);
 
   const rightBrows = [];
   const leftBrows = [];
@@ -402,48 +446,224 @@ function buildMascotRig(brushedMetalMaps) {
   const eyes = [];
 
   const stoneMat = new THREE.MeshStandardMaterial({
-    color: '#465069',
-    roughness: 0.78,
-    metalness: 0.14,
+    color: '#5B6785',
+    roughness: 0.86,
+    metalness: 0.08,
     roughnessMap: brushedMetalMaps?.roughnessMap || null,
     bumpMap: brushedMetalMaps?.bumpMap || null,
-    bumpScale: 0.032,
+    bumpScale: 0.036,
+  });
+  const stoneHighlightMat = new THREE.MeshStandardMaterial({
+    color: '#7381A4',
+    roughness: 0.80,
+    metalness: 0.10,
+    bumpMap: brushedMetalMaps?.bumpMap || null,
+    bumpScale: 0.024,
   });
   const stoneDarkMat = new THREE.MeshStandardMaterial({
-    color: '#192033',
-    roughness: 0.88,
+    color: '#111625',
+    roughness: 0.9,
     metalness: 0.1,
   });
+  const mouthCavityMat = new THREE.MeshBasicMaterial({
+    color: '#04050B',
+  });
   const boneMat = new THREE.MeshStandardMaterial({
-    color: '#D7DCE8',
-    roughness: 0.36,
+    color: '#DCE2EE',
+    roughness: 0.34,
     metalness: 0.18,
     bumpMap: brushedMetalMaps?.bumpMap || null,
     bumpScale: 0.014,
   });
   const cyberObsidianMat = new THREE.MeshPhysicalMaterial({
-    color: '#141B30',
+    color: '#161F38',
     roughness: 0.22,
     metalness: 0.86,
     clearcoat: 0.85,
   });
+  const tuxedoMat = new THREE.MeshPhysicalMaterial({
+    color: '#101526',
+    roughness: 0.42,
+    metalness: 0.45,
+    clearcoat: 0.35,
+  });
+  const shirtMat = new THREE.MeshStandardMaterial({
+    color: '#1E293B',
+    roughness: 0.55,
+    metalness: 0.15,
+  });
   const goldCrownMat = new THREE.MeshStandardMaterial({
-    color: '#DFB664',
+    color: '#E6BE6B',
     emissive: '#6E5019',
     emissiveIntensity: 0.35,
     metalness: 0.94,
     roughness: 0.2,
+    roughnessMap: brushedMetalMaps?.roughnessMap || null,
   });
+  const rubyGemMat = new THREE.MeshStandardMaterial({
+    color: '#FF2A54',
+    emissive: '#FF2A54',
+    emissiveIntensity: 0.9,
+    roughness: 0.18,
+    metalness: 0.4,
+  });
+  const soleMat = new THREE.MeshStandardMaterial({
+    color: '#F1E3C2',
+    roughness: 0.35,
+    metalness: 0.2,
+  });
+
+  // ===== ARTICULATED LEGS & CHUNKY SHOWMAN SNEAKERS =====
+  const buildLeg = (side) => {
+    const hip = new THREE.Group();
+    hip.position.set(side * 0.21, 0.86, 0);
+
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.132, 0.108, 0.42, 12), tuxedoMat);
+    thigh.position.y = -0.21;
+    const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.112, 10, 8), stoneMat);
+    kneeCap.position.set(0, -0.41, 0.03);
+
+    const knee = new THREE.Group();
+    knee.position.set(0, -0.42, 0);
+
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.108, 0.09, 0.33, 12), tuxedoMat);
+    shin.position.y = -0.165;
+
+    const foot = new THREE.Group();
+    foot.position.set(0, -0.37, 0.065);
+    const shoeUpper = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 0.36), cyberObsidianMat);
+    shoeUpper.position.set(0, 0.015, 0);
+    const shoeToe = new THREE.Mesh(new THREE.SphereGeometry(0.115, 10, 8), cyberObsidianMat);
+    shoeToe.scale.set(1.0, 0.56, 1.0);
+    shoeToe.position.set(0, -0.005, 0.15);
+    const shoeSole = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.055, 0.42), soleMat);
+    shoeSole.position.set(0, -0.055, 0.02);
+    const shoeStripe = new THREE.Mesh(new THREE.BoxGeometry(0.246, 0.026, 0.18), goldCrownMat);
+    shoeStripe.position.set(0, 0.025, 0.04);
+    foot.add(shoeUpper, shoeToe, shoeSole, shoeStripe);
+
+    knee.add(shin, foot);
+    hip.add(thigh, kneeCap, knee);
+    bodyPivot.add(hip);
+    return { hip, knee };
+  };
+
+  const leftLeg = buildLeg(-1);
+  const rightLeg = buildLeg(1);
+
+  // ===== TORSO, TUXEDO JACKET, GOLD BELT & SHOWMAN ARMS =====
+  const torsoGroup = new THREE.Group();
+  torsoGroup.position.set(0, 0.86, 0);
+  bodyPivot.add(torsoGroup);
+
+  const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.27, 0.18, 12), tuxedoMat);
+  pelvis.scale.set(1.06, 1, 0.78);
+  pelvis.position.y = 0.06;
+
+  const chest = new THREE.Mesh(new THREE.CylinderGeometry(0.41, 0.30, 0.70, 14), tuxedoMat);
+  chest.scale.set(1.06, 1, 0.78);
+  chest.position.y = 0.47;
+
+  const shirtVest = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.12, 0.44, 10), shirtMat);
+  shirtVest.scale.set(1.1, 1, 0.32);
+  shirtVest.position.set(0, 0.56, 0.24);
+
+  const lapelL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.05), goldCrownMat);
+  lapelL.position.set(-0.14, 0.58, 0.27);
+  lapelL.rotation.z = 0.22;
+  const lapelR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.42, 0.05), goldCrownMat);
+  lapelR.position.set(0.14, 0.58, 0.27);
+  lapelR.rotation.z = -0.22;
+
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.31, 0.08, 16), goldCrownMat);
+  belt.scale.set(1.07, 1, 0.8);
+  belt.position.y = 0.11;
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.11, 0.07), goldCrownMat);
+  buckle.position.set(0, 0.11, 0.25);
+
+  const bowL = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.11, 4), rubyGemMat);
+  bowL.rotation.z = -Math.PI / 2;
+  bowL.position.set(-0.06, 0.76, 0.29);
+  const bowR = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.11, 4), rubyGemMat);
+  bowR.rotation.z = Math.PI / 2;
+  bowR.position.set(0.06, 0.76, 0.29);
+
+  torsoGroup.add(pelvis, chest, shirtVest, lapelL, lapelR, belt, buckle, bowL, bowR);
+
+  const buildArm = (side, withMic = false) => {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side * 0.46, 0.74, 0);
+
+    const shoulderCap = new THREE.Mesh(new THREE.SphereGeometry(0.125, 10, 8), tuxedoMat);
+    const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.102, 0.086, 0.34, 10), tuxedoMat);
+    upperArm.position.y = -0.17;
+
+    const elbow = new THREE.Group();
+    elbow.position.set(0, -0.34, 0);
+    const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.088, 10, 8), tuxedoMat);
+    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.072, 0.29, 10), tuxedoMat);
+    forearm.position.y = -0.145;
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.084, 0.084, 0.055, 10), goldCrownMat);
+    cuff.position.y = -0.27;
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.092, 10, 8), stoneHighlightMat);
+    hand.position.y = -0.33;
+
+    elbow.add(elbowJoint, forearm, cuff, hand);
+
+    if (withMic) {
+      const micGroup = new THREE.Group();
+      micGroup.position.set(0, -0.33, 0.08);
+      micGroup.rotation.x = 0.55;
+      const micShaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.024, 0.02, 0.19, 10),
+        cyberObsidianMat
+      );
+      micShaft.position.y = 0.06;
+      const micCollar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.036, 0.028, 0.04, 10),
+        goldCrownMat
+      );
+      micCollar.position.y = 0.16;
+      const micHead = new THREE.Mesh(new THREE.SphereGeometry(0.092, 12, 10), goldCrownMat);
+      micHead.scale.set(0.88, 1.24, 0.88);
+      micHead.position.y = 0.24;
+      const micBand = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.013, 8, 16), stoneDarkMat);
+      micBand.rotation.x = Math.PI / 2;
+      micBand.position.y = 0.24;
+      micGroup.add(micShaft, micCollar, micHead, micBand);
+      elbow.add(micGroup);
+    }
+
+    shoulder.add(shoulderCap, upperArm, elbow);
+    torsoGroup.add(shoulder);
+    return { shoulder, elbow };
+  };
+
+  const leftArm = buildArm(-1, false);
+  const rightArm = buildArm(1, true);
+
+  // ===== NECK & EXPRESSIVE SCULPTED HEAD RIG =====
+  const headGroup = new THREE.Group();
+  headGroup.position.set(0, 0.90, 0.02);
+  torsoGroup.add(headGroup);
+
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.19, 0.20, 12), stoneMat);
+  neck.position.y = 0.04;
+  headGroup.add(neck);
+
+  const headInner = new THREE.Group();
+  headInner.position.set(0, 0.44, 0.02);
+  headGroup.add(headInner);
 
   const makeEyePair = (parent, xSpan, yPos, zPos, baseColor = '#00F5A0') => {
     const eMat = new THREE.MeshStandardMaterial({
       color: baseColor,
       emissive: baseColor,
-      emissiveIntensity: 1.5,
+      emissiveIntensity: 1.4,
       roughness: 0.12,
     });
     eyeMats.push({ mat: eMat, baseColor });
-    const geo = new THREE.SphereGeometry(0.082, 12, 10);
+    const geo = new THREE.SphereGeometry(0.075, 12, 10);
     const lEye = new THREE.Mesh(geo, eMat);
     lEye.position.set(-xSpan, yPos, zPos);
     const rEye = new THREE.Mesh(geo, eMat);
@@ -452,7 +672,7 @@ function buildMascotRig(brushedMetalMaps) {
     eyes.push({ lEye, rEye, baseLx: -xSpan, baseRx: xSpan, baseY: yPos });
   };
 
-  const makeThugShades = (parent, yRest = 0.08, zPos = 0.64) => {
+  const makeThugShades = (parent, yRest = 0.12, zPos = 0.56) => {
     const sg = new THREE.Group();
     sg.position.set(0, yRest + 0.52, zPos);
     sg.userData.restY = yRest;
@@ -464,19 +684,19 @@ function buildMascotRig(brushedMetalMaps) {
       metalness: 0.65,
       clearcoat: 1.0,
     });
-    const lensL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.06), frameMat);
-    lensL.position.set(-0.21, 0, 0);
-    const lensR = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.06), frameMat);
-    lensR.position.set(0.21, 0, 0);
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.055, 0.05), frameMat);
-    bridge.position.set(0, 0.035, 0);
+    const lensL = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.15, 0.055), frameMat);
+    lensL.position.set(-0.19, 0, 0);
+    const lensR = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.15, 0.055), frameMat);
+    lensR.position.set(0.19, 0, 0);
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 0.048), frameMat);
+    bridge.position.set(0, 0.032, 0);
 
     const glintMat = new THREE.MeshBasicMaterial({ color: '#F8FAFC' });
-    const glint1 = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.11, 0.066), glintMat);
-    glint1.position.set(-0.24, 0, 0.005);
+    const glint1 = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.1, 0.062), glintMat);
+    glint1.position.set(-0.22, 0, 0.005);
     glint1.rotation.z = -0.35;
-    const glint2 = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.11, 0.066), glintMat);
-    glint2.position.set(0.18, 0, 0.005);
+    const glint2 = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.1, 0.062), glintMat);
+    glint2.position.set(0.16, 0, 0.005);
     glint2.rotation.z = -0.35;
 
     sg.add(lensL, lensR, bridge, glint1, glint2);
@@ -484,9 +704,10 @@ function buildMascotRig(brushedMetalMaps) {
     shades.push(sg);
   };
 
-  const makeMiniCrown = (parent, yPos = 0.88) => {
+  const makeMiniCrown = (parent, yPos = 0.80) => {
     const cg = new THREE.Group();
-    cg.position.set(0, yPos, 0.05);
+    cg.position.set(0, yPos, 0.04);
+    cg.userData.baseY = yPos;
     const cGeo = new THREE.ExtrudeGeometry(createCrownShape(), {
       depth: 0.14,
       bevelEnabled: true,
@@ -496,109 +717,150 @@ function buildMascotRig(brushedMetalMaps) {
     });
     cGeo.center();
     const cm = new THREE.Mesh(cGeo, goldCrownMat);
-    cm.scale.setScalar(0.68);
+    cm.scale.setScalar(0.64);
     cg.add(cm);
+
+    [-0.31, 0, 0.31].forEach((gx, idx) => {
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.048, 0), rubyGemMat);
+      gem.position.set(gx, idx === 1 ? 0.22 : 0.16, 0.06);
+      cg.add(gem);
+    });
+
     parent.add(cg);
     crowns.push(cg);
   };
 
-  // 1) SIGMA MOAI (🗿 Сігма-Моаї)
+  // 1) SCULPTED SIGMA MOAI (🗿 Сігма-Моаї Король)
   const moaiGroup = new THREE.Group();
-  const moaiSkull = new THREE.Mesh(new THREE.CylinderGeometry(0.50, 0.62, 1.28, 7), stoneMat);
-  moaiSkull.scale.set(0.95, 1, 0.88);
-  moaiSkull.position.y = 0.06;
+  const moaiCoreGeo = new THREE.ExtrudeGeometry(createMoaiFaceShape(), {
+    depth: 0.56,
+    bevelEnabled: true,
+    bevelThickness: 0.12,
+    bevelSize: 0.09,
+    bevelSegments: 3,
+  });
+  moaiCoreGeo.center();
+  const moaiSkull = new THREE.Mesh(moaiCoreGeo, stoneMat);
+  moaiSkull.position.set(0, 0.12, -0.02);
   moaiGroup.add(moaiSkull);
 
-  const moaiNose = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.56, 0.34), stoneMat);
-  moaiNose.position.set(0, 0.02, 0.48);
+  // Sculpted angular cheekbones catching rim light
+  const cheekFacetL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.36, 0.28), stoneHighlightMat);
+  cheekFacetL.position.set(-0.34, 0.0, 0.18);
+  cheekFacetL.rotation.z = -0.18;
+  cheekFacetL.rotation.y = -0.35;
+  const cheekFacetR = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.36, 0.28), stoneHighlightMat);
+  cheekFacetR.position.set(0.34, 0.0, 0.18);
+  cheekFacetR.rotation.z = 0.18;
+  cheekFacetR.rotation.y = 0.35;
+  moaiGroup.add(cheekFacetL, cheekFacetR);
+
+  // Heavy overhanging stone brow ridge + deep recessed sockets
+  const browRidge = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.14, 0.34), stoneHighlightMat);
+  browRidge.position.set(0, 0.28, 0.32);
+  const moaiSockets = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.19, 0.24), stoneDarkMat);
+  moaiSockets.position.set(0, 0.14, 0.30);
+  moaiGroup.add(browRidge, moaiSockets);
+
+  // Classic chiseled Easter-Island nose wedge
+  const moaiNose = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.18, 0.50, 4), stoneHighlightMat);
+  moaiNose.rotation.y = Math.PI / 4;
   moaiNose.rotation.x = -0.22;
+  moaiNose.position.set(0, -0.02, 0.44);
   moaiGroup.add(moaiNose);
 
-  const moaiSockets = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.22, 0.28), stoneDarkMat);
-  moaiSockets.position.set(0, 0.18, 0.36);
-  moaiGroup.add(moaiSockets);
+  // Dark mouth interior cavity revealed cleanly when jaw opens for lip-sync / Bankrupt
+  const moaiMouthCavity = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.22, 0.28), mouthCavityMat);
+  moaiMouthCavity.position.set(0, -0.28, 0.26);
+  moaiGroup.add(moaiMouthCavity);
 
-  const moaiLeftBrow = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.11, 0.22), stoneMat);
-  moaiLeftBrow.position.set(-0.22, 0.31, 0.48);
+  const moaiLeftBrow = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.10, 0.18), stoneHighlightMat);
+  moaiLeftBrow.position.set(-0.20, 0.31, 0.46);
   moaiLeftBrow.userData.baseY = 0.31;
-  const moaiRightBrow = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.11, 0.22), stoneMat);
-  moaiRightBrow.position.set(0.22, 0.31, 0.48);
+  const moaiRightBrow = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.10, 0.18), stoneHighlightMat);
+  moaiRightBrow.position.set(0.20, 0.31, 0.46);
   moaiRightBrow.userData.baseY = 0.31;
   moaiGroup.add(moaiLeftBrow, moaiRightBrow);
   leftBrows.push(moaiLeftBrow);
   rightBrows.push(moaiRightBrow);
 
+  // Articulated lower jaw (lip-sync + shock)
   const moaiJaw = new THREE.Group();
-  moaiJaw.position.set(0, -0.42, 0.14);
-  const moaiChin = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.34, 0.68), stoneMat);
-  moaiChin.position.set(0, -0.1, 0.14);
-  const moaiMouth = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.06, 0.1), stoneDarkMat);
-  moaiMouth.position.set(0, 0.06, 0.46);
-  moaiJaw.add(moaiChin, moaiMouth);
+  moaiJaw.position.set(0, -0.28, 0.08);
+  const moaiChin = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.28, 0.58), stoneMat);
+  moaiChin.position.set(0, -0.10, 0.16);
+  const moaiLowerLip = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.07, 0.14), stoneHighlightMat);
+  moaiLowerLip.position.set(0, 0.03, 0.41);
+  moaiJaw.add(moaiChin, moaiLowerLip);
   moaiGroup.add(moaiJaw);
   jaws.push(moaiJaw);
 
-  makeEyePair(moaiGroup, 0.2, 0.17, 0.48, '#F6E2B3');
-  makeThugShades(moaiGroup, 0.17, 0.61);
-  makeMiniCrown(moaiGroup, 0.88);
-  headGroup.add(moaiGroup);
+  makeEyePair(moaiGroup, 0.185, 0.14, 0.41, '#F6E2B3');
+  makeThugShades(moaiGroup, 0.14, 0.54);
+  makeMiniCrown(moaiGroup, 0.80);
+  headInner.add(moaiGroup);
 
   // 2) MEME SKULL (💀 Мем-Череп)
   const skullGroup = new THREE.Group();
-  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.58, 12, 10), boneMat);
-  cranium.scale.set(0.92, 1.05, 0.94);
-  cranium.position.y = 0.12;
+  const cranium = new THREE.Mesh(new THREE.SphereGeometry(0.54, 14, 12), boneMat);
+  cranium.scale.set(0.92, 1.04, 0.94);
+  cranium.position.y = 0.10;
   skullGroup.add(cranium);
 
-  const cheekL = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.24, 0.26), boneMat);
-  cheekL.position.set(-0.28, -0.12, 0.34);
-  const cheekR = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.24, 0.26), boneMat);
-  cheekR.position.set(0.28, -0.12, 0.34);
+  const cheekL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.24), boneMat);
+  cheekL.position.set(-0.26, -0.12, 0.32);
+  const cheekR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.24), boneMat);
+  cheekR.position.set(0.26, -0.12, 0.32);
   skullGroup.add(cheekL, cheekR);
 
-  const socketL = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.12, 0.16, 12), stoneDarkMat);
+  const socketL = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.11, 0.16, 12), stoneDarkMat);
   socketL.rotation.x = Math.PI / 2;
-  socketL.position.set(-0.21, 0.1, 0.44);
-  const socketR = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.12, 0.16, 12), stoneDarkMat);
+  socketL.position.set(-0.19, 0.08, 0.42);
+  const socketR = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.11, 0.16, 12), stoneDarkMat);
   socketR.rotation.x = Math.PI / 2;
-  socketR.position.set(0.21, 0.1, 0.44);
-  const noseHole = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.18, 3), stoneDarkMat);
-  noseHole.position.set(0, -0.08, 0.50);
-  skullGroup.add(socketL, socketR, noseHole);
+  socketR.position.set(0.19, 0.08, 0.42);
+  const noseHole = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.16, 3), stoneDarkMat);
+  noseHole.position.set(0, -0.09, 0.47);
+  const skullMouthCavity = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.20, 0.26), mouthCavityMat);
+  skullMouthCavity.position.set(0, -0.26, 0.28);
+  skullGroup.add(socketL, socketR, noseHole, skullMouthCavity);
 
-  const sBrowL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.18), boneMat);
-  sBrowL.position.set(-0.21, 0.26, 0.47);
-  sBrowL.userData.baseY = 0.26;
-  const sBrowR = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.18), boneMat);
-  sBrowR.position.set(0.21, 0.26, 0.47);
-  sBrowR.userData.baseY = 0.26;
+  const sBrowL = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.075, 0.16), boneMat);
+  sBrowL.position.set(-0.19, 0.24, 0.44);
+  sBrowL.userData.baseY = 0.24;
+  const sBrowR = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.075, 0.16), boneMat);
+  sBrowR.position.set(0.19, 0.24, 0.44);
+  sBrowR.userData.baseY = 0.24;
   skullGroup.add(sBrowL, sBrowR);
   leftBrows.push(sBrowL);
   rightBrows.push(sBrowR);
 
   const skullJaw = new THREE.Group();
-  skullJaw.position.set(0, -0.32, 0.12);
-  const sJawBox = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.24, 0.56), boneMat);
-  sJawBox.position.set(0, -0.1, 0.14);
-  const teeth = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.1, 0.08), new THREE.MeshBasicMaterial({ color: '#F8FAFC' }));
-  teeth.position.set(0, 0.04, 0.41);
+  skullJaw.position.set(0, -0.28, 0.10);
+  const sJawBox = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.22, 0.52), boneMat);
+  sJawBox.position.set(0, -0.10, 0.14);
+  const teeth = new THREE.Mesh(
+    new THREE.BoxGeometry(0.34, 0.09, 0.08),
+    new THREE.MeshBasicMaterial({ color: '#F8FAFC' })
+  );
+  teeth.position.set(0, 0.03, 0.39);
   skullJaw.add(sJawBox, teeth);
   skullGroup.add(skullJaw);
   jaws.push(skullJaw);
 
-  makeEyePair(skullGroup, 0.21, 0.1, 0.5, '#00F5A0');
-  makeThugShades(skullGroup, 0.11, 0.58);
-  makeMiniCrown(skullGroup, 0.88);
+  makeEyePair(skullGroup, 0.19, 0.08, 0.47, '#00F5A0');
+  makeThugShades(skullGroup, 0.09, 0.55);
+  makeMiniCrown(skullGroup, 0.80);
   skullGroup.visible = false;
-  headGroup.add(skullGroup);
+  headInner.add(skullGroup);
 
   // 3) NEON CAT DJ (👾 Неон-Кіт DJ)
   const catGroup = new THREE.Group();
-  const catHead = new THREE.Mesh(new THREE.SphereGeometry(0.56, 16, 12), cyberObsidianMat);
+  const catHead = new THREE.Mesh(new THREE.SphereGeometry(0.52, 16, 12), cyberObsidianMat);
   catHead.scale.set(1.04, 0.96, 0.95);
   catGroup.add(catHead);
 
-  const earGeo = new THREE.ConeGeometry(0.22, 0.44, 4);
+  const earGeo = new THREE.ConeGeometry(0.20, 0.42, 4);
   const earInnerMat = new THREE.MeshStandardMaterial({
     color: '#00F5A0',
     emissive: '#00F5A0',
@@ -606,56 +868,71 @@ function buildMascotRig(brushedMetalMaps) {
   });
   [-1, 1].forEach((dir) => {
     const ear = new THREE.Mesh(earGeo, cyberObsidianMat);
-    ear.position.set(dir * 0.38, 0.56, 0.04);
+    ear.position.set(dir * 0.35, 0.52, 0.04);
     ear.rotation.z = -dir * 0.34;
     ear.rotation.y = Math.PI / 4;
-    const earNeon = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.26, 3), earInnerMat);
-    earNeon.position.set(dir * 0.37, 0.54, 0.12);
+    const earNeon = new THREE.Mesh(new THREE.ConeGeometry(0.10, 0.24, 3), earInnerMat);
+    earNeon.position.set(dir * 0.34, 0.50, 0.11);
     earNeon.rotation.z = -dir * 0.34;
     catGroup.add(ear, earNeon);
   });
 
-  // Glowing DJ Headphones
-  const band = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.055, 10, 24, Math.PI), goldCrownMat);
+  const band = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.05, 10, 24, Math.PI), goldCrownMat);
   band.position.y = 0.04;
   catGroup.add(band);
   [-1, 1].forEach((dir) => {
-    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.14, 16), goldCrownMat);
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.20, 0.13, 16), goldCrownMat);
     cup.rotation.z = Math.PI / 2;
-    cup.position.set(dir * 0.62, 0.02, 0.04);
-    const cupGlow = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.024, 8, 18), earInnerMat);
+    cup.position.set(dir * 0.58, 0.02, 0.04);
+    const cupGlow = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.022, 8, 18), earInnerMat);
     cupGlow.rotation.y = Math.PI / 2;
-    cupGlow.position.set(dir * 0.695, 0.02, 0.04);
+    cupGlow.position.set(dir * 0.65, 0.02, 0.04);
     catGroup.add(cup, cupGlow);
   });
 
-  const cBrowL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.1), earInnerMat);
-  cBrowL.position.set(-0.2, 0.22, 0.52);
-  cBrowL.userData.baseY = 0.22;
-  const cBrowR = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.1), earInnerMat);
-  cBrowR.position.set(0.2, 0.22, 0.52);
-  cBrowR.userData.baseY = 0.22;
-  catGroup.add(cBrowL, cBrowR);
+  const cBrowL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.055, 0.09), earInnerMat);
+  cBrowL.position.set(-0.18, 0.20, 0.49);
+  cBrowL.userData.baseY = 0.20;
+  const cBrowR = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.055, 0.09), earInnerMat);
+  cBrowR.position.set(0.18, 0.20, 0.49);
+  cBrowR.userData.baseY = 0.20;
+  const catMouthCavity = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.16, 0.24), mouthCavityMat);
+  catMouthCavity.position.set(0, -0.22, 0.28);
+  catGroup.add(cBrowL, cBrowR, catMouthCavity);
   leftBrows.push(cBrowL);
   rightBrows.push(cBrowR);
 
   const catJaw = new THREE.Group();
-  catJaw.position.set(0, -0.26, 0.16);
-  const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.16, 0.34), cyberObsidianMat);
-  muzzle.position.set(0, -0.04, 0.26);
-  catJaw.add(muzzle);
+  catJaw.position.set(0, -0.22, 0.14);
+  const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.15, 0.32), cyberObsidianMat);
+  muzzle.position.set(0, -0.04, 0.24);
+  const noseGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.05, 0), earInnerMat);
+  noseGem.position.set(0, 0.03, 0.40);
+  catJaw.add(muzzle, noseGem);
   catGroup.add(catJaw);
   jaws.push(catJaw);
 
-  makeEyePair(catGroup, 0.2, 0.06, 0.53, '#38BDF8');
-  makeThugShades(catGroup, 0.06, 0.61);
-  makeMiniCrown(catGroup, 0.86);
+  makeEyePair(catGroup, 0.185, 0.05, 0.50, '#38BDF8');
+  makeThugShades(catGroup, 0.05, 0.57);
+  makeMiniCrown(catGroup, 0.78);
   catGroup.visible = false;
-  headGroup.add(catGroup);
+  headInner.add(catGroup);
 
   return {
     root,
+    contactShadow,
+    shadowTex,
+    bodyPivot,
+    torsoGroup,
     headGroup,
+    leftHip: leftLeg.hip,
+    leftKnee: leftLeg.knee,
+    rightHip: rightLeg.hip,
+    rightKnee: rightLeg.knee,
+    leftShoulder: leftArm.shoulder,
+    leftElbow: leftArm.elbow,
+    rightShoulder: rightArm.shoulder,
+    rightElbow: rightArm.elbow,
     variants: { moai: moaiGroup, skull: skullGroup, cat: catGroup },
     rightBrows,
     leftBrows,
@@ -743,12 +1020,15 @@ export default function Studio3D({
   activeEvent = null,
   activeMemeTrigger = null,
   hostVoiceLevelRef,
+  mascotLipLevelRef,
   boardSlotRef,
   wheelSlotRef,
   layoutKey = '',
   spinnerAvatarUrl = '',
   spinnerNickname = '',
   mascotType = 'moai',
+  mascotSpeaking = false,
+  mascotSpeechActive = false,
   lastMissTs = 0,
   wrongStreak = 0,
   lastGiftTs = 0,
@@ -768,6 +1048,8 @@ export default function Studio3D({
     activeEvent,
     activeMemeTrigger,
     mascotType,
+    mascotSpeaking,
+    mascotSpeechActive,
     lastMissTs,
     wrongStreak,
     lastGiftTs,
@@ -789,6 +1071,8 @@ export default function Studio3D({
       activeEvent,
       activeMemeTrigger,
       mascotType,
+      mascotSpeaking,
+      mascotSpeechActive,
       lastMissTs,
       wrongStreak,
       lastGiftTs,
@@ -808,6 +1092,8 @@ export default function Studio3D({
     activeEvent,
     activeMemeTrigger,
     mascotType,
+    mascotSpeaking,
+    mascotSpeechActive,
     lastMissTs,
     wrongStreak,
     lastGiftTs,
@@ -1012,15 +1298,37 @@ export default function Studio3D({
       clearcoatRoughness: 0.12,
     });
 
-    // Living Procedural 3D Mascot in Studio Background (visible from frame 1, zero overlap)
+    // Full-Body Procedural 3D Mascot Co-Host + Floor Contact Light/Fill
     const mascotRig = buildMascotRig(brushedMetalMaps);
-    mascotRig.root.position.set(1.78, -0.1, -2.35);
-    mascotRig.root.rotation.y = -0.34;
-    mascotRig.root.scale.setScalar(0.58);
+    mascotRig.root.position.set(1.65, -2.9, 1.0);
+    mascotRig.root.rotation.y = -0.32;
+    mascotRig.root.scale.setScalar(0.5);
     scene.add(mascotRig.root);
 
-    const mascotRimLight = new THREE.PointLight('#F2C879', 5.2, 7.5, 1.5);
-    mascotRimLight.position.set(2.55, 1.05, -1.35);
+    const mascotWalk = {
+      initialized: false,
+      x: 1.65,
+      z: 1.0,
+      targetX: 1.65,
+      rightX: 1.75,
+      leftX: -1.75,
+      floorY: -2.9,
+      frontZ: 1.0,
+      scale: 0.5,
+      walkPhase: 0,
+      walkIntensity: 0,
+      patrolTimer: 0,
+      patrolSide: 1,
+      facingYaw: -0.32,
+      smoothedLip: 0,
+    };
+
+    const mascotFillLight = new THREE.PointLight('#FFF1DA', 2.1, 8.5, 1.4);
+    mascotFillLight.position.set(1.25, -2.0, 2.9);
+    scene.add(mascotFillLight);
+
+    const mascotRimLight = new THREE.PointLight('#F2C879', 5.0, 7.5, 1.5);
+    mascotRimLight.position.set(2.55, -1.8, -0.2);
     scene.add(mascotRimLight);
 
     // 6 PBR Orbiting Gold Coins around outer flanks
@@ -1809,14 +2117,35 @@ export default function Studio3D({
       wheelAnchor.position.set(0, wheelWorldY - 0.05 * wheelScale, 0);
       wheelAnchor.scale.setScalar(wheelScale);
 
-      // Place living 3D mascot clearly in studio flank beside top-right rim of wheel
+      // Stand full-body 3D mascot on studio floor cleanly beside/below lower wheel flanks
       const wheelScreenR = wheelRadius * wheelScale;
-      const mascotScale = Math.max(0.42, Math.min(0.68, wheelScale * 0.82));
-      const mascotX = Math.min(viewWidth * 0.43, wheelScreenR * 0.94 + 0.34);
-      const mascotY = Math.max(-0.55, Math.min(0.32, wheelAnchor.position.y + wheelScreenR * 0.72));
-      mascotRig.root.position.set(mascotX, mascotY, -2.25);
+      const mascotScale = Math.max(0.38, Math.min(0.56, wheelScale * 0.56));
+      const rightX = Math.min(viewWidth * 0.39, wheelScreenR * 0.94 + 0.16);
+      mascotWalk.scale = mascotScale;
+      mascotWalk.floorY = wheelAnchor.position.y - wheelScreenR * 1.03;
+      mascotWalk.rightX = rightX;
+      mascotWalk.leftX = -rightX;
+      mascotWalk.frontZ = 1.08 * wheelScale;
+      if (!mascotWalk.initialized) {
+        mascotWalk.x = rightX * 0.94;
+        mascotWalk.targetX = rightX * 0.94;
+        mascotWalk.z = mascotWalk.frontZ;
+        mascotWalk.initialized = true;
+      } else {
+        mascotWalk.x = Math.max(-rightX, Math.min(rightX, mascotWalk.x));
+      }
+      mascotRig.root.position.set(mascotWalk.x, mascotWalk.floorY, mascotWalk.z);
       mascotRig.root.scale.setScalar(mascotScale);
-      mascotRimLight.position.set(mascotX + 0.85, mascotY + 1.1, -1.25);
+      mascotFillLight.position.set(
+        mascotWalk.x - 0.35,
+        mascotWalk.floorY + 1.25 * mascotScale,
+        mascotWalk.z + 2.1
+      );
+      mascotRimLight.position.set(
+        mascotWalk.x + 0.95,
+        mascotWalk.floorY + 1.65 * mascotScale,
+        mascotWalk.z - 0.95
+      );
 
       rebuildBoardGeometry();
     }
@@ -2469,7 +2798,7 @@ export default function Studio3D({
         }
       }
 
-      // 7b. Orbiting PBR Gold Coins & Living 3D Mascot Choreography
+      // 7b. Orbiting PBR Gold Coins & Full-Body Living 3D Mascot Choreography
       if (mascotEyebrowTimer > 0) mascotEyebrowTimer = Math.max(0, mascotEyebrowTimer - dt);
       if (mascotGiftTimer > 0) mascotGiftTimer = Math.max(0, mascotGiftTimer - dt);
       if (mascotBankruptTimer > 0) mascotBankruptTimer = Math.max(0, mascotBankruptTimer - dt);
@@ -2478,6 +2807,7 @@ export default function Studio3D({
       const mascotOn = activeMascotType !== 'off';
       mascotRig.root.visible = mascotOn;
       mascotRimLight.visible = mascotOn;
+      mascotFillLight.visible = mascotOn;
 
       if (!isReduced) {
         const coinSpin = spinAnim.active || mascotGiftTimer > 0 || isFever || isBlitz ? 3.8 : 1.35;
@@ -2507,39 +2837,185 @@ export default function Studio3D({
         const isAngry = mascotBankruptTimer > 0;
         const isHypedGift = mascotGiftTimer > 0;
         const isEyebrow = mascotEyebrowTimer > 0;
+        const rawLip =
+          stateRef.current.mascotSpeaking
+            ? Math.max(0, Math.min(1, mascotLipLevelRef?.current ?? 0))
+            : 0;
+        mascotWalk.smoothedLip += (rawLip - mascotWalk.smoothedLip) * Math.min(1, dt * 26);
+        const isSpeaking =
+          Boolean(stateRef.current.mascotSpeaking) ||
+          Boolean(stateRef.current.mascotSpeechActive) ||
+          mascotWalk.smoothedLip > 0.03;
 
-        // Beat bobbing & idle glance between Board and Wheel
-        const beatBob = !isReduced
-          ? stateRef.current.musicPlaying
-            ? Math.abs(Math.sin(tSec * 4.4)) * 0.085
-            : Math.sin(tSec * 1.7) * 0.035
-          : 0;
-        const giftBounce = isHypedGift && !isReduced ? Math.abs(Math.sin(tSec * 8.2)) * 0.14 : 0;
-        const bankruptShake = isAngry && !isReduced ? Math.sin(tSec * 36) * 0.11 : 0;
-
-        const targetHeadRotY = spinAnim.active ? -0.18 : isEyebrow ? 0.12 : Math.sin(tSec * 0.8) * 0.09;
-        const targetHeadRotZ = isEyebrow ? -0.1 : bankruptShake * 0.8;
-        const targetHeadRotX = spinAnim.active ? 0.08 : isAngry ? -0.06 : 0;
-
-        mascotRig.headGroup.position.y +=
-          (beatBob + giftBounce - mascotRig.headGroup.position.y) * Math.min(1, dt * 10);
-        mascotRig.headGroup.position.x = bankruptShake;
-        mascotRig.headGroup.rotation.y +=
-          (targetHeadRotY - mascotRig.headGroup.rotation.y) * Math.min(1, dt * 7);
-        mascotRig.headGroup.rotation.z +=
-          (targetHeadRotZ - mascotRig.headGroup.rotation.z) * Math.min(1, dt * 10);
-        mascotRig.headGroup.rotation.x +=
-          (targetHeadRotX - mascotRig.headGroup.rotation.x) * Math.min(1, dt * 8);
-
-        // Rotating 3D gold crown above mascot
-        for (const cg of mascotRig.crowns) {
-          if (!isReduced) cg.rotation.y += dt * (isHypedGift ? 3.2 : 1.15);
-          cg.position.y = 0.88 + beatBob * 0.5;
+        // Walk patrol target: stand cleanly on right flank during active events/speech; stroll across stage arc when idle
+        const busyAction = spinAnim.active || isAngry || isHypedGift || isEyebrow || isSpeaking;
+        if (busyAction || isReduced) {
+          mascotWalk.targetX = mascotWalk.rightX * 0.94;
+        } else {
+          mascotWalk.patrolTimer += dt;
+          if (mascotWalk.patrolTimer > 8.5) {
+            mascotWalk.patrolTimer = 0;
+            mascotWalk.patrolSide = mascotWalk.patrolSide >= 0 ? -1 : 1;
+          }
+          const flankWobble = Math.sin(tSec * 0.65) * 0.14;
+          mascotWalk.targetX =
+            mascotWalk.patrolSide >= 0
+              ? mascotWalk.rightX * 0.92 + flankWobble
+              : mascotWalk.leftX * 0.92 - flankWobble;
         }
 
-        // Rock Eyebrow Raise on miss / 3 errors
+        const dxWalk = mascotWalk.targetX - mascotWalk.x;
+        const distWalk = Math.abs(dxWalk);
+        const walkSpeed = spinAnim.active || isHypedGift ? 2.85 : 1.38;
+        let stepMoveX = 0;
+        if (!isReduced && distWalk > 0.035) {
+          const maxStep = walkSpeed * dt;
+          stepMoveX = Math.sign(dxWalk) * Math.min(distWalk, maxStep);
+          mascotWalk.x += stepMoveX;
+        } else {
+          mascotWalk.x += dxWalk * Math.min(1, dt * 10);
+        }
+
+        const walkActive = !isReduced && Math.abs(stepMoveX) > 0.0025;
+        mascotWalk.walkIntensity += ((walkActive ? 1 : 0) - mascotWalk.walkIntensity) * Math.min(1, dt * 10);
+        if (walkActive) {
+          mascotWalk.walkPhase += dt * (spinAnim.active || isHypedGift ? 11.2 : 7.6);
+        }
+
+        // Gentle front curve when walking across bottom of tilted wheel so feet never clip rim
+        const centerFactor = Math.max(
+          0,
+          1 - Math.abs(mascotWalk.x) / Math.max(0.5, mascotWalk.rightX)
+        );
+        const targetZ = mascotWalk.frontZ + centerFactor * 0.56;
+        mascotWalk.z += (targetZ - mascotWalk.z) * Math.min(1, dt * 8);
+
+        // Travel orientation vs attentive stop facing
+        const targetYaw = walkActive
+          ? Math.sign(stepMoveX) * 0.78
+          : spinAnim.active
+            ? -0.58
+            : isSpeaking || isEyebrow || isHypedGift || isAngry
+              ? -0.22
+              : mascotWalk.x >= 0
+                ? -0.32
+                : 0.32;
+        mascotWalk.facingYaw += (targetYaw - mascotWalk.facingYaw) * Math.min(1, dt * 7.5);
+
+        // Vertical beat bob, walk step bounce & victory jump
+        const beatBob = !isReduced
+          ? stateRef.current.musicPlaying
+            ? Math.abs(Math.sin(tSec * 4.4)) * 0.055
+            : Math.sin(tSec * 1.9) * 0.024
+          : 0;
+        const walkStepBob = Math.abs(Math.sin(mascotWalk.walkPhase)) * 0.075 * mascotWalk.walkIntensity;
+        const giftJump = isHypedGift && !isReduced ? Math.abs(Math.sin(tSec * 8.2)) * 0.22 : 0;
+        const bankruptShake = isAngry && !isReduced ? Math.sin(tSec * 34) * 0.07 : 0;
+
+        mascotRig.root.position.set(mascotWalk.x + bankruptShake, mascotWalk.floorY, mascotWalk.z);
+        mascotRig.root.rotation.y = mascotWalk.facingYaw;
+        mascotRig.bodyPivot.position.y = walkStepBob + giftJump + beatBob * 0.45;
+
+        // Contact shadow shrinks softly when jumping
+        const jumpShadowScale = Math.max(0.62, 1 - (giftJump + walkStepBob) * 0.9);
+        mascotRig.contactShadow.scale.setScalar(jumpShadowScale);
+
+        // Articulated Legs & Knees Walk Kinematics
+        const wSin = Math.sin(mascotWalk.walkPhase) * mascotWalk.walkIntensity;
+        const wCos = Math.cos(mascotWalk.walkPhase) * mascotWalk.walkIntensity;
+        const targetLHipX = isHypedGift && !isReduced ? -0.24 - Math.sin(tSec * 8.2) * 0.25 : wSin * 0.62;
+        const targetRHipX = isHypedGift && !isReduced ? -0.24 + Math.sin(tSec * 8.2) * 0.25 : -wSin * 0.62;
+        const targetLKneeX = isHypedGift
+          ? 0.45
+          : Math.max(0, -wCos * 0.68) * mascotWalk.walkIntensity;
+        const targetRKneeX = isHypedGift
+          ? 0.45
+          : Math.max(0, wCos * 0.68) * mascotWalk.walkIntensity;
+
+        mascotRig.leftHip.rotation.x += (targetLHipX - mascotRig.leftHip.rotation.x) * Math.min(1, dt * 14);
+        mascotRig.rightHip.rotation.x += (targetRHipX - mascotRig.rightHip.rotation.x) * Math.min(1, dt * 14);
+        mascotRig.leftKnee.rotation.x += (targetLKneeX - mascotRig.leftKnee.rotation.x) * Math.min(1, dt * 14);
+        mascotRig.rightKnee.rotation.x += (targetRKneeX - mascotRig.rightKnee.rotation.x) * Math.min(1, dt * 14);
+
+        // Articulated Arms & Showman Retro Microphone Pose
+        let targetLShX = -wSin * 0.48;
+        let targetLShZ = 0.14;
+        let targetLElbX = -0.22 - Math.abs(wSin) * 0.2;
+        let targetRShX = wSin * 0.34 - 0.18;
+        let targetRShZ = -0.14;
+        let targetRElbX = -0.58;
+
+        if (isAngry) {
+          targetLShX = -2.25;
+          targetLShZ = 0.48;
+          targetLElbX = -0.35;
+          targetRShX = -2.18;
+          targetRShZ = -0.45;
+          targetRElbX = -0.42;
+        } else if (isHypedGift && !isReduced) {
+          targetLShX = -2.05 + Math.sin(tSec * 12) * 0.38;
+          targetLShZ = 0.36;
+          targetLElbX = -0.45;
+          targetRShX = -0.95 + Math.cos(tSec * 8.2) * 0.2;
+          targetRShZ = -0.2;
+          targetRElbX = -1.15;
+        } else if (isSpeaking && !isReduced) {
+          // Bring golden microphone right near mouth while free left arm emphasizes points!
+          targetRShX = -0.96 + Math.sin(tSec * 5.2) * 0.08;
+          targetRShZ = 0.22;
+          targetRElbX = -1.28;
+          targetLShX = -0.62 + Math.sin(tSec * 6.5) * 0.34;
+          targetLShZ = 0.28 + Math.cos(tSec * 4.4) * 0.14;
+          targetLElbX = -0.82 - Math.sin(tSec * 6.5) * 0.26;
+        } else if (isEyebrow) {
+          targetLShX = -0.35;
+          targetLShZ = 0.22;
+          targetLElbX = -0.85;
+          targetRShX = -0.25;
+          targetRShZ = -0.14;
+          targetRElbX = -0.68;
+        } else if (spinAnim.active) {
+          targetLShX = -0.45;
+          targetLShZ = 0.24;
+          targetRShX = -0.58;
+          targetRElbX = -0.92;
+        }
+
+        mascotRig.leftShoulder.rotation.x += (targetLShX - mascotRig.leftShoulder.rotation.x) * Math.min(1, dt * 11);
+        mascotRig.leftShoulder.rotation.z += (targetLShZ - mascotRig.leftShoulder.rotation.z) * Math.min(1, dt * 11);
+        mascotRig.leftElbow.rotation.x += (targetLElbX - mascotRig.leftElbow.rotation.x) * Math.min(1, dt * 11);
+        mascotRig.rightShoulder.rotation.x += (targetRShX - mascotRig.rightShoulder.rotation.x) * Math.min(1, dt * 12);
+        mascotRig.rightShoulder.rotation.z += (targetRShZ - mascotRig.rightShoulder.rotation.z) * Math.min(1, dt * 12);
+        mascotRig.rightElbow.rotation.x += (targetRElbX - mascotRig.rightElbow.rotation.x) * Math.min(1, dt * 12);
+
+        // Torso & Head Expressiveness
+        const targetTorsoLean = spinAnim.active ? 0.14 : isSpeaking ? -0.04 : 0;
+        mascotRig.torsoGroup.rotation.x += (targetTorsoLean - mascotRig.torsoGroup.rotation.x) * Math.min(1, dt * 8);
+        mascotRig.torsoGroup.rotation.z = -wSin * 0.04;
+
+        const targetHeadRotY = spinAnim.active
+          ? -0.24
+          : isEyebrow
+            ? 0.14 + Math.sin(tSec * 9) * 0.08
+            : isSpeaking
+              ? Math.sin(tSec * 3.1) * 0.1
+              : Math.sin(tSec * 0.85) * 0.09;
+        const targetHeadRotZ = isEyebrow ? -0.11 : bankruptShake * 1.1;
+        const targetHeadRotX = spinAnim.active ? 0.06 : isAngry ? -0.09 : beatBob * 0.6;
+
+        mascotRig.headGroup.rotation.y += (targetHeadRotY - mascotRig.headGroup.rotation.y) * Math.min(1, dt * 8);
+        mascotRig.headGroup.rotation.z += (targetHeadRotZ - mascotRig.headGroup.rotation.z) * Math.min(1, dt * 10);
+        mascotRig.headGroup.rotation.x += (targetHeadRotX - mascotRig.headGroup.rotation.x) * Math.min(1, dt * 8);
+
+        // Rotating ruby-gold crown above head
+        for (const cg of mascotRig.crowns) {
+          if (!isReduced) cg.rotation.y += dt * (isHypedGift ? 3.2 : 1.15);
+          cg.position.y = cg.userData.baseY + beatBob * 0.35;
+        }
+
+        // Rock Eyebrow Raise on miss / repeat open letter
         const targetRBrowLift = isEyebrow ? 0.16 : isAngry ? -0.03 : 0;
-        const targetRBrowRot = isEyebrow ? 0.28 : isAngry ? -0.22 : 0;
+        const targetRBrowRot = isEyebrow ? 0.3 : isAngry ? -0.22 : 0;
         const targetLBrowLift = isEyebrow ? -0.03 : isAngry ? -0.03 : 0;
         const targetLBrowRot = isEyebrow ? 0.12 : isAngry ? 0.22 : 0;
         for (const rb of mascotRig.rightBrows) {
@@ -2551,10 +3027,16 @@ export default function Studio3D({
           lb.rotation.z += (targetLBrowRot - lb.rotation.z) * Math.min(1, dt * 14);
         }
 
-        // Bankrupt jaw-drop shock
-        const targetJawRot = isAngry ? 0.44 : isHypedGift ? 0.12 : 0;
+        // Lip-Sync & Bankrupt jaw-drop shock
+        const targetJawRot = isAngry
+          ? 0.68
+          : mascotWalk.smoothedLip > 0.02
+            ? 0.06 + mascotWalk.smoothedLip * 0.56
+            : isHypedGift
+              ? 0.14
+              : 0;
         for (const jw of mascotRig.jaws) {
-          jw.rotation.x += (targetJawRot - jw.rotation.x) * Math.min(1, dt * 12);
+          jw.rotation.x += (targetJawRot - jw.rotation.x) * Math.min(1, dt * 22);
         }
 
         // Sliding 3D Thug Life Shades on Gift / Round Win
@@ -2569,10 +3051,10 @@ export default function Studio3D({
           }
         }
 
-        // Eye tracking (glancing between word board & wheel) + Bankrupt crimson glare
+        // Eye tracking & Bankrupt crimson glare
         const lookWheelFactor = spinAnim.active ? 1 : Math.sin(tSec * 1.1) > 0.2 ? 0.7 : 0;
-        const eyeOffsetX = -0.025 - lookWheelFactor * 0.015;
-        const eyeOffsetY = 0.028 - lookWheelFactor * 0.062;
+        const eyeOffsetX = -0.022 - lookWheelFactor * 0.015;
+        const eyeOffsetY = 0.022 - lookWheelFactor * 0.045;
         for (const ep of mascotRig.eyes) {
           ep.lEye.position.x = ep.baseLx + eyeOffsetX;
           ep.rEye.position.x = ep.baseRx + eyeOffsetX;
@@ -2590,8 +3072,19 @@ export default function Studio3D({
             em.mat.emissiveIntensity = isHypedGift ? 1.85 : 1.35;
           }
         }
+
+        mascotFillLight.position.set(
+          mascotWalk.x - 0.35,
+          mascotWalk.floorY + 1.25 * mascotWalk.scale,
+          mascotWalk.z + 2.1
+        );
+        mascotRimLight.position.set(
+          mascotWalk.x + 0.95,
+          mascotWalk.floorY + 1.65 * mascotWalk.scale,
+          mascotWalk.z - 0.95
+        );
         mascotRimLight.color.set(isAngry ? '#FF2A54' : isHypedGift ? '#FFE07D' : '#F2C879');
-        mascotRimLight.intensity = isAngry ? 7.5 : isHypedGift ? 6.8 : 5.0;
+        mascotRimLight.intensity = isAngry ? 7.2 : isHypedGift ? 6.4 : 4.8;
       }
 
       // 8. Dynamic Camera Choreography (Wheel advances forward without shifting board tiles into HUD)
@@ -2642,6 +3135,7 @@ export default function Studio3D({
       floorGlowTex.dispose();
       beamAlphaTex.dispose();
       avatarFallbackTex.dispose();
+      mascotRig.shadowTex?.dispose();
       crownGeo.dispose();
       envRT.dispose();
       composer.dispose();

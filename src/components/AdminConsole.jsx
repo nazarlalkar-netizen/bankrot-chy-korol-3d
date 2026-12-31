@@ -1516,6 +1516,31 @@ export default function AdminConsole() {
                   );
                 })}
               </div>
+              <button
+                type="button"
+                onClick={() =>
+                  actions.updateGameRules({
+                    mascotBubbleEnabled: !(gameRules.mascotBubbleEnabled !== false),
+                    layoutVersion: 2,
+                  })
+                }
+                className={`mt-1.5 flex w-full items-center justify-between rounded-xl border px-3 py-2 text-[11px] font-extrabold transition ${
+                  gameRules.mascotBubbleEnabled !== false
+                    ? 'border-[#d8b46a]/70 bg-[#d8b46a]/15 text-[#f6e2b3]'
+                    : 'border-white/10 bg-[#0a0f1f] text-slate-400'
+                }`}
+              >
+                <span>💬 Хмаринка маскота</span>
+                <span
+                  className={`rounded-md px-2 py-0.5 text-[10px] font-black ${
+                    gameRules.mascotBubbleEnabled !== false
+                      ? 'bg-emerald-500/25 text-emerald-200'
+                      : 'bg-slate-700/50 text-slate-300'
+                  }`}
+                >
+                  {gameRules.mascotBubbleEnabled !== false ? 'ON' : 'OFF'}
+                </span>
+              </button>
             </div>
 
             <div>

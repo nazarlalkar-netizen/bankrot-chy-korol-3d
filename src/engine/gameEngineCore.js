@@ -144,6 +144,7 @@ export class GameEngineCore {
     this.roundIntroSpoken = false;
     this.roundJokeSpoken = false;
     this.recentBotHistory = [];
+    this.botSpeechBusyUntil = 0;
 
     this.hypeUntil = 0;
     this.hypeCooldownUntil = 0;
@@ -553,13 +554,19 @@ export class GameEngineCore {
     this.onMemeAuto(slot);
   }
 
-  _canBotSpeak(reason = null) {
-    if (this.settings.botSoundEnabled === false) return false;
+  _canBotReact(reason = null) {
+    const soundOn = this.settings.botSoundEnabled !== false;
+    const bubbleOn = this.settings.gameRules?.mascotBubbleEnabled !== false;
+    if (!soundOn && !bubbleOn) return false;
     if (this.settings.aiMode !== 'autopilot' && this.settings.botEnabled === false) return false;
     if (reason && this.settings.botEvents && this.settings.botEvents[reason] === false) {
       return false;
     }
     return true;
+  }
+
+  _canBotSpeak(reason = null) {
+    return this._canBotReact(reason);
   }
 
   _recordBotLine(text) {
@@ -570,24 +577,80 @@ export class GameEngineCore {
     }
   }
 
-  _speakAutopilotThrottled(text, cooldownMs = 7000) {
-    if (!text || this.settings.aiMode !== 'autopilot' || !this._canBotSpeak('autopilot')) return;
+  _isHighPriorityBotEvent(reason, eventType, context = {}) {
+    if (context?.priority) return true;
+    if (['gift', 'win', 'bankrupt', 'manual'].includes(reason)) return true;
+    return [
+      'gift_tier1',
+      'gift_tier2',
+      'gift_tier3',
+      'gift_tier4',
+      'win',
+      'bankrupt',
+      'wheel_bankrupt',
+      'wheel_shield_save',
+      'wheel_jackpot',
+      'wheel_gop_stop',
+      'wheel_castling_win',
+      'wheel_castling_fail',
+      'wheel_double',
+      'wheel_black_box',
+      'wheel_open_letter',
+      'wheel_points',
+      'wheel_hint',
+      'wheel_challenge',
+      'wheel_shield_gain',
+      'dj_order',
+      'boss_raid',
+      'king_tier4',
+      'like_charge',
+      'round_start',
+      'bomb_explode',
+      'donate_fever',
+    ].includes(eventType);
+  }
+
+  _emitBotSpeechPayload(text, { reason = 'quiet', eventType = 'quiet', extra = null, priority = false } = {}) {
     const now = Date.now();
-    if (now - this.lastAutopilotSpeakAt < cooldownMs) return;
-    this.lastAutopilotSpeakAt = now;
-    this._recordBotLine(text);
+    const clean = String(text || '').trim();
+    if (!clean) return false;
+    if (!priority && now < (this.botSpeechBusyUntil || 0)) {
+      return false;
+    }
+    const estimatedMs = Math.max(2200, Math.min(8200, 950 + clean.length * 75));
+    this.botSpeechBusyUntil = now + estimatedMs + 600;
+    this._recordBotLine(clean);
+    const safeExtra = extra && typeof extra === 'object' ? { ...extra } : null;
+    if (safeExtra) delete safeExtra._secretWord;
     this.onBotSpeak({
-      text,
-      reason: 'autopilot',
+      text: clean,
+      reason,
+      eventType,
+      extra: safeExtra,
       preset: this.settings.botVoicePreset || 'announcer',
       ts: now,
+      estimatedMs,
+      muted: this.settings.botSoundEnabled === false,
+      bubbleEnabled: this.settings.gameRules?.mascotBubbleEnabled !== false,
+      priority: Boolean(priority),
     });
+    return true;
+  }
+
+  _speakAutopilotThrottled(text, cooldownMs = 7000) {
+    if (!text || this.settings.aiMode !== 'autopilot' || !this._canBotReact('autopilot')) return;
+    const now = Date.now();
+    if (now - this.lastAutopilotSpeakAt < cooldownMs) return;
+    if (this._emitBotSpeechPayload(text, { reason: 'autopilot', eventType: 'quiet', priority: false })) {
+      this.lastAutopilotSpeakAt = now;
+    }
   }
 
   _speakAutopilotDynamic(eventType, context = {}, cooldownMs = 7000) {
-    if (this.settings.aiMode !== 'autopilot' || !this._canBotSpeak('autopilot')) return;
+    if (this.settings.aiMode !== 'autopilot' || !this._canBotReact('autopilot')) return;
     const now = Date.now();
-    if (now - this.lastAutopilotSpeakAt < cooldownMs) return;
+    const priority = this._isHighPriorityBotEvent('autopilot', eventType, context);
+    if (!priority && now - this.lastAutopilotSpeakAt < cooldownMs) return;
     const text = buildContextualBotLine({
       eventType,
       gameState: this.getSnapshot(false),
@@ -595,29 +658,22 @@ export class GameEngineCore {
       recentHistory: this.recentBotHistory,
     });
     if (!text) return;
-    this.lastAutopilotSpeakAt = now;
-    this._recordBotLine(text);
-    this.onBotSpeak({
-      text,
-      reason: 'autopilot',
-      preset: this.settings.botVoicePreset || 'announcer',
-      ts: now,
-    });
+    if (this._emitBotSpeechPayload(text, { reason: 'autopilot', eventType, extra: context, priority })) {
+      this.lastAutopilotSpeakAt = now;
+    }
   }
 
-  _triggerBotEvent(reason, text) {
-    if (!text || !this._canBotSpeak(reason)) return;
-    this._recordBotLine(text);
-    this.onBotSpeak({
-      text,
-      reason,
-      preset: this.settings.botVoicePreset || 'announcer',
-      ts: Date.now(),
-    });
+  _triggerBotEvent(reason, text, extra = {}) {
+    if (!text || !this._canBotReact(reason)) return;
+    const priority = this._isHighPriorityBotEvent(reason, reason, extra);
+    this._emitBotSpeechPayload(text, { reason, eventType: reason, extra, priority });
   }
 
   _triggerDynamicBotEvent(reason, eventType, context = {}) {
-    if (!this._canBotSpeak(reason)) return;
+    if (!this._canBotReact(reason)) return;
+    const priority = this._isHighPriorityBotEvent(reason, eventType, context);
+    const now = Date.now();
+    if (!priority && now < (this.botSpeechBusyUntil || 0)) return;
     const text = buildContextualBotLine({
       eventType,
       gameState: this.getSnapshot(false),
@@ -625,13 +681,7 @@ export class GameEngineCore {
       recentHistory: this.recentBotHistory,
     });
     if (!text) return;
-    this._recordBotLine(text);
-    this.onBotSpeak({
-      text,
-      reason,
-      preset: this.settings.botVoicePreset || 'announcer',
-      ts: Date.now(),
-    });
+    this._emitBotSpeechPayload(text, { reason, eventType, extra: context, priority });
   }
 
   _startNewRound(customWordObj = null, forceBlitz = false, blitzMult = 2) {
@@ -1110,6 +1160,10 @@ export class GameEngineCore {
         typeof patch.memberWelcomeEnabled === 'boolean'
           ? patch.memberWelcomeEnabled
           : prev.memberWelcomeEnabled !== false,
+      mascotBubbleEnabled:
+        typeof patch.mascotBubbleEnabled === 'boolean'
+          ? patch.mascotBubbleEnabled
+          : prev.mascotBubbleEnabled !== false,
       layoutVersion: 2,
       bgMascotType: ['moai', 'skull', 'cat', 'off'].includes(patch.bgMascotType)
         ? patch.bgMascotType
@@ -1339,19 +1393,19 @@ export class GameEngineCore {
   }
 
   speakCustomBotText(text, force = true) {
-    if (this.settings.botSoundEnabled === false) {
+    const soundOn = this.settings.botSoundEnabled !== false;
+    const bubbleOn = this.settings.gameRules?.mascotBubbleEnabled !== false;
+    if (!soundOn && !bubbleOn) {
       this.onBotStop();
       return;
     }
     const clean = String(text || '').trim().slice(0, 220);
     if (!clean) return;
     if (force) {
-      this._recordBotLine(clean);
-      this.onBotSpeak({
-        text: clean,
+      this._emitBotSpeechPayload(clean, {
         reason: 'manual',
-        preset: this.settings.botVoicePreset || 'announcer',
-        ts: Date.now(),
+        eventType: 'manual',
+        priority: true,
       });
     } else {
       this._triggerBotEvent('quiet', clean);
@@ -1383,6 +1437,14 @@ export class GameEngineCore {
       nickname: `🎵 DJ ${item.nickname}`,
       avatar: item.avatar,
       text: `Замовив трек у чергу: «${cleanTitle}»`,
+    });
+    this._triggerDynamicBotEvent('gift', 'dj_order', {
+      nickname: item.nickname,
+      djNick: item.nickname,
+      djTrackTitle: cleanTitle,
+      trackTitle: cleanTitle,
+      giftName,
+      priority: true,
     });
     this.emitChange(true);
     return item;
@@ -1906,7 +1968,7 @@ export class GameEngineCore {
         if (this.settings.aiMode === 'autopilot') {
           this._speakAutopilotDynamic(
             'letter_open',
-            { nickname: player.nickname, letter, points: pts },
+            { nickname: player.nickname, letter, openedCount: opened, points: pts },
             8500
           );
         }
@@ -1928,6 +1990,7 @@ export class GameEngineCore {
     };
     this.onSfx('wrong');
     if (this.wrongStreak >= 3) {
+      const streakSnapshot = this.wrongStreak;
       this.wrongStreak = 0;
       this._triggerAutoMeme({
         emoji: '🧠',
@@ -1940,6 +2003,18 @@ export class GameEngineCore {
         player,
         customText: '3 ПРОМАХИ ПОСПІЛЬ — ЧАТ ЖОРСТКО МІМО!',
       });
+      this._triggerDynamicBotEvent('quiet', 'letter_miss', {
+        nickname: player.nickname,
+        letter,
+        missStreak: streakSnapshot,
+        priority: true,
+      });
+    } else if (this.settings.aiMode === 'autopilot') {
+      this._speakAutopilotDynamic(
+        'letter_miss',
+        { nickname: player.nickname, letter, missStreak: this.wrongStreak },
+        8500
+      );
     }
     return { found: false, opened: 0, pts: 0 };
   }
@@ -2024,6 +2099,7 @@ export class GameEngineCore {
         this.playerRepeatOpenCount.set(player.uniqueId, nextRep);
         if (nextRep >= 2) {
           this.playerRepeatOpenCount.set(player.uniqueId, 0);
+          this.lastMissTs = now;
           this._triggerAutoMeme({
             emoji: '👀',
             text: `${player.nickname}, очі відкрий! «${letter}» вже відкрита!`,
@@ -2035,6 +2111,20 @@ export class GameEngineCore {
             player,
             customText: `«${letter}» ВЖЕ ВІДКРИТА НА ТАБЛО!`,
           });
+          this._triggerDynamicBotEvent('quiet', 'letter_repeat', {
+            nickname: player.nickname,
+            letter,
+            repeatAlreadyOpen: true,
+          });
+          this.emitChange(true);
+          return;
+        }
+        if (this.settings.aiMode === 'autopilot') {
+          this._speakAutopilotDynamic(
+            'letter_repeat',
+            { nickname: player.nickname, letter, repeatAlreadyOpen: true },
+            8500
+          );
         }
         this.emitChange(false);
         return;
@@ -2213,6 +2303,11 @@ export class GameEngineCore {
         },
       });
       this.enqueueSpin(player, { comboCount: 2, multiplier: Math.max(2, mult) });
+      this._triggerDynamicBotEvent('gift', 'like_charge', {
+        nickname: player.nickname,
+        target,
+        priority: true,
+      });
       this.emitChange(true);
       return;
     }
@@ -2403,7 +2498,9 @@ export class GameEngineCore {
       this._triggerDynamicBotEvent('gift', 'gift_tier4', {
         nickname: player.nickname,
         giftName,
+        tier: 4,
         points: giftPoints,
+        priority: true,
       });
       this.emitChange(true);
       return { ignored: false, tier: 4, giftPoints, vipPin: vipInvite.pin };
@@ -2480,7 +2577,9 @@ export class GameEngineCore {
       this._triggerDynamicBotEvent('gift', 'gift_tier3', {
         nickname: player.nickname,
         giftName,
+        tier: 3,
         points: giftPoints,
+        priority: true,
       });
       this.emitChange(true);
       return { ignored: false, tier: 3, giftPoints };
@@ -2530,7 +2629,9 @@ export class GameEngineCore {
       this._triggerDynamicBotEvent('gift', 'gift_tier2', {
         nickname: player.nickname,
         giftName,
+        tier: 2,
         points: giftPoints,
+        priority: true,
       });
       this.emitChange(true);
       return { ignored: false, tier: 2, giftPoints };
@@ -2563,7 +2664,9 @@ export class GameEngineCore {
     this._triggerDynamicBotEvent('gift', 'gift_tier1', {
       nickname: player.nickname,
       giftName,
+      tier: 1,
       points: giftPoints,
+      priority: true,
     });
     this.emitChange(true);
     return { ignored: false, tier: 1, giftPoints };
@@ -2911,6 +3014,8 @@ export class GameEngineCore {
     const totalMult = spinMult * this._getScoreMultiplier();
     let resultBanner = `${sector.label}`;
 
+    let botReaction = null;
+
     if (sector.type === 'points' || sector.type === 'jackpot') {
       const gain = (sector.value || (sector.type === 'jackpot' ? 1000 : 500)) * totalMult;
       spinner.score += gain;
@@ -2919,26 +3024,83 @@ export class GameEngineCore {
         ev.payload.outcomeVisual = 'jackpot';
         this.onSfx('fanfare');
         this.onMemeAuto(10);
+        botReaction = {
+          reason: 'gift',
+          eventType: 'wheel_jackpot',
+          context: {
+            nickname: spinner.nickname,
+            sectorType: sector.type,
+            sectorLabel: sector.label,
+            gain,
+            points: gain,
+            priority: true,
+          },
+        };
       } else {
         ev.payload.outcomeVisual = 'gold';
         this.onSfx(sector.value === 777 ? 'bell' : 'cash');
+        botReaction = {
+          reason: 'gift',
+          eventType: 'wheel_points',
+          context: {
+            nickname: spinner.nickname,
+            sectorType: sector.type,
+            sectorLabel: sector.label,
+            gain,
+            points: gain,
+            priority: true,
+          },
+        };
       }
     } else if (sector.type === 'double') {
       this.roundBonusMultiplier = Math.max(this.roundBonusMultiplier, 2);
       ev.payload.outcomeVisual = 'gold';
       resultBanner = `⚡ x2 БАЛІВ! Усі бали раунду ×${this.roundBonusMultiplier} для всіх!`;
       this.onSfx('fanfare');
+      botReaction = {
+        reason: 'gift',
+        eventType: 'wheel_double',
+        context: {
+          nickname: spinner.nickname,
+          sectorType: sector.type,
+          sectorLabel: sector.label,
+          priority: true,
+        },
+      };
     } else if (sector.type === 'open_letter') {
       const gain = (sector.value || 300) * totalMult;
       spinner.score += gain;
       this.revealRandomLetter(spinMult >= 3 ? 2 : 1);
       resultBanner = `🔓 ЛІТЕРА+! ${spinner.nickname} відкриває літеру +${gain} б.!`;
+      botReaction = {
+        reason: 'gift',
+        eventType: 'wheel_open_letter',
+        context: {
+          nickname: spinner.nickname,
+          sectorType: sector.type,
+          sectorLabel: sector.label,
+          gain,
+          points: gain,
+          priority: true,
+        },
+      };
     } else if (sector.type === 'bankrupt') {
       if (spinner.hasShield) {
         spinner.hasShield = false;
         ev.payload.outcomeVisual = 'shield';
         resultBanner = `🛡️ Щит врятував ${spinner.nickname} від БАНКРОТУ!`;
         this.onSfx('shield_break');
+        botReaction = {
+          reason: 'bankrupt',
+          eventType: 'wheel_shield_save',
+          context: {
+            nickname: spinner.nickname,
+            sectorType: sector.type,
+            sectorLabel: sector.label,
+            shieldSaved: true,
+            priority: true,
+          },
+        };
       } else {
         const burned = spinner.score < 300 ? spinner.score : Math.round(spinner.score * 0.5);
         spinner.score = Math.max(0, spinner.score - burned);
@@ -2960,9 +3122,18 @@ export class GameEngineCore {
           player: spinner,
           customText: burned > 0 ? `СПАЛИВ -${burned} БАЛІВ!` : 'ПОТРАЧЕНО У НУЛЬ!',
         });
-        this._triggerDynamicBotEvent('bankrupt', 'bankrupt', {
-          nickname: spinner.nickname,
-        });
+        botReaction = {
+          reason: 'bankrupt',
+          eventType: 'bankrupt',
+          context: {
+            nickname: spinner.nickname,
+            sectorType: sector.type,
+            sectorLabel: sector.label,
+            burned,
+            shieldSaved: false,
+            priority: true,
+          },
+        };
       }
     } else if (sector.type === 'gop_stop') {
       const sorted = this._getSortedLeaderboard();
@@ -2979,15 +3150,50 @@ export class GameEngineCore {
           targetPlayer: victim,
           customText: `ГОП-СТОП! ВІДЖАВ +${stolen} БАЛІВ!`,
         });
+        botReaction = {
+          reason: 'gift',
+          eventType: 'wheel_gop_stop',
+          context: {
+            nickname: spinner.nickname,
+            victim: victim.nickname,
+            stolen,
+            sectorType: sector.type,
+            sectorLabel: sector.label,
+            priority: true,
+          },
+        };
       } else {
         const gain = 400 * totalMult;
         spinner.score += gain;
         resultBanner = `🔫 ГОП-СТОП! +${gain} балів для ${spinner.nickname}!`;
+        botReaction = {
+          reason: 'gift',
+          eventType: 'wheel_points',
+          context: {
+            nickname: spinner.nickname,
+            sectorType: sector.type,
+            sectorLabel: sector.label,
+            gain,
+            points: gain,
+            priority: true,
+          },
+        };
       }
       this.onSfx('airhorn');
     } else if (sector.type === 'black_box') {
       resultBanner = `📦 ЧОРНА СКРИНЬКА летить для ${spinner.nickname}!`;
       this.enqueueBlackBox(spinner);
+      botReaction = {
+        reason: 'gift',
+        eventType: 'wheel_black_box',
+        context: {
+          nickname: spinner.nickname,
+          sectorType: sector.type,
+          sectorLabel: sector.label,
+          effectTitle: 'Чорна скринька',
+          priority: true,
+        },
+      };
     } else if (sector.type === 'hint') {
       let gain = (sector.value || 250) * totalMult;
       if (!this.hint1Visible) this.hint1Visible = true;
@@ -2996,6 +3202,18 @@ export class GameEngineCore {
       spinner.score += gain;
       resultBanner = `💡 Підказка відкрита! +${gain} балів (${spinner.nickname})`;
       this.onSfx('bell');
+      botReaction = {
+        reason: 'gift',
+        eventType: 'wheel_hint',
+        context: {
+          nickname: spinner.nickname,
+          sectorType: sector.type,
+          sectorLabel: sector.label,
+          gain,
+          points: gain,
+          priority: true,
+        },
+      };
     } else if (sector.type === 'castling') {
       const sorted = this._getSortedLeaderboard();
       const top3Others = sorted.slice(0, 3).filter((pl) => pl.uniqueId !== spinner.uniqueId);
@@ -3009,10 +3227,32 @@ export class GameEngineCore {
         if (spinner.score > oldSpinnerScore) {
           resultBanner = `🔄 РОКІРОВКА: СЮДИИИ! ${spinner.nickname} забрав ${spinner.score} б. у ${target.nickname}!`;
           this.onSfx('fanfare');
+          botReaction = {
+            reason: 'gift',
+            eventType: 'wheel_castling_win',
+            context: {
+              nickname: spinner.nickname,
+              target: target.nickname,
+              sectorType: sector.type,
+              sectorLabel: sector.label,
+              priority: true,
+            },
+          };
         } else {
           resultBanner = `🔄 РОКІРОВКА: 💀 ОЙ, НЕ ТУДИ! ${spinner.nickname} помінявся з ${target.nickname}!`;
           this.onSfx('wrong');
           if (this.settings.letterMemesEnabled) this.onLetterMeme('Б');
+          botReaction = {
+            reason: 'gift',
+            eventType: 'wheel_castling_fail',
+            context: {
+              nickname: spinner.nickname,
+              target: target.nickname,
+              sectorType: sector.type,
+              sectorLabel: sector.label,
+              priority: true,
+            },
+          };
         }
       } else {
         const gain = 200 * totalMult;
@@ -3020,6 +3260,18 @@ export class GameEngineCore {
         this.revealRandomLetter(1);
         resultBanner = `🔄 РОКІРОВКА відкрила літеру +${gain} б.!`;
         this.onSfx('box');
+        botReaction = {
+          reason: 'gift',
+          eventType: 'wheel_open_letter',
+          context: {
+            nickname: spinner.nickname,
+            sectorType: sector.type,
+            sectorLabel: sector.label,
+            gain,
+            points: gain,
+            priority: true,
+          },
+        };
       }
     } else if (sector.type === 'challenge') {
       const now = Date.now();
@@ -3033,12 +3285,35 @@ export class GameEngineCore {
       };
       resultBanner = `🔥 ЧЕЛЕНДЖ 20с! Наступна правильна літера = +${reward} б.!`;
       this.onSfx('airhorn');
+      botReaction = {
+        reason: 'gift',
+        eventType: 'wheel_challenge',
+        context: {
+          nickname: spinner.nickname,
+          sectorType: sector.type,
+          sectorLabel: sector.label,
+          reward,
+          priority: true,
+        },
+      };
     } else if (sector.type === 'shield') {
       spinner.hasShield = true;
       const gain = (sector.value || 300) * totalMult;
       spinner.score += gain;
       resultBanner = `🛡️ ${spinner.nickname} отримує Щит Анти-Банкроту + ${gain} б.!`;
       this.onSfx('bell');
+      botReaction = {
+        reason: 'gift',
+        eventType: 'wheel_shield_gain',
+        context: {
+          nickname: spinner.nickname,
+          sectorType: sector.type,
+          sectorLabel: sector.label,
+          gain,
+          points: gain,
+          priority: true,
+        },
+      };
     }
 
     this._checkLeaderChange();
@@ -3050,6 +3325,9 @@ export class GameEngineCore {
       avatar: spinner.avatar,
       text: resultBanner,
     });
+    if (botReaction && this.roundStatus === 'playing') {
+      this._triggerDynamicBotEvent(botReaction.reason, botReaction.eventType, botReaction.context);
+    }
     this.emitChange(true);
   }
 

@@ -33,6 +33,7 @@ import {
   generateMemeWord,
   generateAiRoast,
   verifyGeminiApiKey,
+  generateContextualGeminiLine,
 } from '../ai/aiDirector.js';
 
 const SETTINGS_KEY = 'bankrot_korol_3d_conn_v1';
@@ -161,8 +162,10 @@ export function useGameBridge(role = 'viewer', options = {}) {
   const [activeRoastTrigger, setActiveRoastTrigger] = useState(null);
   const [activeGiftAlert, setActiveGiftAlert] = useState(null);
   const [likeExplosionTs, setLikeExplosionTs] = useState(0);
+  const [activeMascotSpeech, setActiveMascotSpeech] = useState(null);
 
   const hostVoiceLevelRef = useRef(0);
+  const mascotLipLevelRef = useRef(0);
   const demoRef = useRef(null);
   const socketRef = useRef(null);
   const rtcHostRef = useRef(null);
@@ -172,6 +175,11 @@ export function useGameBridge(role = 'viewer', options = {}) {
   const customMusicRef = useRef(null);
   const geminiKeyRef = useRef(geminiKey);
   const hostPrefsRef = useRef(loadHostPrefs());
+  const gameStateRef = useRef(gameState);
+  gameStateRef.current = gameState;
+  const speechSeqRef = useRef(0);
+  const bubbleExpireTimerRef = useRef(null);
+  const botRecentHistoryRef = useRef([]);
 
   const saveGeminiKey = useCallback((nextKey) => {
     const clean = String(nextKey || '').trim();
@@ -183,7 +191,10 @@ export function useGameBridge(role = 'viewer', options = {}) {
     } catch {
       // ignore
     }
-  }, []);
+    if (conn.mode === 'live' && socketRef.current?.connected && role === 'admin') {
+      socketRef.current.emit('admin:ai-set-key', { apiKey: clean });
+    }
+  }, [conn.mode, role]);
 
   // Hydrate custom 12 memes, 33 letter memes, and custom BG music from IndexedDB
   useEffect(() => {
@@ -291,20 +302,62 @@ export function useGameBridge(role = 'viewer', options = {}) {
   ]);
 
   useEffect(() => {
+    if (silentMirror || role !== 'viewer') return undefined;
+    ttsBot.setCallbacks({
+      onLipLevel: (lvl) => {
+        mascotLipLevelRef.current = lvl;
+      },
+      onSpeechStart: () => {
+        if (bubbleExpireTimerRef.current) {
+          clearTimeout(bubbleExpireTimerRef.current);
+          bubbleExpireTimerRef.current = null;
+        }
+        setActiveMascotSpeech((prev) => (prev ? { ...prev, speaking: true } : prev));
+      },
+      onSpeechEnd: () => {
+        mascotLipLevelRef.current = 0;
+        setActiveMascotSpeech((prev) => {
+          if (!prev || prev.muted) return prev;
+          if (bubbleExpireTimerRef.current) clearTimeout(bubbleExpireTimerRef.current);
+          bubbleExpireTimerRef.current = setTimeout(() => {
+            setActiveMascotSpeech((cur) => (cur?.id === prev.id ? null : cur));
+          }, 1050);
+          return { ...prev, speaking: false };
+        });
+      },
+    });
+    return () => {
+      ttsBot.stop();
+      ttsBot.setCallbacks({});
+      mascotLipLevelRef.current = 0;
+      if (bubbleExpireTimerRef.current) clearTimeout(bubbleExpireTimerRef.current);
+    };
+  }, [silentMirror, role]);
+
+  useEffect(() => {
     if (silentMirror) return;
     const botPreset = gameState?.settings?.botVoicePreset || 'announcer';
     const soundOn = gameState?.settings?.botSoundEnabled !== false;
+    const bubbleOn = gameState?.settings?.gameRules?.mascotBubbleEnabled !== false;
     const botEnabled =
       soundOn &&
       (gameState?.settings?.aiMode === 'autopilot' || gameState?.settings?.botEnabled !== false);
     ttsBot.setPreset(botPreset);
     ttsBot.setMuted(!soundOn);
     ttsBot.setEnabled(botEnabled);
+    if (!soundOn) {
+      mascotLipLevelRef.current = 0;
+      setActiveMascotSpeech((prev) => (prev ? { ...prev, muted: true, speaking: false } : prev));
+    }
+    if (!bubbleOn) {
+      setActiveMascotSpeech(null);
+    }
   }, [
     gameState?.settings?.botVoicePreset,
     gameState?.settings?.botEnabled,
     gameState?.settings?.botSoundEnabled,
     gameState?.settings?.aiMode,
+    gameState?.settings?.gameRules?.mascotBubbleEnabled,
     silentMirror,
   ]);
 
@@ -384,14 +437,109 @@ export function useGameBridge(role = 'viewer', options = {}) {
     };
 
     const handleBotSpeak = (payload) => {
-      if (!silentMirror && role === 'viewer' && payload?.text && !ttsBot.muted && ttsBot.enabled) {
-        ttsBot.speak(payload);
+      if (silentMirror || role !== 'viewer' || !payload?.text) return;
+      const seq = ++speechSeqRef.current;
+
+      const presentLine = (rawText, aiGenerated = false) => {
+        if (seq !== speechSeqRef.current) return;
+        const st = gameStateRef.current;
+        const soundAllowed = !ttsBot.muted && ttsBot.enabled;
+        const bubbleAllowed =
+          st?.settings?.gameRules?.mascotBubbleEnabled !== false && payload.bubbleEnabled !== false;
+        if (!soundAllowed && !bubbleAllowed) return;
+
+        const cleanText = String(rawText || '').trim();
+        if (!cleanText) return;
+        const estMs = Math.max(
+          2200,
+          Math.min(
+            8200,
+            Number(payload.estimatedMs) || ttsBot.estimateDurationMs(cleanText, payload.preset)
+          )
+        );
+        const speechId = `${payload.ts || Date.now()}_${seq}`;
+        if (bubbleExpireTimerRef.current) {
+          clearTimeout(bubbleExpireTimerRef.current);
+          bubbleExpireTimerRef.current = null;
+        }
+
+        if (bubbleAllowed) {
+          setActiveMascotSpeech({
+            id: speechId,
+            text: cleanText,
+            ts: Date.now(),
+            durationMs: estMs,
+            muted: !soundAllowed,
+            speaking: false,
+            aiGenerated: Boolean(aiGenerated),
+          });
+        } else {
+          setActiveMascotSpeech(null);
+        }
+
+        if (soundAllowed) {
+          const speakRes = ttsBot.speak({ text: cleanText, preset: payload.preset });
+          // Safety auto-hide if browser blocks audio or lacks TTS voices so bubble never stays stuck
+          const fallbackHideMs = Math.max(4000, Math.min(5000, estMs));
+          bubbleExpireTimerRef.current = setTimeout(() => {
+            if (speechSeqRef.current !== seq) return;
+            if (!ttsBot.isSpeaking) {
+              mascotLipLevelRef.current = 0;
+              setActiveMascotSpeech((cur) => (cur?.id === speechId ? null : cur));
+            }
+          }, speakRes?.started ? fallbackHideMs + 2200 : fallbackHideMs);
+        } else {
+          mascotLipLevelRef.current = 0;
+          const silentHideMs = Math.max(4000, Math.min(5000, estMs));
+          bubbleExpireTimerRef.current = setTimeout(() => {
+            if (speechSeqRef.current !== seq) return;
+            setActiveMascotSpeech((cur) => (cur?.id === speechId ? null : cur));
+          }, silentHideMs);
+        }
+      };
+
+      const canUseClientGemini =
+        Boolean(geminiKeyRef.current) &&
+        conn.mode !== 'live' &&
+        Boolean(payload.eventType) &&
+        payload.eventType !== 'manual' &&
+        !payload.aiGenerated;
+
+      if (canUseClientGemini) {
+        generateContextualGeminiLine({
+          apiKey: geminiKeyRef.current,
+          eventType: payload.eventType,
+          gameState: gameStateRef.current,
+          extra: {
+            ...(payload.extra || {}),
+            _secretWord: gameStateRef.current?.round?.wordSecret || '',
+          },
+          recentHistory: botRecentHistoryRef.current,
+          timeoutMs: 1200,
+        })
+          .then((line) => {
+            const finalLine = String(line || payload.text || '').trim();
+            presentLine(finalLine, finalLine !== payload.text);
+          })
+          .catch(() => {
+            presentLine(payload.text, false);
+          });
+        return;
       }
+
+      presentLine(payload.text, Boolean(payload.aiGenerated));
     };
 
     const handleBotStop = () => {
+      speechSeqRef.current += 1;
+      if (bubbleExpireTimerRef.current) {
+        clearTimeout(bubbleExpireTimerRef.current);
+        bubbleExpireTimerRef.current = null;
+      }
       if (!silentMirror) {
         ttsBot.stop();
+        mascotLipLevelRef.current = 0;
+        setActiveMascotSpeech(null);
       }
     };
 
@@ -552,6 +700,9 @@ export function useGameBridge(role = 'viewer', options = {}) {
           socket.emit('admin:set-audio-settings', {
             botSoundEnabled: hostPrefsRef.current.botSoundEnabled,
           });
+        }
+        if (geminiKeyRef.current) {
+          socket.emit('admin:ai-set-key', { apiKey: geminiKeyRef.current });
         }
         Object.values(customMemesRef.current).forEach((item) => {
           if (item?.slot && item?.dataUrl) socket.emit('meme:upload', item);
@@ -881,6 +1032,7 @@ export function useGameBridge(role = 'viewer', options = {}) {
         ttsBot.setMuted(!patch.botSoundEnabled);
         if (!patch.botSoundEnabled) {
           ttsBot.stop();
+          mascotLipLevelRef.current = 0;
         }
       }
       if (conn.mode === 'live' && socketRef.current?.connected) {
@@ -1256,6 +1408,8 @@ export function useGameBridge(role = 'viewer', options = {}) {
     hostMicLive,
     micState,
     hostVoiceLevelRef,
+    mascotLipLevelRef,
+    activeMascotSpeech,
     audioPrefs,
     updateAudioPref,
     localMusicPreview,

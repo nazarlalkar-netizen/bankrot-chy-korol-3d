@@ -636,3 +636,39 @@ progress.like-progress::-moz-progress-bar {
   }
 }
 
+/* Mascot Live Speech Bubble */
+.mascot-speech-bubble {
+  background: linear-gradient(155deg, rgba(11, 15, 29, 0.94), rgba(6, 9, 18, 0.96));
+  border: 1px solid rgba(216, 180, 106, 0.48);
+  box-shadow:
+    inset 0 1px 0 rgba(246, 226, 179, 0.14),
+    0 10px 26px rgba(0, 0, 0, 0.68),
+    0 0 18px rgba(212, 169, 89, 0.14);
+  backdrop-filter: blur(12px);
+  animation: mascotBubbleIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.mascot-speech-bubble::after {
+  content: "";
+  position: absolute;
+  bottom: -6px;
+  right: 60px;
+  width: 11px;
+  height: 11px;
+  background: rgba(7, 10, 20, 0.96);
+  border-right: 1px solid rgba(216, 180, 106, 0.48);
+  border-bottom: 1px solid rgba(216, 180, 106, 0.48);
+  transform: rotate(45deg);
+}
+
+@keyframes mascotBubbleIn {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+

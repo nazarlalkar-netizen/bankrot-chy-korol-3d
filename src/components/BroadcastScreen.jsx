@@ -66,6 +66,8 @@ export default function BroadcastScreen() {
     unlockStudioAudio,
     hostMicLive,
     hostVoiceLevelRef,
+    mascotLipLevelRef,
+    activeMascotSpeech,
     activeMemeTrigger,
     activeRoastTrigger,
     activeGiftAlert,
@@ -172,6 +174,8 @@ export default function BroadcastScreen() {
       : `calc(${topSafeZonePx}px + env(safe-area-inset-top))`;
 
   const mascotType = gameRules.bgMascotType || 'moai';
+  const mascotBubbleEnabled = gameRules.mascotBubbleEnabled !== false;
+  const mascotVoiceMuted = settings?.botSoundEnabled === false;
   const lastGiftReactionTs = Math.max(
     Number(round?.lastMascotGiftTs || 0),
     Number(giftAlertPayload?.ts || 0)
@@ -205,6 +209,17 @@ export default function BroadcastScreen() {
       activeEvent.type
     );
 
+  const showMascotBubble = Boolean(
+    mascotType !== 'off' &&
+      mascotBubbleEnabled &&
+      activeMascotSpeech?.text &&
+      !hasOverlayModal &&
+      !visibleRoast
+  );
+  const mascotSpeaking = Boolean(
+    activeMascotSpeech?.speaking && !mascotVoiceMuted && !activeMascotSpeech?.muted
+  );
+
   // Triggers exact DOM slot re-projection when siblings expand/collapse
   const layoutKey = `${round?.wordLength || 0}|${Boolean(round?.hint1Visible)}|${Boolean(
     round?.hint2Visible
@@ -224,12 +239,15 @@ export default function BroadcastScreen() {
           activeEvent={activeEvent}
           activeMemeTrigger={activeMemeTrigger}
           hostVoiceLevelRef={hostVoiceLevelRef}
+          mascotLipLevelRef={mascotLipLevelRef}
           boardSlotRef={boardSlotRef}
           wheelSlotRef={wheelSlotRef}
           layoutKey={layoutKey}
           spinnerAvatarUrl={spinnerAvatar}
           spinnerNickname={spinnerNick}
           mascotType={mascotType}
+          mascotSpeaking={mascotSpeaking}
+          mascotSpeechActive={showMascotBubble}
           lastMissTs={round?.lastMissTs || 0}
           wrongStreak={round?.wrongStreak || 0}
           lastGiftTs={lastGiftReactionTs}
@@ -622,9 +640,34 @@ export default function BroadcastScreen() {
         <div
           id="slot-3d-wheel"
           ref={wheelSlotRef}
-          aria-hidden="true"
-          className="pointer-events-none min-h-[205px] w-full flex-[2.55]"
-        />
+          className="pointer-events-none relative min-h-[205px] w-full flex-[2.55]"
+        >
+          {showMascotBubble && (
+            <div
+              key={activeMascotSpeech.id}
+              role="status"
+              aria-live="polite"
+              data-testid="mascot-speech-bubble"
+              className="mascot-speech-bubble pointer-events-none absolute right-2 bottom-[144px] z-[25] max-w-[194px] rounded-2xl px-2.5 py-1.5"
+            >
+              <div className="mb-0.5 flex items-center justify-between gap-1.5 text-[8.5px]">
+                <span className="font-score tracking-wide text-[#d8b46a]">
+                  {mascotType === 'skull'
+                    ? '💀 МЕМ-ЧЕРЕП'
+                    : mascotType === 'cat'
+                      ? '👾 НЕОН-КІТ'
+                      : '🗿 СІГМА-МОАЇ'}
+                </span>
+                <span className="font-score text-[8px] text-slate-400">
+                  {activeMascotSpeech.muted || mascotVoiceMuted ? '💬' : '🎙️'}
+                </span>
+              </div>
+              <p className="font-body line-clamp-3 text-[10.5px] font-bold leading-snug text-slate-100">
+                {activeMascotSpeech.text}
+              </p>
+            </div>
+          )}
+        </div>
 
         {/* =======================================================
             ZONE 7: СЛІМ НИЖНІЙ СТАТУС-БАР (КРУТИТЬ + ЗАРЯД ЛАЙКІВ + ХВИЛЯ + РОТАТОР)

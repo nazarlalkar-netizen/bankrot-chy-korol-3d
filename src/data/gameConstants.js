@@ -661,6 +661,7 @@ export const DEFAULT_GAME_RULES = {
   antiSilenceSec: 18, // 12..35 sec inactivity auto action
   memeOverlaysEnabled: true,
   memberWelcomeEnabled: true,
+  mascotBubbleEnabled: true,
 };
 
 export const DEFAULT_SCORING = {

@@ -17,6 +17,7 @@ import {
   generateMemeWord,
   generateAiRoast,
   verifyGeminiApiKey,
+  generateContextualGeminiLine,
 } from './aiDirector.js';
 
 const PORT = Number(process.env.PORT || 3001);
@@ -140,6 +141,8 @@ const io = new SocketIOServer(server, {
 const customMemesMap = new Map(); // slot -> { slot, name, dataUrl, size, updatedAt }
 const customLetterMemesMap = new Map(); // letter -> { letter, name, dataUrl, size, updatedAt }
 let customBgMusic = null; // { id: 'bg_custom', name, dataUrl, size, updatedAt } | null
+let serverGeminiKey = String(process.env.GEMINI_API_KEY || '').trim();
+let botSpeakSeq = 0;
 
 export const engine = new GameEngineCore(WORDS, {
   onChange: (adminSnapshot, instance) => {
@@ -162,9 +165,43 @@ export const engine = new GameEngineCore(WORDS, {
     io.to('viewers').emit('meme-overlay:trigger', payload);
   },
   onBotSpeak: (payload) => {
-    io.to('viewers').emit('bot:speak', payload);
+    const seq = ++botSpeakSeq;
+    const key = serverGeminiKey || String(process.env.GEMINI_API_KEY || '').trim();
+    if (!key || !payload?.eventType || payload.eventType === 'manual') {
+      io.to('viewers').emit('bot:speak', payload);
+      return;
+    }
+    const snapshot = engine.getSnapshot(false);
+    const extraWithGuard = {
+      ...(payload.extra || {}),
+      _secretWord: engine.currentWord?.word || '',
+    };
+    generateContextualGeminiLine({
+      apiKey: key,
+      eventType: payload.eventType,
+      gameState: snapshot,
+      extra: extraWithGuard,
+      recentHistory: engine.recentBotHistory,
+      timeoutMs: 1200,
+    })
+      .then((line) => {
+        if (seq !== botSpeakSeq) return;
+        const cleanText = String(line || payload.text || '').trim();
+        const estimatedMs = Math.max(2200, Math.min(8200, 950 + cleanText.length * 75));
+        io.to('viewers').emit('bot:speak', {
+          ...payload,
+          text: cleanText,
+          estimatedMs,
+          aiGenerated: cleanText !== payload.text,
+        });
+      })
+      .catch(() => {
+        if (seq !== botSpeakSeq) return;
+        io.to('viewers').emit('bot:speak', payload);
+      });
   },
   onBotStop: () => {
+    botSpeakSeq += 1;
     io.to('viewers').emit('bot:stop');
   },
   onRoast: (payload) => {
@@ -856,9 +893,17 @@ io.on('connection', (socket) => {
     ack?.(engine.submitVipWord(payload || {}));
   });
 
+  socket.on('admin:ai-set-key', ({ apiKey } = {}) => {
+    const clean = String(apiKey || '').trim();
+    serverGeminiKey = clean || String(process.env.GEMINI_API_KEY || '').trim();
+  });
+
   socket.on('admin:ai-verify-key', async ({ apiKey }, ack) => {
-    const key = String(apiKey || process.env.GEMINI_API_KEY || '').trim();
+    const key = String(apiKey || serverGeminiKey || process.env.GEMINI_API_KEY || '').trim();
     const res = await verifyGeminiApiKey(key);
+    if (res?.ok && apiKey) {
+      serverGeminiKey = String(apiKey).trim();
+    }
     ack?.(res);
   });
 
