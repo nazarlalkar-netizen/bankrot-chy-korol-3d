@@ -6,6 +6,12 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { WHEEL_SECTORS } from '../data/gameConstants.js';
 import { soundEngine } from '../audio/soundEngine.js';
+import {
+  buildMascotRig as buildSculptedMascotRig,
+  createBokehParticleTexture,
+  createContactShadowTexture as createWheelContactShadowTexture,
+  createPodiumAlphaTexture,
+} from './studioMascot3d.js';
 
 function createRoundedSquareShape(size, radius) {
   const shape = new THREE.Shape();
@@ -123,11 +129,11 @@ function drawWheelCanvas(canvas, size = 4096) {
     const endAngle = endPhi - Math.PI / 2;
 
     const grad = ctx.createRadialGradient(cx, cy, innerR, cx, cy, outerR);
-    grad.addColorStop(0, '#050812');
-    grad.addColorStop(0.2, sec.color);
-    grad.addColorStop(0.74, sec.color);
-    grad.addColorStop(0.92, '#0A1022');
-    grad.addColorStop(1, '#04060D');
+    grad.addColorStop(0, '#050712');
+    grad.addColorStop(0.22, sec.color);
+    grad.addColorStop(0.76, sec.color);
+    grad.addColorStop(0.92, '#080D1F');
+    grad.addColorStop(1, '#050712');
 
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(startAngle) * innerR, cy + Math.sin(startAngle) * innerR);
@@ -146,11 +152,11 @@ function drawWheelCanvas(canvas, size = 4096) {
 
     ctx.beginPath();
     ctx.arc(cx, cy, innerR + 148 * scale, startAngle + 0.02, endAngle - 0.02);
-    ctx.strokeStyle = 'rgba(216, 180, 106, 0.22)';
+    ctx.strokeStyle = 'rgba(245, 220, 160, 0.25)';
     ctx.lineWidth = 3.2 * scale;
     ctx.stroke();
 
-    // Contact shadow along sector borders + crisp brushed gold line
+    // Contact shadow along sector borders + crisp champagne gold line
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(startAngle) * innerR, cy + Math.sin(startAngle) * innerR);
     ctx.lineTo(cx + Math.cos(startAngle) * outerR, cy + Math.sin(startAngle) * outerR);
@@ -161,21 +167,21 @@ function drawWheelCanvas(canvas, size = 4096) {
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(startAngle) * innerR, cy + Math.sin(startAngle) * innerR);
     ctx.lineTo(cx + Math.cos(startAngle) * outerR, cy + Math.sin(startAngle) * outerR);
-    ctx.strokeStyle = '#D8B46A';
+    ctx.strokeStyle = '#D4A64A';
     ctx.lineWidth = 5 * scale;
     ctx.stroke();
   });
 
-  // Outer & inner satin gold collar lines
+  // Outer & inner champagne gold collar lines
   ctx.beginPath();
   ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
-  ctx.strokeStyle = '#D8B46A';
+  ctx.strokeStyle = '#D4A64A';
   ctx.lineWidth = 14 * scale;
   ctx.stroke();
 
   ctx.beginPath();
   ctx.arc(cx, cy, innerR + 6 * scale, 0, Math.PI * 2);
-  ctx.strokeStyle = '#D8B46A';
+  ctx.strokeStyle = '#D4A64A';
   ctx.lineWidth = 9 * scale;
   ctx.stroke();
 }
@@ -376,12 +382,13 @@ function drawTileCanvas(canvas, letter, revealed, goldMode = false) {
     ctx.shadowOffsetY = 0;
     const glyphGrad = ctx.createLinearGradient(0, size * 0.24, 0, size * 0.78);
     if (goldMode) {
-      glyphGrad.addColorStop(0, '#FFF8E1');
-      glyphGrad.addColorStop(1, '#F6E2B3');
+      glyphGrad.addColorStop(0, '#FFFDF4');
+      glyphGrad.addColorStop(0.5, '#F5DCA0');
+      glyphGrad.addColorStop(1, '#D4A64A');
     } else {
       glyphGrad.addColorStop(0, '#FFFFFF');
-      glyphGrad.addColorStop(0.6, '#F1F5F9');
-      glyphGrad.addColorStop(1, '#CBD5E1');
+      glyphGrad.addColorStop(0.55, '#F8FAFC');
+      glyphGrad.addColorStop(1, '#F5DCA0');
     }
     ctx.fillStyle = glyphGrad;
     ctx.fillText(letter || '', size / 2, size / 2 + 8);
@@ -1119,8 +1126,8 @@ export default function Studio3D({
     const BASE_CAM_Z = 14.2;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#04060d');
-    scene.fog = new THREE.FogExp2('#04060d', 0.028);
+    scene.background = new THREE.Color('#050712');
+    scene.fog = new THREE.FogExp2('#050712', 0.024);
 
     const camera = new THREE.PerspectiveCamera(40, 9 / 16, 0.1, 80);
     camera.position.set(0, BASE_CAM_Y, BASE_CAM_Z);
@@ -1231,6 +1238,7 @@ export default function Studio3D({
     floorGlow.rotation.x = -Math.PI / 2;
     floorGlow.position.set(0, -5.06, -0.5);
     floorGroup.add(floorGlow);
+    floorGroup.visible = false;
     scene.add(floorGroup);
 
     // Delicate Subtle Bokeh Gold Embers
@@ -1299,27 +1307,112 @@ export default function Studio3D({
     });
 
     // Full-Body Procedural 3D Mascot Co-Host + Floor Contact Light/Fill
-    const mascotRig = buildMascotRig(brushedMetalMaps);
-    mascotRig.root.position.set(1.65, -2.9, 1.0);
-    mascotRig.root.rotation.y = -0.32;
+    const mascotRig = buildSculptedMascotRig(brushedMetalMaps);
+
+    // Shared Reflective Obsidian Podium & Wheel Contact Shadow (positioned at mascotWalk.floorY in updateLayout)
+    const podiumGroup = new THREE.Group();
+    const podiumAlphaTex = createPodiumAlphaTexture();
+    const podiumMat = new THREE.MeshPhysicalMaterial({
+      color: '#040712',
+      emissive: '#02030A',
+      emissiveIntensity: 0.08,
+      metalness: 0.12,
+      roughness: 0.72,
+      clearcoat: 0.14,
+      clearcoatRoughness: 0.62,
+      envMapIntensity: 0.05,
+      transparent: true,
+      alphaMap: podiumAlphaTex,
+    });
+    const podiumDisc = new THREE.Mesh(new THREE.CircleGeometry(4.4, 56), podiumMat);
+    podiumDisc.rotation.x = -Math.PI / 2;
+    podiumGroup.add(podiumDisc);
+
+    const podiumGoldRing = new THREE.Mesh(
+      new THREE.RingGeometry(2.35, 2.385, 64),
+      new THREE.MeshBasicMaterial({
+        color: '#D4A64A',
+        transparent: true,
+        opacity: 0.18,
+        depthWrite: false,
+      })
+    );
+    podiumGoldRing.rotation.x = -Math.PI / 2;
+    podiumGoldRing.position.y = 0.008;
+    podiumGroup.add(podiumGoldRing);
+
+    const wheelShadowTex = createWheelContactShadowTexture();
+    const wheelContactShadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.4, 1.35),
+      new THREE.MeshBasicMaterial({
+        map: wheelShadowTex,
+        transparent: true,
+        opacity: 0.84,
+        depthWrite: false,
+      })
+    );
+    wheelContactShadow.rotation.x = -Math.PI / 2;
+    wheelContactShadow.position.set(-0.35, 0.014, 0.05);
+    podiumGroup.add(wheelContactShadow);
+    scene.add(podiumGroup);
+
+    // Architectural Dark Obsidian Backdrop Arcs with Hairline Gold & Sapphire Accent Rings
+    const studioArchGroup = new THREE.Group();
+    studioArchGroup.position.set(0, -0.35, -4.4);
+    const archDarkMat = new THREE.MeshStandardMaterial({
+      color: '#080D1C',
+      roughness: 0.45,
+      metalness: 0.75,
+    });
+    const archOuter = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.14, 12, 64, Math.PI * 1.18), archDarkMat);
+    archOuter.rotation.z = -Math.PI * 0.09;
+    const archGoldTrim = new THREE.Mesh(
+      new THREE.TorusGeometry(4.46, 0.018, 8, 64, Math.PI * 1.18),
+      new THREE.MeshBasicMaterial({ color: '#D4A64A', transparent: true, opacity: 0.24 })
+    );
+    archGoldTrim.rotation.z = -Math.PI * 0.09;
+    archGoldTrim.position.z = 0.11;
+    const archCyanTrim = new THREE.Mesh(
+      new THREE.TorusGeometry(3.85, 0.014, 8, 64, Math.PI * 1.05),
+      new THREE.MeshBasicMaterial({ color: '#38BDF8', transparent: true, opacity: 0.16 })
+    );
+    archCyanTrim.rotation.z = -Math.PI * 0.025;
+    archCyanTrim.position.z = -0.05;
+    studioArchGroup.add(archOuter, archGoldTrim, archCyanTrim);
+    scene.add(studioArchGroup);
+
+    const bokehTex = createBokehParticleTexture();
+    emberMat.map = bokehTex;
+    emberMat.size = 0.065;
+    emberMat.transparent = true;
+    emberMat.opacity = 0.42;
+    emberMat.alphaTest = 0.01;
+    emberMat.depthWrite = false;
+    emberMat.blending = THREE.AdditiveBlending;
+    emberMat.needsUpdate = true;
+
+    mascotRig.root.position.set(1.68, -2.9, 1.0);
+    mascotRig.root.rotation.y = -0.34;
     mascotRig.root.scale.setScalar(0.5);
     scene.add(mascotRig.root);
 
     const mascotWalk = {
       initialized: false,
-      x: 1.65,
-      z: 1.0,
-      targetX: 1.65,
-      rightX: 1.75,
-      leftX: -1.75,
+      x: 1.68,
+      z: 0.96,
+      targetX: 1.68,
+      rightX: 1.88,
+      leftX: 1.48,
+      wingMinX: 1.48,
+      wingMaxX: 1.9,
       floorY: -2.9,
-      frontZ: 1.0,
+      frontZ: 0.96,
       scale: 0.5,
       walkPhase: 0,
       walkIntensity: 0,
       patrolTimer: 0,
       patrolSide: 1,
-      facingYaw: -0.32,
+      facingYaw: -0.34,
       smoothedLip: 0,
     };
 
@@ -1361,10 +1454,11 @@ export default function Studio3D({
       return { group: g, spec };
     });
 
+    const engineBootAt = performance.now();
     const sparks = [];
-    const sparkGeo = new THREE.OctahedronGeometry(0.068, 0);
+    const sparkGeo = new THREE.OctahedronGeometry(0.032, 0);
 
-    function spawnSparks(worldPos, colorHex = '#FFE07D', count = 20) {
+    function spawnSparks(worldPos, colorHex = '#FFE07D', count = 12) {
       if (stateRef.current.reducedMotion) return;
       for (let i = 0; i < count; i++) {
         const mat = new THREE.MeshBasicMaterial({
@@ -2105,34 +2199,46 @@ export default function Studio3D({
       boardGroup.position.set(0, boardWorldY, 0);
 
       // Full projected wheel height incl. top ruby bracket & tilted rim (~5.26 units)
+      const hasMascot = (stateRef.current.mascotType || 'moai') !== 'off';
+      const wheelShiftX = hasMascot ? -Math.min(0.42, viewWidth * 0.088) : 0;
       const wheelDiameterH = 5.26;
       const wheelDiameterW = wheelRadius * 2 + 0.56;
       const wheelScale = Math.max(
         0.36,
         Math.min(
           (wheelSlot.maxH * 0.95) / wheelDiameterH,
-          (wheelSlot.maxW * 0.97) / wheelDiameterW
+          (wheelSlot.maxW * (hasMascot ? 0.78 : 0.97)) / wheelDiameterW
         )
       );
-      wheelAnchor.position.set(0, wheelWorldY - 0.05 * wheelScale, 0);
+      wheelAnchor.position.set(wheelShiftX, wheelWorldY - 0.04 * wheelScale, 0);
       wheelAnchor.scale.setScalar(wheelScale);
 
-      // Stand full-body 3D mascot on studio floor cleanly beside/below lower wheel flanks
+      // Stand full-body 3D mascot on shared obsidian podium beside the wheel (ZERO sector overlap!)
       const wheelScreenR = wheelRadius * wheelScale;
-      const mascotScale = Math.max(0.38, Math.min(0.56, wheelScale * 0.56));
-      const rightX = Math.min(viewWidth * 0.39, wheelScreenR * 0.94 + 0.16);
+      const mascotScale = Math.max(0.4, Math.min(0.55, wheelScale * 0.88));
+      const safeMinRight = wheelShiftX + wheelScreenR + 0.34 * mascotScale + 0.22;
+      const safeMaxRight = Math.max(safeMinRight + 0.14, viewWidth * 0.41 - 0.12 * mascotScale);
+      const wingCenter = Math.min(safeMaxRight, safeMinRight + 0.12);
+
       mascotWalk.scale = mascotScale;
-      mascotWalk.floorY = wheelAnchor.position.y - wheelScreenR * 1.03;
-      mascotWalk.rightX = rightX;
-      mascotWalk.leftX = -rightX;
-      mascotWalk.frontZ = 1.08 * wheelScale;
+      mascotWalk.floorY = wheelAnchor.position.y - wheelScreenR * 1.05;
+      mascotWalk.wingMinX = Math.max(safeMinRight, wingCenter - 0.12);
+      mascotWalk.wingMaxX = safeMaxRight;
+      mascotWalk.rightX = wingCenter;
+      mascotWalk.leftX = safeMinRight;
+      mascotWalk.frontZ = 0.92 * wheelScale;
+
+      podiumGroup.position.set(0, mascotWalk.floorY, 0);
+      wheelContactShadow.position.set(wheelShiftX, 0.014, 0.04);
+      wheelContactShadow.scale.setScalar(wheelScale * 1.52);
+
       if (!mascotWalk.initialized) {
-        mascotWalk.x = rightX * 0.94;
-        mascotWalk.targetX = rightX * 0.94;
+        mascotWalk.x = wingCenter;
+        mascotWalk.targetX = wingCenter;
         mascotWalk.z = mascotWalk.frontZ;
         mascotWalk.initialized = true;
       } else {
-        mascotWalk.x = Math.max(-rightX, Math.min(rightX, mascotWalk.x));
+        mascotWalk.x = Math.max(mascotWalk.wingMinX, Math.min(mascotWalk.wingMaxX, mascotWalk.x));
       }
       mascotRig.root.position.set(mascotWalk.x, mascotWalk.floorY, mascotWalk.z);
       mascotRig.root.scale.setScalar(mascotScale);
@@ -2185,9 +2291,11 @@ export default function Studio3D({
           tile.backPlate.material.map = getCachedTileTexture(ch, true, isGold);
           tile.backPlate.material.needsUpdate = true;
 
-          const worldPos = new THREE.Vector3();
-          tile.group.getWorldPosition(worldPos);
-          spawnSparks(worldPos, '#FFE07D', 20);
+          if (performance.now() - engineBootAt > 1200) {
+            const worldPos = new THREE.Vector3();
+            tile.group.getWorldPosition(worldPos);
+            spawnSparks(worldPos, '#FFE07D', 8);
+          }
         } else if (shouldOpen && isGold) {
           tile.backPlate.material.map = getCachedTileTexture(ch, true, true);
           tile.backPlate.material.needsUpdate = true;
@@ -2649,8 +2757,12 @@ export default function Studio3D({
           }
           soundEngine.playTick(omega);
           if (omega > 2.4 && !isReduced) {
-            const topWorld = new THREE.Vector3(0, wheelWorldY + wheelRadius * wheelAnchor.scale.y * 0.86, 0.65);
-            spawnSparks(topWorld, '#FFE07D', omega > 9 ? 5 : 2);
+            const topWorld = new THREE.Vector3(
+              wheelAnchor.position.x,
+              wheelWorldY + wheelRadius * wheelAnchor.scale.y * 0.86,
+              0.65
+            );
+            spawnSparks(topWorld, '#F5DCA0', omega > 9 ? 5 : 2);
           }
         }
 
@@ -2667,7 +2779,7 @@ export default function Studio3D({
           sectorGlowTimer = 2.1;
           cameraShake = 0.22;
           camPunchZ = 0.44;
-          const impactOrigin = new THREE.Vector3(0, wheelWorldY, 0.72);
+          const impactOrigin = new THREE.Vector3(wheelAnchor.position.x, wheelWorldY, 0.72);
           spawnShockwave(impactOrigin, winSec.accent, 6.8);
           spawnSparks(impactOrigin, winSec.accent, 34);
           stateRef.current.onWheelSpinComplete?.(spinAnim.eventId);
@@ -2814,7 +2926,7 @@ export default function Studio3D({
         for (let i = 0; i < coinMeshes.length; i++) {
           const c = coinMeshes[i];
           const s = c.spec;
-          c.group.visible = mascotOn || spinAnim.active || isFever || isGold;
+          c.group.visible = isFever || isGold;
           if (!c.group.visible) continue;
           const phase = tSec * s.sp + s.ph;
           c.group.position.set(
@@ -2847,59 +2959,50 @@ export default function Studio3D({
           Boolean(stateRef.current.mascotSpeechActive) ||
           mascotWalk.smoothedLip > 0.03;
 
-        // Walk patrol target: stand cleanly on right flank during active events/speech; stroll across stage arc when idle
+        // Stage choreography strictly on dedicated Right Podium Wing (never crossing wheel sectors)
         const busyAction = spinAnim.active || isAngry || isHypedGift || isEyebrow || isSpeaking;
+        const wingMid = (mascotWalk.wingMinX + mascotWalk.wingMaxX) * 0.5;
         if (busyAction || isReduced) {
-          mascotWalk.targetX = mascotWalk.rightX * 0.94;
+          mascotWalk.targetX = wingMid;
         } else {
           mascotWalk.patrolTimer += dt;
-          if (mascotWalk.patrolTimer > 8.5) {
+          if (mascotWalk.patrolTimer > 4.6) {
             mascotWalk.patrolTimer = 0;
             mascotWalk.patrolSide = mascotWalk.patrolSide >= 0 ? -1 : 1;
           }
-          const flankWobble = Math.sin(tSec * 0.65) * 0.14;
+          const wingHalf = Math.max(0.06, (mascotWalk.wingMaxX - mascotWalk.wingMinX) * 0.45);
           mascotWalk.targetX =
-            mascotWalk.patrolSide >= 0
-              ? mascotWalk.rightX * 0.92 + flankWobble
-              : mascotWalk.leftX * 0.92 - flankWobble;
+            mascotWalk.patrolSide >= 0 ? wingMid + wingHalf : wingMid - wingHalf;
         }
 
         const dxWalk = mascotWalk.targetX - mascotWalk.x;
         const distWalk = Math.abs(dxWalk);
-        const walkSpeed = spinAnim.active || isHypedGift ? 2.85 : 1.38;
+        const walkSpeed = spinAnim.active || isHypedGift ? 1.45 : 0.42;
         let stepMoveX = 0;
-        if (!isReduced && distWalk > 0.035) {
+        if (!isReduced && distWalk > 0.025) {
           const maxStep = walkSpeed * dt;
           stepMoveX = Math.sign(dxWalk) * Math.min(distWalk, maxStep);
           mascotWalk.x += stepMoveX;
         } else {
-          mascotWalk.x += dxWalk * Math.min(1, dt * 10);
+          mascotWalk.x += dxWalk * Math.min(1, dt * 8);
         }
 
-        const walkActive = !isReduced && Math.abs(stepMoveX) > 0.0025;
-        mascotWalk.walkIntensity += ((walkActive ? 1 : 0) - mascotWalk.walkIntensity) * Math.min(1, dt * 10);
+        const walkActive = !isReduced && Math.abs(stepMoveX) > 0.0012;
+        mascotWalk.walkIntensity += ((walkActive ? 1 : 0) - mascotWalk.walkIntensity) * Math.min(1, dt * 9);
         if (walkActive) {
-          mascotWalk.walkPhase += dt * (spinAnim.active || isHypedGift ? 11.2 : 7.6);
+          mascotWalk.walkPhase += dt * (spinAnim.active || isHypedGift ? 10.5 : 7.2);
         }
 
-        // Gentle front curve when walking across bottom of tilted wheel so feet never clip rim
-        const centerFactor = Math.max(
-          0,
-          1 - Math.abs(mascotWalk.x) / Math.max(0.5, mascotWalk.rightX)
-        );
-        const targetZ = mascotWalk.frontZ + centerFactor * 0.56;
-        mascotWalk.z += (targetZ - mascotWalk.z) * Math.min(1, dt * 8);
+        const stepForwardZ = (spinAnim.active || isSpeaking ? 0.16 : 0) + Math.sin(tSec * 0.7) * 0.04;
+        const targetZ = mascotWalk.frontZ + stepForwardZ;
+        mascotWalk.z += (targetZ - mascotWalk.z) * Math.min(1, dt * 7);
 
-        // Travel orientation vs attentive stop facing
-        const targetYaw = walkActive
-          ? Math.sign(stepMoveX) * 0.78
-          : spinAnim.active
-            ? -0.58
-            : isSpeaking || isEyebrow || isHypedGift || isAngry
-              ? -0.22
-              : mascotWalk.x >= 0
-                ? -0.32
-                : 0.32;
+        // Always face toward camera or wheel cleanly from right flank
+        const targetYaw = spinAnim.active
+          ? -0.58
+          : isSpeaking || isEyebrow || isHypedGift || isAngry
+            ? -0.26
+            : -0.34 + Math.sin(tSec * 0.55) * 0.08;
         mascotWalk.facingYaw += (targetYaw - mascotWalk.facingYaw) * Math.min(1, dt * 7.5);
 
         // Vertical beat bob, walk step bounce & victory jump
@@ -3134,8 +3237,12 @@ export default function Studio3D({
       coinMat.dispose();
       floorGlowTex.dispose();
       beamAlphaTex.dispose();
+      bokehTex.dispose();
+      podiumAlphaTex.dispose();
+      wheelShadowTex.dispose();
       avatarFallbackTex.dispose();
       mascotRig.shadowTex?.dispose();
+      mascotRig.stoneBumpTex?.dispose();
       crownGeo.dispose();
       envRT.dispose();
       composer.dispose();
@@ -3154,7 +3261,7 @@ export default function Studio3D({
       cancelAnimationFrame(raf);
       clearTimeout(tid);
     };
-  }, [layoutKey]);
+  }, [layoutKey, mascotType]);
 
   useEffect(() => {
     apiRef.current?.syncBoardState();

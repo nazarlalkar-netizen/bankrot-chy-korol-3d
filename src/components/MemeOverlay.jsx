@@ -1,5 +1,12 @@
 import React from 'react';
 import { resolveAvatarUrl } from '../data/gameConstants.js';
+import {
+  AiSparkIcon,
+  BrandCrownIcon,
+  TierRaidIcon,
+  TierRoyalIcon,
+  TrophyIcon,
+} from './Icons.jsx';
 
 export default function MemeOverlay({ overlay, backendUrl = '', reducedMotion = false }) {
   if (!overlay) return null;
@@ -14,58 +21,63 @@ export default function MemeOverlay({ overlay, backendUrl = '', reducedMotion = 
   if (memeId === 'raid_duel') {
     return (
       <div
-        className="fixed inset-x-0 top-[36%] z-40 flex justify-center px-3 pointer-events-none select-none"
+        className="fixed inset-x-0 top-[35%] z-40 flex justify-center px-3 pointer-events-none select-none"
         role="status"
         aria-live="polite"
       >
         <div
-          className={`${animCls} w-full max-w-[360px] rounded-2xl border border-fuchsia-400/55 bg-[#0a0918]/92 px-3.5 py-3 luxury-glass`}
+          className={`${animCls} luxury-glass specular-sheen w-full max-w-[355px] rounded-2xl border border-[#A855F7]/60 px-4 py-3`}
         >
-          <div className="flex items-center justify-center gap-1.5 mb-2">
-            <span className="font-display text-[13px] font-extrabold tracking-wide text-fuchsia-300">
-              {title || '⚔️ РЕЙД-ПОМСТА'}
+          <div className="mb-2 flex items-center justify-center gap-1.5">
+            <TierRaidIcon className="h-5 w-5" />
+            <span className="font-display text-[12.5px] font-bold tracking-wide text-purple-200">
+              {title || 'РЕЙД-ПОМСТА'}
             </span>
           </div>
 
           <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-            <div className="flex flex-col items-center min-w-0">
+            <div className="flex min-w-0 flex-col items-center">
               <div className="relative">
                 <img
                   src={pAvatar}
                   alt={pName}
-                  className="w-12 h-12 rounded-full object-cover border-2 border-fuchsia-400"
+                  className="h-12 w-12 rounded-full border-2 border-[#A855F7] object-cover"
                 />
-                <span className="absolute -bottom-1 -right-1 text-sm">🥊</span>
+                <span className="absolute -bottom-1 -right-1 grid h-5 w-5 place-items-center rounded-full border border-[#F5DCA0]/60 bg-[#050712]">
+                  <TierRaidIcon className="h-3.5 w-3.5" />
+                </span>
               </div>
-              <span className="mt-1 text-[11px] font-extrabold text-white truncate max-w-[110px]">
+              <span className="font-editorial mt-1 max-w-[110px] truncate text-[11px] font-bold text-[#F8FAFC]">
                 {pName}
               </span>
             </div>
 
             <div className="flex flex-col items-center">
-              <span className="font-display text-lg font-black gold-satin-text">VS</span>
-              <span className="text-[9px] font-bold text-fuchsia-300 uppercase tracking-wider">
+              <span className="font-display gold-satin-text text-lg font-extrabold">VS</span>
+              <span className="font-body text-[8.5px] font-bold uppercase tracking-widest text-purple-300">
                 ГОП-СТОП
               </span>
             </div>
 
-            <div className="flex flex-col items-center min-w-0">
+            <div className="flex min-w-0 flex-col items-center">
               <div className="relative">
                 <img
                   src={tAvatar}
                   alt={tName}
-                  className="w-12 h-12 rounded-full object-cover border-2 border-rose-400/80 grayscale-[25%]"
+                  className="h-12 w-12 rounded-full border-2 border-[#F43F5E]/80 object-cover grayscale-[20%]"
                 />
-                <span className="absolute -bottom-1 -right-1 text-sm">💀</span>
+                <span className="font-score absolute -bottom-1 -right-1 grid h-5 w-5 place-items-center rounded-full border border-[#F43F5E]/70 bg-[#050712] text-[9px] text-rose-300">
+                  -30%
+                </span>
               </div>
-              <span className="mt-1 text-[11px] font-bold text-rose-200 truncate max-w-[110px]">
+              <span className="font-editorial mt-1 max-w-[110px] truncate text-[11px] font-bold text-rose-200">
                 {tName}
               </span>
             </div>
           </div>
 
           {subtitle && (
-            <p className="mt-2 text-center text-[11px] font-semibold text-slate-200 leading-tight">
+            <p className="font-body mt-2 text-center text-[11px] font-semibold leading-tight text-slate-200">
               {subtitle}
             </p>
           )}
@@ -77,29 +89,29 @@ export default function MemeOverlay({ overlay, backendUrl = '', reducedMotion = 
   if (memeId === 'wasted') {
     return (
       <div
-        className="fixed inset-x-0 top-[38%] z-40 flex justify-center px-3 pointer-events-none select-none"
+        className="fixed inset-x-0 top-[37%] z-40 flex justify-center px-3 pointer-events-none select-none"
         role="status"
         aria-live="polite"
       >
         <div
           className={`${animCls} ${
             reducedMotion ? '' : 'meme-wasted-pulse'
-          } w-full max-w-[330px] rounded-2xl border border-rose-500/60 bg-[#14060d]/92 px-4 py-3 text-center luxury-glass`}
+          } luxury-glass w-full max-w-[335px] rounded-2xl border border-[#F43F5E]/60 px-4 py-3`}
         >
           <div className="flex items-center justify-center gap-3">
             <img
               src={pAvatar}
               alt={pName}
-              className="w-12 h-12 rounded-full object-cover border-2 border-rose-500 grayscale"
+              className="h-12 w-12 shrink-0 rounded-full border-2 border-[#F43F5E] object-cover grayscale"
             />
-            <div className="text-left min-w-0">
-              <div className="font-display text-[17px] font-black tracking-wide text-rose-400 drop-shadow">
-                ПОТРАЧЕНО 💀
+            <div className="min-w-0 text-left">
+              <div className="font-display text-[15px] font-bold tracking-wide text-[#F43F5E]">
+                ПОТРАЧЕНО
               </div>
-              <div className="text-[12px] font-extrabold text-white truncate max-w-[200px]">
+              <div className="font-editorial max-w-[205px] truncate text-[12px] font-extrabold text-[#F8FAFC]">
                 {pName}
               </div>
-              <div className="text-[10.5px] font-semibold text-rose-200/90 leading-tight">
+              <div className="font-body text-[10.5px] font-semibold leading-tight text-rose-200/90">
                 {subtitle || 'БАНКРОТ СПАЛИВ БАЛИ'}
               </div>
             </div>
@@ -112,41 +124,41 @@ export default function MemeOverlay({ overlay, backendUrl = '', reducedMotion = 
   if (memeId === 'thug_life') {
     return (
       <div
-        className="fixed inset-x-0 top-[37%] z-40 flex justify-center px-3 pointer-events-none select-none"
+        className="fixed inset-x-0 top-[36%] z-40 flex justify-center px-3 pointer-events-none select-none"
         role="status"
         aria-live="polite"
       >
         <div
-          className={`${animCls} w-full max-w-[330px] rounded-2xl border border-[#d4a959]/65 bg-[#0a0c16]/94 px-4 py-3 luxury-glass`}
+          className={`${animCls} luxury-gold-card specular-sheen w-full max-w-[335px] rounded-2xl px-4 py-3`}
         >
           <div className="flex items-center gap-3">
             <div className="relative shrink-0">
               <img
                 src={pAvatar}
                 alt={pName}
-                className="w-13 h-13 rounded-full object-cover border-2 border-[#d4a959]"
+                className="h-13 w-13 rounded-full border-2 border-[#D4A64A] object-cover"
               />
-              {/* Thug Life Pixel Shades SVG */}
               <svg
                 viewBox="0 0 64 24"
-                className="absolute top-[11px] left-1/2 -translate-x-1/2 w-10 h-4 drop-shadow"
+                className="absolute top-[11px] left-1/2 h-4 w-10 -translate-x-1/2 drop-shadow"
                 aria-hidden="true"
               >
-                <rect x="2" y="4" width="24" height="12" fill="#05070e" />
-                <rect x="38" y="4" width="24" height="12" fill="#05070e" />
-                <rect x="26" y="7" width="12" height="4" fill="#05070e" />
-                <rect x="6" y="7" width="5" height="3" fill="#f8fafc" opacity="0.85" />
-                <rect x="42" y="7" width="5" height="3" fill="#f8fafc" opacity="0.85" />
+                <rect x="2" y="4" width="24" height="12" rx="2" fill="#050712" stroke="#D4A64A" strokeWidth="1.5" />
+                <rect x="38" y="4" width="24" height="12" rx="2" fill="#050712" stroke="#D4A64A" strokeWidth="1.5" />
+                <rect x="26" y="7" width="12" height="4" fill="#D4A64A" />
+                <rect x="6" y="7" width="5" height="3" fill="#F5DCA0" opacity="0.9" />
+                <rect x="42" y="7" width="5" height="3" fill="#F5DCA0" opacity="0.9" />
               </svg>
             </div>
             <div className="min-w-0">
-              <div className="font-display text-[14px] font-black gold-satin-text">
-                {title || '😎 БАТЯ ЕФІРУ'}
+              <div className="font-display gold-satin-text flex items-center gap-1.5 text-[13.5px] font-bold">
+                <TrophyIcon className="h-4 w-4 shrink-0" />
+                <span className="truncate">{title || 'БАТЯ ЕФІРУ'}</span>
               </div>
-              <div className="text-[12px] font-extrabold text-white truncate max-w-[210px]">
+              <div className="font-editorial max-w-[210px] truncate text-[12px] font-extrabold text-[#F8FAFC]">
                 {pName}
               </div>
-              <div className="text-[10.5px] font-semibold text-[#e6c88a] leading-tight">
+              <div className="font-body text-[10.5px] font-semibold leading-tight text-[#F5DCA0]/90">
                 {subtitle || 'THUG LIFE РЕЖИМ'}
               </div>
             </div>
@@ -159,30 +171,32 @@ export default function MemeOverlay({ overlay, backendUrl = '', reducedMotion = 
   if (memeId === 'brain_200iq') {
     return (
       <div
-        className="fixed inset-x-0 top-[37%] z-40 flex justify-center px-3 pointer-events-none select-none"
+        className="fixed inset-x-0 top-[36%] z-40 flex justify-center px-3 pointer-events-none select-none"
         role="status"
         aria-live="polite"
       >
         <div
-          className={`${animCls} w-full max-w-[335px] rounded-2xl border border-emerald-400/60 bg-[#051411]/92 px-4 py-3 luxury-glass`}
+          className={`${animCls} luxury-glass specular-sheen w-full max-w-[335px] rounded-2xl border border-[#38BDF8]/55 px-4 py-3`}
         >
           <div className="flex items-center gap-3">
             <div className="relative shrink-0">
               <img
                 src={pAvatar}
                 alt={pName}
-                className="w-12 h-12 rounded-full object-cover border-2 border-emerald-400"
+                className="h-12 w-12 rounded-full border-2 border-[#38BDF8] object-cover"
               />
-              <span className="absolute -top-2 -right-2 text-lg">🧠</span>
+              <span className="absolute -top-1.5 -right-1.5 grid h-6 w-6 place-items-center rounded-full border border-[#38BDF8]/65 bg-[#050712]">
+                <AiSparkIcon className="h-4 w-4" />
+              </span>
             </div>
             <div className="min-w-0">
-              <div className="font-display text-[14px] font-black text-emerald-300">
-                {title || '🧠 200 IQ МОЗОК'}
+              <div className="font-display text-[13.5px] font-bold text-[#38BDF8]">
+                {title || '200 IQ МОЗОК'}
               </div>
-              <div className="text-[12px] font-extrabold text-white truncate max-w-[210px]">
+              <div className="font-editorial max-w-[210px] truncate text-[12px] font-extrabold text-[#F8FAFC]">
                 {pName}
               </div>
-              <div className="text-[10.5px] font-semibold text-emerald-200/90 leading-tight">
+              <div className="font-body text-[10.5px] font-semibold leading-tight text-sky-200/90">
                 {subtitle || 'СНАЙПЕРСЬКА ВІДГАДКА'}
               </div>
             </div>
@@ -195,22 +209,22 @@ export default function MemeOverlay({ overlay, backendUrl = '', reducedMotion = 
   if (memeId === 'clown_eyes') {
     return (
       <div
-        className="fixed inset-x-0 top-[37%] z-40 flex justify-center px-3 pointer-events-none select-none"
+        className="fixed inset-x-0 top-[36%] z-40 flex justify-center px-3 pointer-events-none select-none"
         role="status"
         aria-live="polite"
       >
         <div
-          className={`${animCls} w-full max-w-[330px] rounded-2xl border border-sky-400/60 bg-[#081222]/92 px-4 py-3 luxury-glass`}
+          className={`${animCls} luxury-glass w-full max-w-[335px] rounded-2xl border border-[#A855F7]/55 px-4 py-3`}
         >
           <div className="flex items-center gap-3">
             <div className="relative shrink-0">
               <img
                 src={pAvatar}
                 alt={pName}
-                className="w-12 h-12 rounded-full object-cover border-2 border-sky-400"
+                className="h-12 w-12 rounded-full border-2 border-[#A855F7] object-cover"
               />
               <span
-                className={`absolute -top-2 -right-2 text-xl ${
+                className={`absolute -top-2 -right-2 text-lg ${
                   reducedMotion ? '' : 'meme-clown-bob'
                 }`}
               >
@@ -218,13 +232,13 @@ export default function MemeOverlay({ overlay, backendUrl = '', reducedMotion = 
               </span>
             </div>
             <div className="min-w-0">
-              <div className="font-display text-[14px] font-black text-sky-300">
-                {title || '🤡 ОЧІ ВІДКРИЙ'}
+              <div className="font-display text-[13.5px] font-bold text-purple-300">
+                {title || 'ОЧІ ВІДКРИЙ'}
               </div>
-              <div className="text-[12px] font-extrabold text-white truncate max-w-[210px]">
+              <div className="font-editorial max-w-[210px] truncate text-[12px] font-extrabold text-[#F8FAFC]">
                 {pName}
               </div>
-              <div className="text-[10.5px] font-semibold text-sky-200/90 leading-tight">
+              <div className="font-body text-[10.5px] font-semibold leading-tight text-purple-200/90">
                 {subtitle || 'ЧАТ ЖОРСТКО КРІНЖИТЬ'}
               </div>
             </div>
@@ -237,34 +251,35 @@ export default function MemeOverlay({ overlay, backendUrl = '', reducedMotion = 
   // Default: god_mode
   return (
     <div
-      className="fixed inset-x-0 top-[36%] z-40 flex justify-center px-3 pointer-events-none select-none"
+      className="fixed inset-x-0 top-[35%] z-40 flex justify-center px-3 pointer-events-none select-none"
       role="status"
       aria-live="polite"
     >
       <div
         className={`${animCls} ${
           reducedMotion ? '' : 'meme-god-aura'
-        } w-full max-w-[345px] rounded-2xl border-2 border-[#f6e2b3]/75 bg-gradient-to-br from-[#201606]/95 via-[#0e0b16]/95 to-[#1b1204]/95 px-4 py-3 luxury-glass`}
+        } luxury-gold-card tier-4-shimmer specular-sheen w-full max-w-[350px] rounded-2xl px-4 py-3`}
       >
         <div className="flex items-center gap-3">
           <div className="relative shrink-0">
             <img
               src={pAvatar}
               alt={pName}
-              className="w-13 h-13 rounded-full object-cover border-2 border-[#f6e2b3]"
+              className="h-13 w-13 rounded-full border-2 border-[#F5DCA0] object-cover"
             />
-            <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 text-lg drop-shadow">
-              👑
+            <span className="absolute -top-2.5 left-1/2 grid h-6 w-6 -translate-x-1/2 place-items-center rounded-full border border-[#F5DCA0]/70 bg-[#050712]">
+              <BrandCrownIcon className="h-4 w-4" />
             </span>
           </div>
           <div className="min-w-0">
-            <div className="font-display text-[13.5px] font-black gold-satin-text">
-              {title || '👑 КОРОНАЦІЯ GOD MODE'}
+            <div className="font-display gold-satin-text flex items-center gap-1.5 text-[13px] font-bold">
+              <TierRoyalIcon className="h-4 w-4 shrink-0" />
+              <span className="truncate">{title || 'КОРОНАЦІЯ GOD MODE'}</span>
             </div>
-            <div className="text-[12.5px] font-extrabold text-white truncate max-w-[220px]">
+            <div className="font-editorial max-w-[220px] truncate text-[12.5px] font-extrabold text-[#F8FAFC]">
               {pName}
             </div>
-            <div className="text-[10.5px] font-semibold text-amber-200 leading-tight">
+            <div className="font-body text-[10.5px] font-semibold leading-tight text-[#F5DCA0]/90">
               {subtitle || 'НОВИЙ ІМПЕРАТОР СТУДІЇ'}
             </div>
           </div>

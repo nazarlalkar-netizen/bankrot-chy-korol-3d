@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Crown, KeyRound, Lock, Sparkles, CheckCircle2, ArrowLeft, Send } from 'lucide-react';
+import { Lock, CheckCircle2, ArrowLeft, Send, ShieldCheck } from 'lucide-react';
+import { AiSparkIcon, BrandCrownIcon, TierRoyalIcon } from './Icons.jsx';
 
 const SETTINGS_KEY = 'bankrot_korol_3d_conn_v1';
 const CHANNEL_NAME = 'bankrot_korol_3d_sync_v3';
@@ -47,7 +48,8 @@ function callBroadcastRpc(type, payload) {
       ch.close();
       resolve({
         ok: false,
-        error: 'Пульт /admin не знайдено в сусідній вкладці! Відкрий /admin для Demo-перевірки або підключи Live-сервер.',
+        error:
+          'Пульт /admin не знайдено в сусідній вкладці! Відкрий /admin для Demo-перевірки або підключи Live-сервер.',
       });
     }, 3200);
 
@@ -75,6 +77,7 @@ export default function VipPage() {
   }, []);
 
   const [pin, setPin] = useState(initialPin);
+  const [pinFocused, setPinFocused] = useState(false);
   const [invite, setInvite] = useState(null);
   const [mode, setMode] = useState('word'); // 'word' | 'topic'
   const [word, setWord] = useState('');
@@ -173,50 +176,52 @@ export default function VipPage() {
 
   return (
     <div
-      className="min-h-[100dvh] w-full bg-[#04060d] text-slate-100 flex flex-col items-center justify-center px-4 py-6 relative overflow-hidden"
+      className="admin-root relative flex min-h-[100dvh] w-full flex-col items-center justify-center overflow-x-hidden px-4 py-6 text-[#F8FAFC]"
       style={{
         paddingTop: 'max(24px, env(safe-area-inset-top))',
         paddingBottom: 'max(24px, env(safe-area-inset-bottom))',
       }}
     >
-      <div className="pointer-events-none absolute -top-28 left-1/2 -translate-x-1/2 w-[380px] h-[380px] rounded-full bg-[#d8b46a]/8 blur-[110px]" />
-      <div className="pointer-events-none absolute -bottom-28 left-1/2 -translate-x-1/2 w-[340px] h-[340px] rounded-full bg-purple-700/10 blur-[100px]" />
+      {/* Subtle Ambient Obsidian Studio Highlights */}
+      <div className="pointer-events-none absolute -top-28 left-1/2 h-[360px] w-[360px] -translate-x-1/2 rounded-full bg-[#D4A64A]/10 blur-[110px]" />
+      <div className="pointer-events-none absolute -bottom-28 left-1/2 h-[320px] w-[320px] -translate-x-1/2 rounded-full bg-[#A855F7]/10 blur-[110px]" />
 
-      <div className="relative z-10 w-full max-w-[420px] rounded-3xl border border-[#d8b46a]/30 bg-[#0a0d18]/90 backdrop-blur-xl shadow-[0_24px_70px_rgba(0,0,0,0.88)] p-5 sm:p-6">
-        <div className="flex items-center justify-between gap-2 mb-4">
-          <div className="flex items-center gap-2">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#d8b46a] to-[#b68a3e] flex items-center justify-center shadow-md">
-              <Crown className="w-5 h-5 text-[#04060d]" />
+      {/* Prestige VIP Pass Card */}
+      <div className="luxury-gold-card specular-sheen relative z-10 w-full max-w-[420px] rounded-3xl p-5 sm:p-6">
+        <div className="mb-5 flex items-center justify-between gap-2 border-b border-[#D4A64A]/20 pb-3.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="tier-4-shimmer grid h-11 w-11 shrink-0 place-items-center rounded-2xl">
+              <TierRoyalIcon className="h-6 w-6" />
             </div>
-            <div>
-              <div className="font-display text-sm font-bold tracking-wide show-title-gold leading-tight">
+            <div className="min-w-0">
+              <div className="font-display gold-satin-text truncate text-sm font-bold tracking-wide leading-tight">
                 VIP КОРОЛЬ ЕФІРУ
               </div>
-              <div className="font-editorial text-[11px] font-bold text-slate-400">
-                БАНКРОТ ЧИ КОРОЛЬ 3D
+              <div className="font-body mt-0.5 text-[11px] font-semibold tracking-wider text-slate-400">
+                БАНКРОТ ЧИ КОРОЛЬ 3D • PASS
               </div>
             </div>
           </div>
 
           <a
             href="/"
-            className="min-h-[40px] px-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/12 flex items-center gap-1.5 text-xs font-semibold text-slate-300 transition"
+            className="font-body flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-xl border border-white/12 bg-[#050712]/70 px-3 text-xs font-semibold text-slate-200 transition hover:border-[#D4A64A]/50 hover:text-[#F5DCA0]"
           >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            Ефір
+            <ArrowLeft className="h-3.5 w-3.5" />
+            <span>Ефір</span>
           </a>
         </div>
 
         {submitted ? (
-          <div className="py-5 text-center space-y-4">
-            <div className="w-16 h-16 mx-auto rounded-full bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-center">
-              <CheckCircle2 className="w-9 h-9 text-emerald-400" />
+          <div className="space-y-4 py-4 text-center">
+            <div className="mx-auto grid h-16 w-16 place-items-center rounded-full border border-[#10B981]/50 bg-[#061D17]">
+              <CheckCircle2 className="h-9 w-9 text-[#10B981]" />
             </div>
             <div>
-              <h2 className="font-display text-lg font-bold text-emerald-300">
+              <h1 className="font-display gold-satin-text text-lg font-bold">
                 ПРИЙНЯТО В ЕФІР!
-              </h2>
-              <p className="text-xs sm:text-sm text-slate-300 font-medium mt-1.5 leading-relaxed">
+              </h1>
+              <p className="font-body mt-1.5 text-xs leading-relaxed text-slate-300 sm:text-sm">
                 {submitted.mode === 'word'
                   ? 'Твоє таємне слово приховано від чату та вже чекає у ведучого. Дивись, як глядачі будуть його відгадувати!'
                   : 'Твоя тема вже у ведучого! Зараз ШІ або ведучий запустить вогняне слово для тебе!'}
@@ -224,41 +229,86 @@ export default function VipPage() {
             </div>
             <a
               href="/"
-              className="w-full min-h-[48px] rounded-2xl bg-gradient-to-r from-[#d8b46a] to-[#b68a3e] text-[#04060d] font-display text-sm font-bold flex items-center justify-center gap-2 shadow-lg"
+              className="font-display flex min-h-[48px] w-full items-center justify-center gap-2 rounded-2xl border border-[#F5DCA0]/60 bg-gradient-to-r from-[#F5DCA0] via-[#D4A64A] to-[#B68A3E] text-xs font-bold tracking-wider text-[#050712] shadow-lg transition hover:brightness-110"
             >
-              ДИВИТИСЬ ШОУ НАЖИВО
+              <BrandCrownIcon className="h-4 w-4" />
+              <span>ДИВИТИСЬ ШОУ НАЖИВО</span>
             </a>
           </div>
         ) : !invite ? (
           <form onSubmit={handleVerifyPin} className="space-y-4">
-            <div className="rounded-2xl bg-[#d8b46a]/10 border border-[#d8b46a]/25 p-3.5">
-              <p className="text-xs text-slate-200 font-medium leading-relaxed">
+            <div className="rounded-2xl border border-[#D4A64A]/30 bg-[#050712]/65 p-3.5">
+              <div className="mb-1 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#F5DCA0]">
+                <BrandCrownIcon className="h-3.5 w-3.5" />
+                <span>Ексклюзивний доступ</span>
+              </div>
+              <p className="font-body text-xs leading-relaxed text-slate-300">
                 Донатери від 500🪙 отримують одноразовий 4-значний код для замовлення власного
                 слова або теми наступного раунду!
               </p>
             </div>
 
             <div>
-              <label className="font-editorial block text-xs font-bold uppercase tracking-wider text-slate-300 mb-2">
+              <label
+                htmlFor="vip-pin-input"
+                className="font-editorial mb-1 block text-xs font-extrabold uppercase tracking-wider text-[#F5DCA0]"
+              >
                 4-значний VIP PIN-код
               </label>
-              <div className="relative">
-                <KeyRound className="w-5 h-5 text-[#d8b46a] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <p id="vip-pin-hint" className="font-body mb-2.5 text-[11px] text-slate-400">
+                Введи або встав цифри з повідомлення на екрані шоу.
+              </p>
+
+              {/* Single semantic numeric OTP input styled visually as 4 golden cells */}
+              <div className="relative mx-auto max-w-[290px]">
+                <div
+                  aria-hidden="true"
+                  className="grid grid-cols-4 gap-2.5"
+                >
+                  {[0, 1, 2, 3].map((slotIdx) => {
+                    const char = pin[slotIdx] || '';
+                    const isActive = pinFocused && pin.length === slotIdx;
+                    return (
+                      <div
+                        key={slotIdx}
+                        className={`font-display tabular-nums flex h-14 items-center justify-center rounded-2xl border text-2xl font-bold transition ${
+                          isActive
+                            ? 'border-[#F5DCA0] bg-[#121936] text-[#F5DCA0] shadow-[0_0_16px_rgba(212,166,74,0.28)]'
+                            : char
+                              ? 'border-[#D4A64A]/65 bg-[#0C1229] text-[#F5DCA0]'
+                              : 'border-white/15 bg-[#050712]/80 text-slate-600'
+                        }`}
+                      >
+                        {char || '•'}
+                      </div>
+                    );
+                  })}
+                </div>
+
                 <input
+                  id="vip-pin-input"
+                  name="vipPin"
                   type="text"
                   inputMode="numeric"
                   autoComplete="one-time-code"
+                  aria-describedby="vip-pin-hint"
+                  pattern="\d{4}"
                   maxLength={4}
                   value={pin}
+                  onFocus={() => setPinFocused(true)}
+                  onBlur={() => setPinFocused(false)}
                   onChange={(e) => setPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                  placeholder="• • • •"
-                  className="tabular-nums w-full min-h-[54px] pl-11 pr-4 rounded-2xl bg-black/50 border border-[#d8b46a]/35 focus:border-[#d8b46a] outline-none text-center font-display text-2xl tracking-[0.45em] text-[#e8cfa0] placeholder:text-slate-600"
+                  className="absolute inset-0 h-full w-full cursor-text opacity-0"
+                  required
                 />
               </div>
             </div>
 
             {error && (
-              <div className="rounded-xl bg-rose-500/15 border border-rose-400/40 px-3 py-2 text-xs font-semibold text-rose-200">
+              <div
+                role="alert"
+                className="font-body rounded-xl border border-[#F43F5E]/45 bg-[#2A0B18]/80 px-3 py-2 text-xs font-semibold text-rose-200"
+              >
                 {error}
               </div>
             )}
@@ -266,39 +316,41 @@ export default function VipPage() {
             <button
               type="submit"
               disabled={loading || pin.length < 4}
-              className="w-full min-h-[50px] rounded-2xl bg-gradient-to-r from-[#d8b46a] to-[#b68a3e] disabled:opacity-45 text-[#04060d] font-display text-sm font-bold tracking-wide shadow-lg active:scale-[0.99] transition flex items-center justify-center gap-2"
+              className="font-display flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl border border-[#F5DCA0]/60 bg-gradient-to-r from-[#F5DCA0] via-[#D4A64A] to-[#B68A3E] text-sm font-bold tracking-wide text-[#050712] shadow-lg transition hover:brightness-110 active:scale-[0.99] disabled:opacity-40"
             >
-              <Lock className="w-4 h-4" />
-              {loading ? 'ПЕРЕВІРКА...' : 'ПІДТВЕРДИТИ PIN'}
+              <Lock className="h-4 w-4" />
+              <span>{loading ? 'ПЕРЕВІРКА...' : 'ПІДТВЕРДИТИ PIN'}</span>
             </button>
           </form>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="rounded-2xl bg-emerald-500/15 border border-emerald-400/35 px-3.5 py-2.5 flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#10B981]/45 bg-[#061D17]/85 px-3.5 py-2.5">
               <div className="min-w-0">
-                <div className="text-[11px] font-black uppercase text-emerald-300">
-                  КОД ПІДТВЕРДЖЕНО
+                <div className="font-score flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                  <span>КОД ПІДТВЕРДЖЕНО</span>
                 </div>
-                <div className="text-sm font-extrabold text-white truncate">
-                  👑 {invite.nickname}
+                <div className="font-editorial mt-0.5 flex items-center gap-1 truncate text-sm font-extrabold text-[#F8FAFC]">
+                  <BrandCrownIcon className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{invite.nickname}</span>
                 </div>
               </div>
-              <span className="text-[11px] font-black px-2 py-1 rounded-lg bg-black/40 border border-emerald-400/30 text-emerald-200">
+              <span className="font-score tabular-nums shrink-0 rounded-lg border border-[#10B981]/40 bg-[#050712]/70 px-2 py-1 text-[11px] text-emerald-200">
                 PIN {invite.pin}
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-white/10 bg-[#050712]/80 p-1">
               <button
                 type="button"
                 onClick={() => {
                   setMode('word');
                   setError('');
                 }}
-                className={`min-h-[44px] rounded-xl font-extrabold text-xs border transition ${
+                className={`font-editorial min-h-[42px] rounded-xl text-xs font-extrabold transition ${
                   mode === 'word'
-                    ? 'bg-amber-400 text-black border-amber-300 shadow-[0_0_16px_rgba(255,184,0,0.3)]'
-                    : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
+                    ? 'bg-gradient-to-r from-[#F5DCA0] to-[#D4A64A] text-[#050712] shadow'
+                    : 'text-slate-300 hover:bg-white/5'
                 }`}
               >
                 ✍️ Своє слово
@@ -309,78 +361,90 @@ export default function VipPage() {
                   setMode('topic');
                   setError('');
                 }}
-                className={`min-h-[44px] rounded-xl font-extrabold text-xs border transition flex items-center justify-center gap-1 ${
+                className={`font-editorial flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl text-xs font-extrabold transition ${
                   mode === 'topic'
-                    ? 'bg-purple-500 text-white border-purple-300 shadow-[0_0_16px_rgba(168,85,247,0.35)]'
-                    : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
+                    ? 'bg-gradient-to-r from-[#A855F7] to-[#7E22CE] text-white shadow'
+                    : 'text-slate-300 hover:bg-white/5'
                 }`}
               >
-                <Sparkles className="w-3.5 h-3.5" />
-                Просто тема
+                <AiSparkIcon className="h-3.5 w-3.5" />
+                <span>Просто тема</span>
               </button>
             </div>
 
             {mode === 'word' ? (
               <div className="space-y-3">
                 <div>
-                  <div className="flex items-center justify-between text-xs font-extrabold text-slate-300 mb-1.5">
-                    <span>Секретне слово (українською)</span>
+                  <div className="font-body mb-1.5 flex items-center justify-between text-xs font-bold text-slate-300">
+                    <label htmlFor="vip-secret-word">Секретне слово (українською)</label>
                     <span
-                      className={
+                      className={`tabular-nums font-score text-[11px] ${
                         cleanUkrPreview.length >= 4 && cleanUkrPreview.length <= 14
-                          ? 'text-emerald-400'
-                          : 'text-amber-400'
-                      }
+                          ? 'text-emerald-300'
+                          : 'text-[#F5DCA0]'
+                      }`}
                     >
                       {cleanUkrPreview.length}/14 літ.
                     </span>
                   </div>
                   <input
+                    id="vip-secret-word"
                     type="text"
                     value={word}
                     onChange={(e) => setWord(e.target.value)}
                     placeholder="Наприклад: ПЕРФОРАТОР"
                     maxLength={20}
-                    className="w-full min-h-[48px] px-3.5 rounded-xl bg-black/50 border border-white/15 focus:border-amber-400 outline-none text-base font-display tracking-wider text-white uppercase"
+                    className="aaa-input font-display min-h-[48px] w-full rounded-xl px-3.5 text-base tracking-wider uppercase text-[#F5DCA0]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-extrabold text-slate-300 mb-1.5">
+                  <label
+                    htmlFor="vip-secret-clue"
+                    className="font-body mb-1.5 block text-xs font-bold text-slate-300"
+                  >
                     Мемна загадка або підказка (необовʼязково)
                   </label>
                   <textarea
+                    id="vip-secret-clue"
                     rows={2}
                     maxLength={140}
                     value={clue}
                     onChange={(e) => setClue(e.target.value)}
                     placeholder="Що за прилад прокидається о 8 ранку в суботу?"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-black/50 border border-white/15 focus:border-amber-400 outline-none text-sm font-semibold text-white resize-none"
+                    className="aaa-input font-body w-full resize-none rounded-xl px-3.5 py-2.5 text-sm font-medium"
                   />
                 </div>
               </div>
             ) : (
               <div>
-                <label className="block text-xs font-extrabold text-slate-300 mb-1.5">
+                <label
+                  htmlFor="vip-topic-input"
+                  className="font-body mb-1.5 block text-xs font-bold text-slate-300"
+                >
                   Тема для слова (ШІ згенерує мем-загадку!)
                 </label>
                 <input
+                  id="vip-topic-input"
                   type="text"
                   maxLength={80}
                   value={topic}
                   onChange={(e) => setTopic(e.target.value)}
                   placeholder="Наприклад: Львівські трамваї або Brawl Stars"
-                  className="w-full min-h-[48px] px-3.5 rounded-xl bg-black/50 border border-white/15 focus:border-purple-400 outline-none text-sm font-bold text-white"
+                  className="aaa-input font-body min-h-[48px] w-full rounded-xl px-3.5 text-sm font-semibold"
                 />
               </div>
             )}
 
-            <div className="rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-[11px] font-semibold text-slate-400 flex items-center gap-2">
-              <Lock className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            <div className="font-body flex items-center gap-2 rounded-xl border border-[#D4A64A]/20 bg-[#050712]/70 px-3 py-2 text-[11px] font-medium text-slate-300">
+              <Lock className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
               <span>Слово бачить лише ведучий — на головному екрані воно приховане!</span>
             </div>
 
             {error && (
-              <div className="rounded-xl bg-rose-500/15 border border-rose-400/40 px-3 py-2 text-xs font-bold text-rose-200">
+              <div
+                role="alert"
+                className="font-body rounded-xl border border-[#F43F5E]/45 bg-[#2A0B18]/80 px-3 py-2 text-xs font-semibold text-rose-200"
+              >
                 {error}
               </div>
             )}
@@ -388,10 +452,10 @@ export default function VipPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full min-h-[50px] rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-500 disabled:opacity-45 text-black font-display text-sm font-black tracking-wide shadow-[0_8px_28px_rgba(0,245,160,0.3)] flex items-center justify-center gap-2"
+              className="font-display flex min-h-[50px] w-full items-center justify-center gap-2 rounded-2xl border border-[#F5DCA0]/60 bg-gradient-to-r from-[#F5DCA0] via-[#D4A64A] to-[#B68A3E] text-sm font-bold tracking-wide text-[#050712] shadow-lg transition hover:brightness-110 disabled:opacity-45"
             >
-              <Send className="w-4 h-4" />
-              {loading ? 'НАДСИЛАННЯ...' : 'ВІДПРАВИТИ ВЕДУЧОМУ'}
+              <Send className="h-4 w-4" />
+              <span>{loading ? 'НАДСИЛАННЯ...' : 'ВІДПРАВИТИ ВЕДУЧОМУ'}</span>
             </button>
           </form>
         )}

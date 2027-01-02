@@ -1,22 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  Crown,
-  Mic,
-  Volume2,
-  Sparkles,
-  Pause,
-  Shield,
-  Package,
-  Crosshair,
-  Flame,
-  Trophy,
-  Zap,
-  Heart,
-  Disc3,
-  KeyRound,
-} from 'lucide-react';
+import { Volume2, Package, Crosshair, Zap, Disc3, KeyRound, Sparkles } from 'lucide-react';
 import Studio3D from './Studio3D.jsx';
 import MemeOverlay from './MemeOverlay.jsx';
+import {
+  AiSparkIcon,
+  BrandCrownIcon,
+  ClueGemIcon,
+  CoinIcon,
+  EmptyMedallionIcon,
+  FlameHypeIcon,
+  HeartCrystalIcon,
+  MicWaveIcon,
+  ShieldGemIcon,
+  TierDjIcon,
+  TierRaidIcon,
+  TierRoyalIcon,
+  TierWheelIcon,
+  TrophyIcon,
+} from './Icons.jsx';
 import { useGameBridge } from '../engine/useGameBridge.js';
 import {
   resolveAvatarUrl,
@@ -27,17 +28,6 @@ import {
   normalizeGiftTiers,
   buildHudRotatingTips,
 } from '../data/gameConstants.js';
-
-const BG_MEME_STICKERS = [
-  { emoji: '🍩', left: '4%', dur: '17s', delay: '-2s', rotA: '-12deg', rotB: '14deg', driftX: '14px', opacity: 0.15 },
-  { emoji: '👑', left: '88%', dur: '19s', delay: '-6s', rotA: '10deg', rotB: '-10deg', driftX: '-16px', opacity: 0.16 },
-  { emoji: '💀', left: '7%', dur: '21s', delay: '-11s', rotA: '-8deg', rotB: '18deg', driftX: '10px', opacity: 0.13 },
-  { emoji: '🔥', left: '91%', dur: '15s', delay: '-4s', rotA: '6deg', rotB: '-14deg', driftX: '-12px', opacity: 0.17 },
-  { emoji: '💸', left: '3%', dur: '18s', delay: '-8s', rotA: '-15deg', rotB: '12deg', driftX: '16px', opacity: 0.15 },
-  { emoji: '🕶️', left: '85%', dur: '22s', delay: '-14s', rotA: '8deg', rotB: '-16deg', driftX: '-14px', opacity: 0.14 },
-  { emoji: '⚡', left: '11%', dur: '16s', delay: '-13s', rotA: '-10deg', rotB: '10deg', driftX: '-10px', opacity: 0.14 },
-  { emoji: '🗿', left: '82%', dur: '23s', delay: '-9s', rotA: '12deg', rotB: '-8deg', driftX: '12px', opacity: 0.13 },
-];
 
 function formatScore(val) {
   return Number(val || 0).toLocaleString('uk-UA');
@@ -220,17 +210,19 @@ export default function BroadcastScreen() {
     activeMascotSpeech?.speaking && !mascotVoiceMuted && !activeMascotSpeech?.muted
   );
 
-  // Triggers exact DOM slot re-projection when siblings expand/collapse
+  // Triggers exact DOM slot re-projection when siblings expand/collapse (incl. Subtitle Dock)
   const layoutKey = `${round?.wordLength || 0}|${Boolean(round?.hint1Visible)}|${Boolean(
     round?.hint2Visible
   )}|${Boolean(round?.donorName)}|${Boolean(visibleOpener)}|${topSafeZonePx}|${Boolean(
     activeDjTrack
-  )}|${Boolean(turboChallenge)}|${Boolean(isFever)}|${Boolean(bombLeft !== null)}`;
+  )}|${Boolean(turboChallenge)}|${Boolean(isFever)}|${Boolean(bombLeft !== null)}|${Boolean(
+    showMascotBubble
+  )}`;
 
   return (
     <main className="broadcast-viewport select-none">
       <div
-        className="stage-9-16 relative flex flex-col justify-start overflow-hidden text-slate-100 transition-[filter] duration-150"
+        className="stage-9-16 relative flex flex-col justify-start overflow-hidden text-[#F8FAFC] transition-[filter] duration-150"
         style={{ filter: `brightness(${screenBrightnessPct / 100})` }}
       >
         {/* Full-bleed Next-Gen 3D Studio bound strictly to #slot-3d-board and #slot-3d-wheel */}
@@ -262,94 +254,52 @@ export default function BroadcastScreen() {
           onWheelSpinComplete={(eventId) => actions.notifyWheelLanded(eventId)}
         />
 
-        {/* Living Parallax Meme Stickers Background Layer */}
-        {!reducedMotion && (
-          <div
-            aria-hidden="true"
-            className={`pointer-events-none absolute inset-0 z-[4] overflow-hidden ${
-              isBlitz || isFever || activeEvent?.type === 'SPIN' ? 'meme-bg-turbo' : ''
-            }`}
-          >
-            {BG_MEME_STICKERS.map((s, idx) => (
-              <span
-                key={idx}
-                className="meme-bg-sticker absolute top-0 text-xl sm:text-2xl"
-                style={{
-                  left: s.left,
-                  opacity: s.opacity,
-                  '--float-dur': s.dur,
-                  '--float-delay': s.delay,
-                  '--rot-a': s.rotA,
-                  '--rot-b': s.rotB,
-                  '--drift-x': s.driftX,
-                  '--sticker-opacity': String(s.opacity),
-                }}
-              >
-                {s.emoji}
-              </span>
-            ))}
-          </div>
-        )}
-
         {/* Gentle dim backdrop only during center modal events */}
         {hasOverlayModal && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-10 bg-[#04060d]/58 backdrop-blur-[2px] transition-opacity duration-300"
+            className="pointer-events-none absolute inset-0 z-10 bg-[#050712]/62 backdrop-blur-[2px] transition-opacity duration-300"
           />
         )}
 
-        {/* Screen Edge Auras */}
-        {isGodMode ? (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-10 rounded-[inherit] border border-[#d8b46a]/55 shadow-[inset_0_0_38px_rgba(216,180,106,0.18)]"
-          />
-        ) : isFever ? (
-          <div
-            aria-hidden="true"
-            className="hype-frame-pulse pointer-events-none absolute inset-0 z-10 rounded-[inherit] border-2 border-fuchsia-400/65 shadow-[inset_0_0_38px_rgba(236,72,153,0.22)]"
-          />
-        ) : isBlitz ? (
-          <div
-            aria-hidden="true"
-            className="blitz-frame-pulse pointer-events-none absolute inset-0 z-10 rounded-[inherit] border border-rose-500/60"
-          />
-        ) : isHype ? (
-          <div
-            aria-hidden="true"
-            className="hype-frame-pulse pointer-events-none absolute inset-0 z-10 rounded-[inherit] border border-[#d8b46a]/45"
-          />
-        ) : null}
-
         {/* =======================================================
-            ZONE 1: TOP TIKTOK SAFE ZONE (~8.5dvh / 72px + slider 48-160px)
+            ZONE 1: TOP TIKTOK SAFE ZONE (1-LINE BROADCAST HEADER)
            ======================================================= */}
         <header
           style={{ paddingTop: safeTopPad }}
-          className="pointer-events-none relative z-20 flex shrink-0 items-center justify-between gap-1 px-2.5 pb-0.5"
+          className="pointer-events-none relative z-20 flex shrink-0 items-center justify-between gap-1.5 px-2.5 pb-1"
         >
           <div className="flex min-w-0 items-center gap-1">
-            <span className="font-show gold-satin-text shrink-0 whitespace-nowrap rounded-full border border-[#d4a959]/35 bg-[#0a0d18]/88 px-2.5 py-0.5 text-[9.2px] tracking-wide luxury-glass">
-              БАНКРОТ ЧИ КОРОЛЬ
+            <span className="luxury-gold-card inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5">
+              <BrandCrownIcon className="h-3.5 w-3.5 shrink-0" />
+              <span className="font-show gold-satin-text text-[9px] font-bold tracking-wider">
+                БАНКРОТ ЧИ КОРОЛЬ
+              </span>
+              <span className="inline-flex items-center gap-0.5 rounded-full bg-[#F43F5E]/15 px-1.5 py-[1px] text-[7.5px] font-extrabold tracking-widest text-[#F43F5E]">
+                <span className="mic-pulse h-1.5 w-1.5 rounded-full bg-[#F43F5E]" />
+                LIVE
+              </span>
             </span>
+
             {aiMode !== 'off' && (
               <span
-                className={`font-score shrink-0 whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[8px] backdrop-blur-md ${
+                className={`font-score inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[8px] backdrop-blur-md ${
                   aiMode === 'autopilot'
-                    ? 'border-emerald-400/45 bg-emerald-950/80 text-emerald-200'
-                    : 'border-purple-400/40 bg-purple-950/75 text-purple-200'
+                    ? 'border-[#10B981]/45 bg-[#061A15]/85 text-emerald-200'
+                    : 'border-[#A855F7]/45 bg-[#120A24]/85 text-purple-200'
                 }`}
               >
-                {aiMode === 'autopilot' ? '🤖 ШІ' : '🧠 ШІ'}
+                <AiSparkIcon className="h-2.5 w-2.5 shrink-0" />
+                <span>ШІ</span>
               </span>
             )}
+
             {bombLeft !== null && (
               <span
-                className={`font-score tabular-nums flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[8px] ${
+                className={`font-score tabular-nums inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[8px] ${
                   bombLeft <= 15
-                    ? 'afk-blink border-rose-500/80 bg-rose-950/95 text-rose-200'
-                    : 'border-[#d4a959]/40 bg-[#0a0d18]/88 text-[#f6e2b3]'
+                    ? 'afk-blink border-[#F43F5E]/80 bg-rose-950/95 text-rose-200'
+                    : 'border-[#D4A64A]/45 bg-[#080D1E]/90 text-[#F5DCA0]'
                 }`}
                 aria-label={`Бомба раунду ${bombLeft} секунд`}
               >
@@ -357,21 +307,24 @@ export default function BroadcastScreen() {
                 <span>{bombLeft}с</span>
               </span>
             )}
+
             {isFever && (
-              <span className="font-score tabular-nums flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border border-fuchsia-400/65 bg-gradient-to-r from-amber-950/90 to-fuchsia-950/90 px-1.5 py-0.5 text-[8px] text-amber-200">
-                <span>🔥x2</span>
-                <span>{round?.feverSecondsLeft ?? 0}с</span>
+              <span className="font-score tabular-nums inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border border-[#F5DCA0]/65 bg-gradient-to-r from-[#2D0D26]/95 to-[#1E1409]/95 px-1.5 py-0.5 text-[8px] text-[#F5DCA0]">
+                <FlameHypeIcon className="h-2.5 w-2.5 shrink-0" />
+                <span>x2 {round?.feverSecondsLeft ?? 0}с</span>
               </span>
             )}
+
             {isBlitz && !isFever && (
-              <span className="font-score tabular-nums flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border border-rose-400/55 bg-rose-950/88 px-1.5 py-0.5 text-[8px] text-rose-200">
-                <Zap className="h-2.5 w-2.5 text-[#f6e2b3]" aria-hidden="true" />
+              <span className="font-score tabular-nums inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border border-[#F43F5E]/60 bg-[#260914]/90 px-1.5 py-0.5 text-[8px] text-rose-200">
+                <Zap className="h-2.5 w-2.5 text-[#F5DCA0]" aria-hidden="true" />
                 <span>{round?.blitzSecondsLeft ?? 0}с</span>
               </span>
             )}
+
             {!isBlitz && !isFever && isHype && (
-              <span className="font-score tabular-nums flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border border-[#d4a959]/45 bg-[#19140c]/88 px-1.5 py-0.5 text-[8px] text-[#f6e2b3]">
-                <Flame className="h-2.5 w-2.5 text-[#d4a959]" aria-hidden="true" />
+              <span className="font-score tabular-nums inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap rounded-full border border-[#D4A64A]/45 bg-[#161108]/90 px-1.5 py-0.5 text-[8px] text-[#F5DCA0]">
+                <FlameHypeIcon className="h-2.5 w-2.5 shrink-0" />
                 <span>x{traffic?.multiplier || 2}</span>
               </span>
             )}
@@ -383,8 +336,8 @@ export default function BroadcastScreen() {
             }`}
           >
             {hostMicLive && (
-              <span className="font-body flex items-center gap-1 whitespace-nowrap rounded-full border border-emerald-400/45 bg-emerald-950/80 px-1.5 py-0.5 text-[8.5px] font-bold text-emerald-200 backdrop-blur-md">
-                <Mic className="mic-pulse h-2.5 w-2.5 text-emerald-400" aria-hidden="true" />
+              <span className="font-body inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#10B981]/45 bg-[#051B16]/90 px-2 py-0.5 text-[8.5px] font-bold text-emerald-200 backdrop-blur-md">
+                <MicWaveIcon className="mic-pulse h-3 w-3 shrink-0" />
                 <span>ГОЛОС</span>
               </span>
             )}
@@ -392,7 +345,7 @@ export default function BroadcastScreen() {
               <button
                 type="button"
                 onClick={unlockStudioAudio}
-                className="font-body flex items-center gap-1 whitespace-nowrap rounded-full border border-[#f6e2b3]/65 bg-gradient-to-r from-[#f6e2b3] to-[#b68a3e] px-2 py-0.5 text-[8.5px] font-bold text-[#04060d] shadow-md transition hover:brightness-110 active:scale-95"
+                className="font-body inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-[#F5DCA0]/65 bg-gradient-to-r from-[#F5DCA0] to-[#B68A3E] px-2.5 py-0.5 text-[8.5px] font-extrabold text-[#050712] shadow-md transition hover:brightness-110 active:scale-95"
               >
                 <Volume2 className="h-2.5 w-2.5" aria-hidden="true" />
                 <span>Звук</span>
@@ -402,7 +355,7 @@ export default function BroadcastScreen() {
         </header>
 
         {/* =======================================================
-            ZONE 2: ДОШКА 4 ПОДАРУНКІВ (ВИЩЕ ЗА ТОП-3, ЧИТАЄ ЖИВІ ЦІНИ ЗІ STATE)
+            ZONE 2: AAA 4-GIFT PANEL (2x2 GRID OVER TOP-3)
            ======================================================= */}
         <section
           aria-label="Дошка 4 подарунків"
@@ -410,46 +363,74 @@ export default function BroadcastScreen() {
         >
           <div className="font-editorial grid grid-cols-2 gap-1.5 leading-tight">
             {giftTiers.map((tier, idx) => {
-              const cardTheme =
+              const disabled = tier.enabled === false;
+              const TierIcon =
                 idx === 0
-                  ? 'border-[#d4a959]/45 bg-[#120f0b]/92 text-[#f6e2b3]'
+                  ? TierWheelIcon
                   : idx === 1
-                    ? 'border-sky-400/40 bg-[#081320]/92 text-sky-200'
+                    ? TierDjIcon
                     : idx === 2
-                      ? 'tier3-shimmer bg-[#150a22]/92 text-fuchsia-200'
-                      : 'tier4-shimmer bg-gradient-to-r from-[#220d13]/95 via-[#181209]/95 to-[#100e18]/95 text-[#f6e2b3]';
+                      ? TierRaidIcon
+                      : TierRoyalIcon;
+
+              const cardStyle =
+                idx === 0
+                  ? 'luxury-glass border-[#D4A64A]/40'
+                  : idx === 1
+                    ? 'luxury-glass border-[#38BDF8]/38'
+                    : idx === 2
+                      ? 'luxury-glass specular-sheen border-[#A855F7]/50'
+                      : 'luxury-glass tier-4-shimmer specular-sheen';
+
+              const iconWrap =
+                idx === 0
+                  ? 'border-[#D4A64A]/45 bg-[#D4A64A]/12'
+                  : idx === 1
+                    ? 'border-[#38BDF8]/40 bg-[#38BDF8]/12'
+                    : idx === 2
+                      ? 'border-[#A855F7]/45 bg-[#A855F7]/15'
+                      : 'border-[#F43F5E]/50 bg-[#F43F5E]/15';
+
               const subColor =
                 idx === 0
-                  ? 'text-[#d4a959]'
+                  ? 'text-[#F5DCA0]'
                   : idx === 1
-                    ? 'text-sky-200/90'
+                    ? 'text-[#38BDF8]'
                     : idx === 2
-                      ? 'text-fuchsia-200/90'
-                      : 'text-[#f6e2b3]';
-              const disabled = tier.enabled === false;
+                      ? 'text-purple-200'
+                      : 'text-[#F5DCA0]';
 
               return (
                 <div
                   key={tier.tier}
-                  className={`luxury-glass flex flex-col justify-between rounded-xl border px-2.5 py-1.5 ${cardTheme} ${
-                    disabled ? 'opacity-45' : ''
+                  className={`flex items-center gap-1.5 rounded-xl px-2 py-1.5 ${cardStyle} ${
+                    disabled ? 'opacity-40' : ''
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-1 text-[10.5px] font-extrabold text-white">
-                    <span className="truncate">
-                      <span className="text-[12px]">{tier.giftEmoji}</span> {tier.giftName}
-                    </span>
-                    <span className="font-score tabular-nums shrink-0 rounded-md bg-white/12 px-1.5 py-0.5 text-[9px] font-bold text-[#f6e2b3]">
-                      {tier.minCoins}+🪙
-                    </span>
+                  <div
+                    className={`grid h-7 w-7 shrink-0 place-items-center rounded-full border ${iconWrap}`}
+                  >
+                    <TierIcon className="h-4.5 w-4.5" />
                   </div>
-                  <div className="mt-0.5 flex items-center justify-between gap-1 text-[8.8px] font-bold">
-                    <span className={`truncate ${subColor}`}>
-                      {disabled ? '⏸ Вимкнено' : tier.shortAction}
-                    </span>
-                    <span className="font-score tabular-nums shrink-0 text-[9.5px] text-emerald-300">
-                      +{formatScore(tier.points)}
-                    </span>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="truncate text-[10.5px] font-extrabold text-[#F8FAFC]">
+                        {tier.giftName}
+                      </span>
+                      <span className="font-score tabular-nums inline-flex shrink-0 items-center gap-0.5 rounded-md border border-[#D4A64A]/35 bg-[#050712]/75 px-1.5 py-[1px] text-[8.5px] font-bold text-[#F5DCA0]">
+                        <span>{tier.minCoins}+</span>
+                        <CoinIcon className="h-2.5 w-2.5" />
+                      </span>
+                    </div>
+                    <div className="mt-0.5 flex items-center justify-between gap-1 text-[8.5px] font-bold">
+                      <span className={`truncate ${subColor}`}>
+                        {disabled ? 'Вимкнено' : tier.shortAction}
+                      </span>
+                      <span className="font-score tabular-nums shrink-0 text-[9px] text-emerald-300">
+                        +{formatScore(tier.points)}
+                      </span>
+                    </div>
                   </div>
                 </div>
               );
@@ -458,27 +439,29 @@ export default function BroadcastScreen() {
         </section>
 
         {/* =======================================================
-            ZONE 3: ЗБІЛЬШЕНИЙ П'ЄДЕСТАЛ ТОП-3 (ПІД ДОШКОЮ ПОДАРУНКІВ)
+            ZONE 3: STYLIZED TOP-3 PODIUM (METALLIC MEDALLIONS ON EMPTY)
            ======================================================= */}
         <section
           aria-label="Лідери ефіру"
           className="pointer-events-none relative z-20 shrink-0 px-2.5 pb-1"
         >
-          <div className="grid grid-cols-3 items-center gap-1.5">
+          <div className="grid grid-cols-3 items-stretch gap-1.5">
             {top3.map((player, idx) => {
               const rank = idx + 1;
               const isFirst = rank === 1;
               const isSecond = rank === 2;
               const cardBorder = player?.afkWarning
-                ? 'border-rose-400/55 bg-rose-950/85'
+                ? 'border-[#F43F5E]/60 bg-[#230812]/88'
                 : isFirst
-                  ? 'border-[#d4a959]/55 bg-[#11121f]/92'
-                  : 'border-white/15 bg-[#0a0d18]/88';
+                  ? 'border-[#D4A64A]/55 bg-[#101325]/92'
+                  : isSecond
+                    ? 'border-slate-300/30 bg-[#0B1024]/90'
+                    : 'border-[#9B6E23]/40 bg-[#0B1024]/90';
               const rankBadge = isFirst
-                ? 'bg-[#d4a959] text-[#04060d]'
+                ? 'bg-gradient-to-b from-[#F5DCA0] to-[#B68A3E] text-[#050712]'
                 : isSecond
-                  ? 'bg-slate-200 text-[#04060d]'
-                  : 'bg-[#b68a3e] text-[#04060d]';
+                  ? 'bg-slate-200 text-[#050712]'
+                  : 'bg-[#B47E44] text-[#050712]';
               const titleBadge = player?.titleBadge || getPlayerTitleBadge(player?.score || 0);
 
               return (
@@ -486,219 +469,265 @@ export default function BroadcastScreen() {
                   key={rank}
                   className={`luxury-glass flex items-center gap-1.5 rounded-xl border px-2 py-1.5 ${cardBorder}`}
                 >
-                  <div className="relative shrink-0">
-                    <img
-                      src={resolveAvatarUrl(player?.avatar, conn.backendUrl)}
-                      alt=""
-                      className={`h-8 w-8 rounded-full object-cover ${
-                        isFirst
-                          ? 'ring-2 ring-[#d4a959]/90'
-                          : isSecond
-                            ? 'ring-1 ring-slate-300/75'
-                            : 'ring-1 ring-[#b68a3e]/75'
-                      }`}
-                    />
-                    {isFirst ? (
-                      <Crown
-                        className="absolute -top-2 left-1/2 h-3.5 w-3.5 -translate-x-1/2 fill-[#f6e2b3] text-[#d4a959]"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <span
-                        className={`font-score tabular-nums absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full text-[7.5px] ${rankBadge}`}
-                      >
-                        {rank}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="min-w-0 flex-1 leading-none">
-                    <div className="font-editorial flex items-center gap-0.5 text-[10.5px] font-extrabold text-slate-100">
-                      <span className="shrink-0" aria-hidden="true">
-                        {titleBadge.emoji}
-                      </span>
-                      <span className="truncate">
-                        {player ? truncateNick(player.nickname, 10) : 'Вільне'}
-                      </span>
-                      {player?.hasShield && (
-                        <Shield
-                          className="h-2.5 w-2.5 shrink-0 fill-sky-400/35 text-sky-300"
-                          aria-label="Щит"
+                  {player ? (
+                    <>
+                      <div className="relative shrink-0">
+                        <img
+                          src={resolveAvatarUrl(player.avatar, conn.backendUrl)}
+                          alt=""
+                          className={`h-7.5 w-7.5 rounded-full object-cover ${
+                            isFirst
+                              ? 'ring-2 ring-[#D4A64A]'
+                              : isSecond
+                                ? 'ring-1 ring-slate-300/75'
+                                : 'ring-1 ring-[#B47E44]/80'
+                          }`}
                         />
-                      )}
-                      {player?.afkWarning && (
-                        <span
-                          className="afk-blink shrink-0 text-[9px] font-bold text-[#f6e2b3]"
-                          title="AFK попередження"
+                        {isFirst ? (
+                          <span className="absolute -top-2.5 left-1/2 -translate-x-1/2">
+                            <BrandCrownIcon className="h-3.5 w-3.5" />
+                          </span>
+                        ) : (
+                          <span
+                            className={`font-score tabular-nums absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full text-[7.5px] font-bold ${rankBadge}`}
+                          >
+                            {rank}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="min-w-0 flex-1 leading-none">
+                        <div className="font-editorial flex items-center gap-0.5 text-[10px] font-extrabold text-[#F8FAFC]">
+                          <span className="shrink-0 text-[9.5px]" aria-hidden="true">
+                            {titleBadge.emoji}
+                          </span>
+                          <span className="truncate">{truncateNick(player.nickname, 10)}</span>
+                          {player.hasShield && (
+                            <ShieldGemIcon className="h-2.5 w-2.5 shrink-0" />
+                          )}
+                          {player.afkWarning && (
+                            <span
+                              className="afk-blink shrink-0 text-[8.5px] font-bold text-[#F5DCA0]"
+                              title="AFK попередження"
+                            >
+                              ⏳
+                            </span>
+                          )}
+                          {(player.streak || 0) >= 2 && (
+                            <span className="inline-flex shrink-0 items-center gap-0.5 text-[8px] font-bold text-[#F5DCA0]">
+                              <FlameHypeIcon className="h-2.5 w-2.5" />
+                              {player.streak}
+                            </span>
+                          )}
+                        </div>
+                        <div
+                          className={`font-score tabular-nums mt-0.5 text-[11.5px] font-bold ${
+                            isFirst
+                              ? 'gold-satin-text'
+                              : isSecond
+                                ? 'text-[#F8FAFC]'
+                                : 'text-[#D4A64A]'
+                          }`}
                         >
-                          ⏳
+                          {formatScore(player.score)}
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div
+                        className={`relative grid h-7.5 w-7.5 shrink-0 place-items-center rounded-full border bg-[#060916] ${
+                          isFirst
+                            ? 'border-[#D4A64A]/45'
+                            : isSecond
+                              ? 'border-slate-300/25'
+                              : 'border-[#B47E44]/35'
+                        }`}
+                      >
+                        <EmptyMedallionIcon rank={rank} className="h-4 w-4 opacity-85" />
+                        <span
+                          className={`font-score tabular-nums absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full text-[7px] font-bold opacity-85 ${rankBadge}`}
+                        >
+                          {rank}
                         </span>
-                      )}
-                      {(player?.streak || 0) >= 2 && (
-                        <span className="shrink-0 text-[8.5px] font-bold text-orange-300">
-                          🔥{player.streak}
-                        </span>
-                      )}
-                    </div>
-                    <div
-                      className={`font-score tabular-nums mt-0.5 text-[12px] font-bold ${
-                        isFirst ? 'gold-satin-text' : isSecond ? 'text-slate-100' : 'text-[#d4a959]'
-                      }`}
-                    >
-                      {player ? formatScore(player.score) : '0'}
-                    </div>
-                  </div>
+                      </div>
+                      <div className="min-w-0 flex-1 leading-none">
+                        <div className="font-body truncate text-[9.5px] font-semibold text-slate-400">
+                          Вільне
+                        </div>
+                        <div className="font-score tabular-nums mt-0.5 text-[11px] text-[#D4A64A]/55">
+                          0
+                        </div>
+                      </div>
+                    </>
+                  )}
                 </div>
               );
             })}
           </div>
         </section>
 
-        {/* Компактна 1-рядкова інструкція для нових глядачів */}
-        <div
-          aria-label="Як грати"
-          className="pointer-events-none relative z-20 mx-2.5 flex h-[22px] shrink-0 items-center justify-center rounded-lg border border-[#d4a959]/30 bg-[#0a0d18]/88 px-2 text-center luxury-glass"
-        >
-          <span className="font-body w-full whitespace-nowrap text-[clamp(0.54rem,1.38vw+0.28rem,0.67rem)] font-semibold tracking-normal text-slate-200">
-            ✍️ Пиши букву/слово в чат  •  🏆 Бийся за ТОП-1  •  🎁 Подарунки = Суперсили
-          </span>
-        </div>
-
         {/* =======================================================
-            ZONE 4: ЗБІЛЬШЕНА ЧІТКА КАРТКА ЗАГАДКИ
+            ZONE 4: UNIFIED ARCHITECTURAL CLUE + RULES + CATEGORY MODULE
            ======================================================= */}
         <section
           aria-label="Загадка раунду"
-          className="pointer-events-none relative z-20 shrink-0 px-2.5 pt-2 pb-0.5"
+          className="pointer-events-none relative z-20 shrink-0 px-2.5 pb-0.5"
         >
-          <div className="luxury-gold-card luxury-glass relative w-full rounded-2xl px-3 pt-2 pb-1.5 text-center">
-            <div className="absolute -top-2.5 left-1/2 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap">
-              <span className="font-score rounded-full border border-[#d4a959]/45 bg-[#0a0d18] px-2.5 py-0.5 text-[8.8px] tracking-wide text-[#f6e2b3]">
-                {round?.category || 'УКР ЖИЗА 100%'} · #{round?.roundNumber || 1}
+          <div className="luxury-gold-card w-full rounded-2xl px-3 py-1.5 text-center">
+            <div className="mb-1 flex items-center justify-between gap-1.5 border-b border-[#D4A64A]/20 pb-1">
+              <div className="flex min-w-0 items-center gap-1">
+                <ClueGemIcon className="h-3 w-3 shrink-0" />
+                <span className="font-score truncate text-[8.5px] font-bold tracking-wider text-[#F5DCA0]">
+                  {round?.category || 'УКР ЖИЗА'} · #{round?.roundNumber || 1}
+                </span>
+                {(traffic?.multiplier || 1) > 1 && (
+                  <span className="font-score tabular-nums shrink-0 rounded-full border border-[#F43F5E]/55 bg-rose-950/90 px-1.5 py-0 text-[8px] text-[#F5DCA0]">
+                    x{traffic.multiplier}
+                  </span>
+                )}
+                {round?.donorName && (
+                  <span className="font-editorial inline-flex shrink-0 items-center gap-0.5 rounded-full border border-[#D4A64A]/45 bg-[#1B1408] px-1.5 py-0 text-[8px] font-bold text-[#F5DCA0]">
+                    <BrandCrownIcon className="h-2.5 w-2.5" />
+                    <span>@{truncateNick(round.donorName, 9)}</span>
+                  </span>
+                )}
+              </div>
+
+              <span className="font-body shrink-0 whitespace-nowrap text-[8px] font-semibold tracking-wide text-slate-300/85">
+                Пиши букву • Бийся за ТОП
               </span>
-              {(traffic?.multiplier || 1) > 1 && (
-                <span className="font-score tabular-nums rounded-full border border-rose-400/55 bg-rose-950 px-1.5 py-0.5 text-[8.8px] text-[#f6e2b3]">
-                  x{traffic.multiplier}
-                </span>
-              )}
-              {round?.donorName && (
-                <span className="font-editorial rounded-full border border-[#d4a959]/50 bg-[#1b150c] px-1.5 py-0.5 text-[8.5px] font-bold text-[#f6e2b3]">
-                  👑 ВІД @{truncateNick(round.donorName, 10)}
-                </span>
-              )}
             </div>
 
-            <p className="font-editorial max-h-[54px] overflow-hidden text-[clamp(0.84rem,1.85vw+0.44rem,0.98rem)] font-extrabold leading-tight text-[#F8FAFC] line-clamp-3">
+            <p className="font-editorial text-[clamp(0.78rem,1.75vw+0.36rem,0.92rem)] font-extrabold leading-[1.22] text-[#F8FAFC] line-clamp-3">
               {round?.clue || 'Готуємо нову загадку…'}
             </p>
+
+            {(round?.hint1Visible || round?.hint2Visible) && (
+              <div className="event-banner-enter mt-1 flex flex-wrap justify-center gap-1 border-t border-white/10 pt-1">
+                {round?.hint1Visible && round?.hint1 && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#10B981]/45 bg-[#061D17]/90 px-2 py-0 text-[8.5px] font-bold text-emerald-200">
+                    <AiSparkIcon className="h-2.5 w-2.5 shrink-0" />
+                    <span>{round.hint1}</span>
+                  </span>
+                )}
+                {round?.hint2Visible && round?.hint2 && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#D4A64A]/50 bg-[#1B1408]/90 px-2 py-0 text-[8.5px] font-bold text-[#F5DCA0]">
+                    <FlameHypeIcon className="h-2.5 w-2.5 shrink-0" />
+                    <span>{round.hint2}</span>
+                  </span>
+                )}
+              </div>
+            )}
           </div>
 
-          {(round?.hint1Visible || round?.hint2Visible) && (
-            <div className="event-banner-enter mt-0.5 flex flex-wrap justify-center gap-1">
-              {round?.hint1Visible && round?.hint1 && (
-                <span className="rounded-full border border-emerald-400/55 bg-emerald-950/92 px-2 py-0 text-[8.5px] font-extrabold text-emerald-200 shadow backdrop-blur-md">
-                  💡 {round.hint1}
-                </span>
-              )}
-              {round?.hint2Visible && round?.hint2 && (
-                <span className="rounded-full border border-amber-400/55 bg-amber-950/92 px-2 py-0 text-[8.5px] font-extrabold text-amber-200 shadow backdrop-blur-md">
-                  🔥 {round.hint2}
-                </span>
-              )}
-            </div>
-          )}
-
           {visibleOpener && (
-            <div className="event-banner-enter mx-auto mt-0.5 flex w-fit items-center gap-1.5 rounded-full border border-emerald-400/60 bg-[#071916]/94 px-2.5 py-0.5 shadow-lg backdrop-blur-md">
+            <div className="event-banner-enter mx-auto mt-1 flex w-fit items-center gap-1.5 rounded-full border border-[#10B981]/55 bg-[#061A16]/95 px-2.5 py-0.5 shadow-lg backdrop-blur-md">
               <img
                 src={resolveAvatarUrl(visibleOpener.openerAvatar, conn.backendUrl)}
                 alt=""
                 className="h-4 w-4 rounded-full object-cover ring-1 ring-emerald-400"
               />
-              <span className="text-[9px] font-extrabold text-emerald-200">
+              <span className="font-body text-[9px] font-bold text-emerald-200">
                 {truncateNick(visibleOpener.openerName, 11)} відкрив «{visibleOpener.letter}» ×
                 {visibleOpener.count}{' '}
-                <span className="font-score text-amber-300">(+{visibleOpener.points})</span>
+                <span className="font-score text-[#F5DCA0]">(+{visibleOpener.points})</span>
               </span>
             </div>
           )}
         </section>
 
         {/* =======================================================
-            ZONE 5: ЗБІЛЬШЕНИЙ FLEX-СЛОТ ДЛЯ 3D-ТАБЛА ЛІТЕР (+15–18%)
+            ZONE 5: DEDICATED FLEX SLOT FOR 3D TILE BOARD
            ======================================================= */}
         <div
           id="slot-3d-board"
           ref={boardSlotRef}
           aria-hidden="true"
-          className="pointer-events-none mx-auto my-0.5 min-h-[82px] w-[96%] flex-[1.08]"
+          className="pointer-events-none mx-auto my-0.5 min-h-[78px] w-[96%] flex-[1.06]"
         />
 
         {/* =======================================================
-            ZONE 6: ДОМІНУЮЧИЙ FLEX-СЛОТ ДЛЯ 3D-БАРАБАНА (+18–22%)
+            ZONE 6: DOMINANT FLEX SLOT FOR 3D WHEEL + RIGHT-WING MASCOT
            ======================================================= */}
         <div
           id="slot-3d-wheel"
           ref={wheelSlotRef}
-          className="pointer-events-none relative min-h-[205px] w-full flex-[2.55]"
-        >
-          {showMascotBubble && (
+          aria-hidden="true"
+          className="pointer-events-none relative min-h-[200px] w-full flex-[2.55]"
+        />
+
+        {/* =======================================================
+            BROADCAST SUBTITLE DOCK (STRICTLY BELOW WHEEL — 0% WHEEL OVERLAP!)
+           ======================================================= */}
+        {showMascotBubble && (
+          <div className="pointer-events-none relative z-25 flex shrink-0 justify-end px-2.5 pb-1">
             <div
               key={activeMascotSpeech.id}
               role="status"
               aria-live="polite"
               data-testid="mascot-speech-bubble"
-              className="mascot-speech-bubble pointer-events-none absolute right-2 bottom-[144px] z-[25] max-w-[194px] rounded-2xl px-2.5 py-1.5"
+              className="subtitle-dock w-full max-w-[92%] rounded-xl px-2.5 py-1"
             >
-              <div className="mb-0.5 flex items-center justify-between gap-1.5 text-[8.5px]">
-                <span className="font-score tracking-wide text-[#d8b46a]">
-                  {mascotType === 'skull'
-                    ? '💀 МЕМ-ЧЕРЕП'
-                    : mascotType === 'cat'
-                      ? '👾 НЕОН-КІТ'
-                      : '🗿 СІГМА-МОАЇ'}
-                </span>
-                <span className="font-score text-[8px] text-slate-400">
-                  {activeMascotSpeech.muted || mascotVoiceMuted ? '💬' : '🎙️'}
-                </span>
+              <div className="flex items-center gap-2">
+                <div className="flex shrink-0 items-center gap-1 rounded-full border border-[#D4A64A]/35 bg-[#050712]/80 px-1.5 py-0.5">
+                  <AiSparkIcon className="h-2.5 w-2.5 shrink-0" />
+                  <span className="font-score text-[8px] tracking-wide text-[#F5DCA0]">
+                    {mascotType === 'skull'
+                      ? 'ЧЕРЕП'
+                      : mascotType === 'cat'
+                        ? 'КІТ DJ'
+                        : 'СІГМА'}
+                  </span>
+                  {mascotSpeaking ? (
+                    <span className="flex h-2.5 items-end gap-[2px]" aria-hidden="true">
+                      <span className="wave-bar h-2" />
+                      <span className="wave-bar h-2.5 [animation-delay:0.18s]" />
+                      <span className="wave-bar h-1.5 [animation-delay:0.35s]" />
+                    </span>
+                  ) : (
+                    <MicWaveIcon className="h-2.5 w-2.5 opacity-65" />
+                  )}
+                </div>
+                <p className="font-body min-w-0 flex-1 line-clamp-2 text-[10px] font-semibold leading-snug text-[#F8FAFC]">
+                  {activeMascotSpeech.text}
+                </p>
               </div>
-              <p className="font-body line-clamp-3 text-[10.5px] font-bold leading-snug text-slate-100">
-                {activeMascotSpeech.text}
-              </p>
             </div>
-          )}
-        </div>
+          </div>
+        )}
 
         {/* =======================================================
-            ZONE 7: СЛІМ НИЖНІЙ СТАТУС-БАР (КРУТИТЬ + ЗАРЯД ЛАЙКІВ + ХВИЛЯ + РОТАТОР)
+            ZONE 7: FUTURISTIC BOTTOM STATUS DOCK
            ======================================================= */}
         <section
           aria-label="Статус колеса, заряд лайків та хвиля"
-          className="pointer-events-none relative z-20 shrink-0 px-2.5 pt-0.5 pb-0.5"
+          className="pointer-events-none relative z-20 shrink-0 px-2.5 pb-0.5"
         >
-          {/* Turbo Challenge Banner when active */}
           {turboChallenge && (
-            <div className="event-banner-enter mb-1 flex items-center justify-between gap-2 rounded-lg border border-orange-400/80 bg-gradient-to-r from-orange-950/92 via-amber-950/90 to-rose-950/92 px-2.5 py-0.5 text-[9.5px] font-black text-amber-200 shadow-lg backdrop-blur-md">
-              <span className="truncate">
-                🔥 ЧЕЛЕНДЖ {turboChallenge.secondsLeft}с! Літера = +{turboChallenge.reward}!
+            <div className="event-banner-enter luxury-glass mb-1 flex items-center justify-between gap-2 rounded-lg border border-[#F43F5E]/60 bg-gradient-to-r from-[#280B18]/92 to-[#191108]/92 px-2.5 py-0.5 text-[9.5px] font-bold text-[#F5DCA0]">
+              <span className="inline-flex min-w-0 items-center gap-1 truncate">
+                <FlameHypeIcon className="h-3 w-3 shrink-0" />
+                <span className="truncate">
+                  ЧЕЛЕНДЖ {turboChallenge.secondsLeft}с! Літера = +{turboChallenge.reward}
+                </span>
               </span>
-              <span className="font-score tabular-nums shrink-0 rounded bg-amber-400 px-1.5 py-0 text-[9px] text-slate-950">
+              <span className="font-score tabular-nums shrink-0 rounded bg-[#F5DCA0] px-1.5 py-0 text-[9px] font-bold text-[#050712]">
                 {turboChallenge.secondsLeft}с
               </span>
             </div>
           )}
 
-          {/* Active DJ Track Equalizer Strip */}
           {activeDjTrack && (
-            <div className="event-banner-enter mb-1 flex items-center justify-between gap-2 rounded-lg border border-emerald-400/75 bg-gradient-to-r from-[#071f20]/94 via-[#091529]/94 to-[#160b29]/94 px-2.5 py-0.5 shadow-[0_0_16px_rgba(0,245,160,0.25)] backdrop-blur-md">
+            <div className="event-banner-enter luxury-glass mb-1 flex items-center justify-between gap-2 rounded-lg border border-[#38BDF8]/55 bg-gradient-to-r from-[#071D26]/94 via-[#091229]/94 to-[#160B29]/94 px-2.5 py-0.5">
               <div className="flex min-w-0 items-center gap-1.5">
-                <Disc3 className="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-300" aria-hidden="true" />
-                <span className="truncate text-[9.5px] font-black text-white">
-                  🎵 DJ <span className="text-emerald-300">{truncateNick(activeDjTrack.nickname, 12)}</span>:{' '}
-                  <span className="text-amber-200">{activeDjTrack.trackTitle}</span>
+                <Disc3 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#38BDF8]" aria-hidden="true" />
+                <span className="font-body truncate text-[9.5px] font-bold text-[#F8FAFC]">
+                  DJ <span className="text-[#38BDF8]">{truncateNick(activeDjTrack.nickname, 12)}</span>:{' '}
+                  <span className="text-[#F5DCA0]">{activeDjTrack.trackTitle}</span>
                 </span>
               </div>
-              <div className="flex h-3.5 shrink-0 items-end gap-[2px]" aria-hidden="true">
+              <div className="flex h-3 shrink-0 items-end gap-[2px]" aria-hidden="true">
                 <span className="dj-eq-bar" />
                 <span className="dj-eq-bar" />
                 <span className="dj-eq-bar" />
@@ -707,53 +736,52 @@ export default function BroadcastScreen() {
             </div>
           )}
 
-          <div className="luxury-gold-card luxury-glass flex w-full flex-col gap-1 rounded-xl px-2.5 py-1">
-            {/* Row 1: Spinner / Wheel Outcome */}
+          <div className="luxury-gold-card flex w-full flex-col gap-1 rounded-xl px-2.5 py-1">
             <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-0.5 text-[9.5px]">
               {activeEvent?.type === 'SPIN' && activeEvent.payload?.resultBanner ? (
-                <span className="font-score mx-auto truncate text-[#f6e2b3]">
+                <span className="font-score mx-auto truncate text-[#F5DCA0]">
                   {activeEvent.payload.resultBanner}
                 </span>
               ) : (
                 <>
                   <div className="flex min-w-0 items-center gap-1.5">
-                    <span className="font-score shrink-0 text-[8px] tracking-wider text-[#d4a959]">
-                      🎡 КРУТИТЬ:
+                    <TierWheelIcon className="h-3.5 w-3.5 shrink-0" />
+                    <span className="font-score shrink-0 text-[8px] tracking-wider text-[#D4A64A]">
+                      КРУТИТЬ:
                     </span>
                     {activeSpinnerObj && (
                       <img
                         src={spinnerAvatar}
                         alt=""
-                        className="h-3.5 w-3.5 shrink-0 rounded-full object-cover ring-1 ring-[#d4a959]/75"
+                        className="h-3.5 w-3.5 shrink-0 rounded-full object-cover ring-1 ring-[#D4A64A]/80"
                       />
                     )}
-                    <span className="font-editorial truncate font-bold text-slate-100">
+                    <span className="font-editorial truncate font-bold text-[#F8FAFC]">
                       {truncateNick(spinnerNick, 14)}
                     </span>
                   </div>
                   {(gameState?.queueLength || 0) > 0 && (
-                    <span className="font-score tabular-nums shrink-0 rounded-full bg-[#d4a959]/20 px-1.5 py-0 text-[8px] text-[#f6e2b3]">
-                      Черга +{gameState.queueLength}
+                    <span className="font-score tabular-nums shrink-0 rounded-full border border-[#D4A64A]/35 bg-[#D4A64A]/15 px-1.5 py-0 text-[8px] text-[#F5DCA0]">
+                      +{gameState.queueLength} у черзі
                     </span>
                   )}
                 </>
               )}
             </div>
 
-            {/* Row 2: Dual Slim Gauges — Like Charge + Letter Mode */}
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 flex-1 items-center gap-1">
-                <span className="font-score flex shrink-0 items-center gap-0.5 text-[7.8px] text-rose-300">
-                  <Heart className="h-2.5 w-2.5 fill-rose-500 text-rose-400" aria-hidden="true" />
+                <span className="font-score tabular-nums inline-flex shrink-0 items-center gap-0.5 text-[8px] text-rose-300">
+                  <HeartCrystalIcon className="h-2.5 w-2.5 shrink-0" />
                   <span>{formatScore(likeCurrent)}</span>
                 </span>
                 <progress
-                  className="like-progress flex-1 min-w-[36px]"
+                  className="like-progress min-w-[36px] flex-1"
                   max={likeTarget}
                   value={Math.min(likeTarget, likeCurrent)}
                   aria-label={`Лайки ${likeCurrent} з ${likeTarget}`}
                 />
-                <span className="font-score tabular-nums shrink-0 text-[7.8px] text-[#f6e2b3]">
+                <span className="font-score tabular-nums shrink-0 text-[7.8px] text-[#F5DCA0]">
                   /{formatScore(likeTarget)}
                 </span>
               </div>
@@ -762,18 +790,19 @@ export default function BroadcastScreen() {
 
               {round?.letterModeEffective === 'instant' ? (
                 <div className="flex shrink-0 items-center gap-1">
-                  <Zap className="h-2.5 w-2.5 text-[#d4a959]" aria-hidden="true" />
+                  <Zap className="h-2.5 w-2.5 text-[#D4A64A]" aria-hidden="true" />
                   <span className="font-score text-[7.8px] tracking-wide text-emerald-300">
                     МИТТЄВІ ЛІТЕРИ
                   </span>
                 </div>
               ) : (
                 <div className="flex min-w-0 flex-1 items-center gap-1">
-                  <span className="font-score shrink-0 text-[7.8px] text-[#d4a959]">
-                    {letterWave?.paused ? '⏸' : '🌊'} {waveLeft}с
+                  <span className="font-score tabular-nums inline-flex shrink-0 items-center gap-0.5 text-[7.8px] text-[#D4A64A]">
+                    <AiSparkIcon className="h-2.5 w-2.5 shrink-0" />
+                    <span>{letterWave?.paused ? `⏸ ${waveLeft}с` : `${waveLeft}с`}</span>
                   </span>
                   <progress
-                    className="wave-progress flex-1 min-w-[32px]"
+                    className="wave-progress min-w-[32px] flex-1"
                     max={waveDuration}
                     value={waveLeft}
                     aria-label={`Залишилось ${waveLeft} секунд`}
@@ -783,8 +812,8 @@ export default function BroadcastScreen() {
                       key={item.letter}
                       className={`font-score tabular-nums rounded border px-1 py-0 text-[7.8px] ${
                         idx === 0
-                          ? 'border-emerald-400/50 bg-emerald-950/75 text-emerald-200'
-                          : 'border-[#d4a959]/35 bg-[#0a0d18] text-[#f6e2b3]'
+                          ? 'border-[#10B981]/50 bg-[#061D17] text-emerald-200'
+                          : 'border-[#D4A64A]/35 bg-[#050712] text-[#F5DCA0]'
                       }`}
                     >
                       {item.letter}
@@ -795,11 +824,10 @@ export default function BroadcastScreen() {
             </div>
           </div>
 
-          {/* Live Rotating Explainer synced with Gift Tiers & Likes Goal */}
-          <div className="mt-0.5 flex min-h-[16px] items-center justify-center px-1 text-center">
+          <div className="mt-0.5 flex min-h-[15px] items-center justify-center px-1 text-center">
             <p
               key={tipIndex}
-              className="tip-rotator-enter font-body text-[clamp(0.50rem,1.25vw+0.25rem,0.61rem)] font-semibold leading-tight tracking-normal text-[#f6e2b3]"
+              className="tip-rotator-enter font-body truncate text-[clamp(0.5rem,1.25vw+0.24rem,0.6rem)] font-semibold leading-tight text-[#F5DCA0]/90"
             >
               {activeTip}
             </p>
@@ -1061,19 +1089,19 @@ export default function BroadcastScreen() {
             )}
 
             {activeEvent.type === 'GOD_MODE' && (
-              <div className="event-banner-enter rounded-3xl border border-[#d8b46a]/70 bg-gradient-to-b from-[#261c0a]/95 via-[#141008]/95 to-[#080a14]/95 p-5 text-center shadow-2xl backdrop-blur-md">
-                <div className="mb-2 flex items-center justify-center gap-1.5 text-[#d8b46a]">
-                  <Crown className="h-6 w-6 fill-[#d8b46a]" aria-hidden="true" />
-                  <span className="font-show show-title-gold text-base tracking-wider">
-                    👑 КОРОЛЬ ЕФІРУ!
+              <div className="event-banner-enter luxury-gold-card tier-4-shimmer specular-sheen rounded-3xl p-5 text-center">
+                <div className="mb-2 flex items-center justify-center gap-1.5 text-[#F5DCA0]">
+                  <BrandCrownIcon className="h-6 w-6" />
+                  <span className="font-show gold-satin-text text-base tracking-wider">
+                    КОРОЛЬ ЕФІРУ!
                   </span>
                 </div>
                 <img
                   src={resolveAvatarUrl(activeEvent.payload?.player?.avatar, conn.backendUrl)}
                   alt=""
-                  className="mx-auto mb-2 h-16 w-16 rounded-full object-cover ring-2 ring-[#d8b46a] shadow-lg"
+                  className="mx-auto mb-2 h-16 w-16 rounded-full object-cover ring-2 ring-[#D4A64A] shadow-lg"
                 />
-                <div className="font-score text-base text-[#e8cfa0]">
+                <div className="font-score text-base text-[#F5DCA0]">
                   {activeEvent.payload?.player?.nickname}
                 </div>
                 <div className="font-score tabular-nums mt-1 text-xs text-emerald-300">
@@ -1083,30 +1111,30 @@ export default function BroadcastScreen() {
             )}
 
             {activeEvent.type === 'HOST_CHALLENGE' && (
-              <div className="event-banner-enter rounded-3xl border-2 border-rose-500/80 bg-gradient-to-b from-rose-950/95 to-[#120710]/95 p-4 text-center shadow-[0_0_50px_rgba(255,42,84,0.45)] backdrop-blur-md">
-                <div className="mb-1.5 flex items-center justify-center gap-1.5 text-amber-300">
-                  <Flame className="h-5 w-5 text-rose-400" aria-hidden="true" />
-                  <span className="font-show show-stamp-text text-sm text-amber-300">
+              <div className="event-banner-enter luxury-glass rounded-3xl border border-[#F43F5E]/65 bg-gradient-to-b from-[#2A0B18]/95 to-[#0C0814]/95 p-4 text-center">
+                <div className="mb-1.5 flex items-center justify-center gap-1.5 text-[#F5DCA0]">
+                  <FlameHypeIcon className="h-5 w-5" />
+                  <span className="font-show gold-satin-text text-sm">
                     ЧЕЛЕНДЖ ВЕДУЧОМУ
                   </span>
                 </div>
-                <p className="text-sm font-extrabold leading-snug text-white">
+                <p className="font-editorial text-sm font-extrabold leading-snug text-[#F8FAFC]">
                   {activeEvent.payload?.challengeText}
                 </p>
-                <div className="mt-2 text-[11px] font-bold text-rose-200">
+                <div className="font-body mt-2 text-[11px] font-bold text-rose-200">
                   Виклик від: {activeEvent.payload?.by}
                 </div>
               </div>
             )}
 
             {activeEvent.type === 'ROUND_WIN' && (
-              <div className="event-banner-enter rounded-3xl border-2 border-emerald-400/85 bg-gradient-to-b from-emerald-950/95 via-[#071815]/95 to-[#060913]/95 p-5 text-center shadow-[0_0_65px_rgba(0,245,160,0.4)] backdrop-blur-md">
+              <div className="event-banner-enter luxury-gold-card specular-sheen rounded-3xl border border-[#10B981]/60 bg-gradient-to-b from-[#071D18]/95 via-[#091224]/95 to-[#050712]/95 p-5 text-center">
                 <div className="mb-2 flex items-center justify-center gap-1.5 text-emerald-300">
-                  <Trophy className="h-5 w-5 text-amber-300" aria-hidden="true" />
-                  <span className="font-show show-stamp-text text-sm text-emerald-300">
+                  <TrophyIcon className="h-5 w-5" />
+                  <span className="font-show text-sm text-emerald-300">
                     СЛОВО ВГАДАНО!
                   </span>
-                  <Sparkles className="h-4 w-4 text-amber-300" aria-hidden="true" />
+                  <Sparkles className="h-4 w-4 text-[#F5DCA0]" aria-hidden="true" />
                 </div>
                 <img
                   src={resolveAvatarUrl(activeEvent.payload?.winner?.avatar, conn.backendUrl)}

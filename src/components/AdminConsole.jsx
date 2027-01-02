@@ -63,6 +63,13 @@ import {
   resolveAvatarUrl,
 } from '../data/gameConstants.js';
 import { CATEGORIES } from '../data/words.js';
+import {
+  AiSparkIcon,
+  BrandCrownIcon,
+  HeartCrystalIcon,
+  ShieldGemIcon,
+  TierWheelIcon,
+} from './Icons.jsx';
 import { getCoPilotSuggestions } from '../ai/aiDirector.js';
 
 const QUICK_MEME_SLOTS = [1, 2, 3, 5].map(
@@ -521,13 +528,12 @@ export default function AdminConsole() {
         : '✅ Готово';
 
   return (
-    <div className="admin-root mx-auto flex h-[100dvh] w-full max-w-lg flex-col overflow-hidden bg-[#050711] text-slate-100 select-none">
+    <div className="admin-root mx-auto flex h-[100dvh] w-full max-w-lg flex-col overflow-hidden text-[#F8FAFC] select-none">
       {/* =======================================================
           1. ВЕРХНЯ ПАНЕЛЬ (48px, ВСЕ ПІД РУКОЮ)
          ======================================================= */}
-      <header className="flex h-[48px] shrink-0 items-center justify-between gap-1 border-b border-amber-400/25 bg-[#080d1e] px-2">
+      <header className="flex h-[50px] shrink-0 items-center justify-between gap-1 border-b border-[#D4A64A]/25 bg-[#080D1E]/95 px-2.5 backdrop-blur-md">
         <div className="flex min-w-0 items-center gap-1">
-          {/* Mic pill + ON/PTT */}
           <button
             type="button"
             onClick={handleMicClick}
@@ -536,10 +542,10 @@ export default function AdminConsole() {
             onPointerCancel={handleMicPressEnd}
             onPointerLeave={handleMicPressEnd}
             aria-label={micState.transmitting ? 'Мікрофон в ефірі' : 'Увімкнути мікрофон'}
-            className={`relative flex h-9 items-center gap-1 overflow-hidden rounded-full border px-2 text-[11px] font-black transition active:scale-95 ${
+            className={`relative flex h-9 items-center gap-1 overflow-hidden rounded-full border px-2.5 text-[11px] font-black transition active:scale-95 ${
               micState.transmitting
-                ? 'border-emerald-300 bg-emerald-500 text-slate-950 shadow-[0_0_14px_rgba(0,245,160,0.45)]'
-                : 'border-amber-400/35 bg-[#111831] text-slate-100'
+                ? 'border-[#10B981] bg-[#10B981] text-[#050712] shadow-[0_0_16px_rgba(16,185,129,0.45)]'
+                : 'border-[#D4A64A]/35 bg-[#0D132B] text-[#F5DCA0] hover:border-[#D4A64A]/65'
             }`}
           >
             {micState.transmitting && (
@@ -552,7 +558,7 @@ export default function AdminConsole() {
             {micState.transmitting ? (
               <Mic className="relative z-10 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             ) : (
-              <MicOff className="relative z-10 h-3.5 w-3.5 shrink-0 text-amber-300" aria-hidden="true" />
+              <MicOff className="relative z-10 h-3.5 w-3.5 shrink-0 text-[#D4A64A]" aria-hidden="true" />
             )}
             <span className="font-score relative z-10">МІК</span>
           </button>
@@ -561,29 +567,27 @@ export default function AdminConsole() {
             type="button"
             onClick={() => setMicMode((m) => (m === 'toggle' ? 'ptt' : 'toggle'))}
             aria-label="Режим мікрофона ON або PTT"
-            className="h-9 rounded-full border border-white/15 bg-[#0e152c] px-1.5 text-[9.5px] font-extrabold text-slate-300"
+            className="font-body h-9 rounded-full border border-white/12 bg-[#0B1024] px-2 text-[9.5px] font-bold text-slate-300 hover:border-[#D4A64A]/45"
           >
             {micMode === 'ptt' ? 'PTT' : 'ON'}
           </button>
 
-          {/* 1-tap AI Director 3-Mode Cycler (OFF / 🧠 / 🤖) */}
           <button
             type="button"
             onClick={cycleAiMode}
             title={`ШІ-Режисер: ${activeAiMeta.label}`}
-            className={`font-score flex h-9 items-center gap-0.5 rounded-full border px-1.5 text-[9.5px] transition active:scale-95 ${
+            className={`font-score flex h-9 items-center gap-1 rounded-full border px-2 text-[9.5px] transition active:scale-95 ${
               aiMode === 'autopilot'
-                ? 'border-emerald-300 bg-emerald-500/25 text-emerald-200 shadow-[0_0_12px_rgba(0,245,160,0.3)]'
+                ? 'border-[#10B981]/75 bg-[#061D17] text-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.25)]'
                 : aiMode === 'copilot'
-                  ? 'border-purple-400/75 bg-purple-500/25 text-purple-100'
-                  : 'border-white/15 bg-[#0e152c] text-slate-400'
+                  ? 'border-[#A855F7]/65 bg-[#150A26] text-purple-100'
+                  : 'border-white/12 bg-[#0B1024] text-slate-400'
             }`}
           >
-            <span>{activeAiMeta.icon}</span>
+            <AiSparkIcon className="h-3 w-3 shrink-0" />
             <span>{activeAiMeta.short}</span>
           </button>
 
-          {/* Instant Bot Sound Mute Toggle (Hard Mute Fix) */}
           <button
             type="button"
             onClick={() => actions.updateAudioSettings({ botSoundEnabled: !botSoundEnabled })}
@@ -591,15 +595,14 @@ export default function AdminConsole() {
             title={botSoundEnabled ? 'AI-Бот: Звук УВІМК' : 'AI-Бот: MUTE'}
             className={`flex h-9 items-center justify-center rounded-full border px-2 text-[11px] font-black transition active:scale-95 ${
               botSoundEnabled
-                ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200'
-                : 'border-rose-400/70 bg-rose-950/75 text-rose-200'
+                ? 'border-[#10B981]/55 bg-[#061D17] text-emerald-200'
+                : 'border-[#F43F5E]/65 bg-[#2A0B18] text-rose-200'
             }`}
           >
             <span>{botSoundEnabled ? '🤖🔊' : '🤖🔇'}</span>
           </button>
         </div>
 
-        {/* Right: Music, Mirror, Settings + status dot */}
         <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
@@ -607,8 +610,8 @@ export default function AdminConsole() {
             aria-label="Музика ON/OFF"
             className={`grid h-9 w-9 place-items-center rounded-full border transition ${
               musicEnabled
-                ? 'border-amber-400/65 bg-amber-500/20 text-amber-200'
-                : 'border-white/15 bg-[#0e152c] text-slate-500'
+                ? 'border-[#D4A64A]/65 bg-[#1A1307] text-[#F5DCA0]'
+                : 'border-white/12 bg-[#0B1024] text-slate-500'
             }`}
           >
             <Music className="h-3.5 w-3.5" aria-hidden="true" />
@@ -618,7 +621,7 @@ export default function AdminConsole() {
             type="button"
             onClick={openMirrorDialog}
             aria-label="Відкрити 3D-Дзеркало"
-            className="flex h-9 items-center gap-1 rounded-full border border-amber-400/45 bg-[#121933] px-2 text-[9.5px] font-extrabold text-amber-200 hover:bg-[#192347]"
+            className="font-body flex h-9 items-center gap-1 rounded-full border border-[#D4A64A]/40 bg-[#0D132B] px-2.5 text-[9.5px] font-bold text-[#F5DCA0] transition hover:border-[#D4A64A]/75"
           >
             <Monitor className="h-3.5 w-3.5" aria-hidden="true" />
             <span className="hidden xs:inline">Дзерк.</span>
@@ -630,8 +633,8 @@ export default function AdminConsole() {
             aria-label={viewMode === 'settings' ? 'Назад в ефір' : 'Налаштування'}
             className={`grid h-9 w-9 place-items-center rounded-full border transition ${
               viewMode === 'settings'
-                ? 'border-amber-300 bg-amber-400 text-slate-950'
-                : 'border-white/15 bg-[#10172f] text-slate-200 hover:border-amber-400/50'
+                ? 'border-[#F5DCA0] bg-gradient-to-b from-[#F5DCA0] to-[#B68A3E] text-[#050712]'
+                : 'border-white/14 bg-[#0D132B] text-slate-200 hover:border-[#D4A64A]/50'
             }`}
           >
             {viewMode === 'settings' ? (
@@ -645,10 +648,10 @@ export default function AdminConsole() {
             title={isLiveSocket ? `Сервер: ${socketStatus}` : 'Demo-режим'}
             className={`h-2.5 w-2.5 shrink-0 rounded-full ${
               !isLiveSocket
-                ? 'bg-purple-400'
+                ? 'bg-[#A855F7]'
                 : isConnected
-                  ? 'bg-emerald-400 shadow-[0_0_8px_#00f5a0]'
-                  : 'bg-rose-500'
+                  ? 'bg-[#10B981] shadow-[0_0_8px_#10B981]'
+                  : 'bg-[#F43F5E]'
             }`}
           />
         </div>
@@ -662,22 +665,25 @@ export default function AdminConsole() {
           {/* 2. Компактний 1-рядковий Статус-Бар Ефіру */}
           <section
             aria-label="Живий статус ефіру"
-            className="flex shrink-0 items-center justify-between gap-1.5 border-b border-amber-400/15 bg-[#070b18] px-2.5 py-1 text-[10px]"
+            className="flex shrink-0 items-center justify-between gap-1.5 border-b border-[#D4A64A]/20 bg-[#060916] px-2.5 py-1 text-[10px]"
           >
             <span className="font-score min-w-0 flex-1 truncate tracking-[0.14em] text-emerald-300">
               {maskedWord || '—'}
             </span>
-            <div className="flex shrink-0 items-center gap-1.5 font-extrabold">
+            <div className="font-score tabular-nums flex shrink-0 items-center gap-1.5 text-[9.5px] font-bold">
               <span className="max-w-[96px] truncate text-slate-200">{wheelStatusLabel}</span>
-              <span className="text-rose-300">❤️{likePct}%</span>
-              <span className={traffic?.hypeActive ? 'text-amber-300' : 'text-slate-300'}>
+              <span className="inline-flex items-center gap-0.5 text-rose-300">
+                <HeartCrystalIcon className="h-2.5 w-2.5" />
+                {likePct}%
+              </span>
+              <span className={traffic?.hypeActive ? 'text-[#F5DCA0]' : 'text-slate-300'}>
                 🔥{traffic?.cpm ?? 0}
               </span>
               <button
                 type="button"
                 onClick={openMirrorDialog}
                 aria-label="Розкрити 3D-Дзеркало"
-                className="grid h-7 w-7 place-items-center rounded-lg border border-amber-400/40 bg-[#121933] text-amber-200"
+                className="grid h-7 w-7 place-items-center rounded-lg border border-[#D4A64A]/40 bg-[#0D132B] text-[#F5DCA0]"
               >
                 <Maximize2 className="h-3 w-3" aria-hidden="true" />
               </button>
@@ -687,14 +693,14 @@ export default function AdminConsole() {
           {/* 3. Компактна Картка Суфлера */}
           <section
             aria-label="Суфлер ведучого"
-            className="shrink-0 border-b border-amber-400/20 bg-gradient-to-b from-[#0b1126] to-[#070b18] px-2.5 py-1.5"
+            className="shrink-0 border-b border-[#D4A64A]/22 bg-gradient-to-b from-[#0B1024] to-[#060916] px-2.5 py-1.5"
           >
             <div className="flex items-center justify-between gap-1.5">
               <div className="flex min-w-0 items-center gap-1.5">
-                <span className="truncate rounded bg-amber-400/15 px-1.5 py-0.5 text-[9px] font-black text-amber-300">
+                <span className="font-score truncate rounded border border-[#D4A64A]/30 bg-[#1B1408] px-1.5 py-0.5 text-[9px] text-[#F5DCA0]">
                   {round?.category || 'ШОУ'} · #{round?.roundNumber || 1}
                 </span>
-                <span className="shrink-0 text-[9.5px] font-bold text-slate-400">
+                <span className="font-body tabular-nums shrink-0 text-[9.5px] font-bold text-slate-400">
                   [{round?.wordLength || 0} літ.]
                 </span>
               </div>
@@ -703,26 +709,26 @@ export default function AdminConsole() {
                 type="button"
                 onClick={actions.togglePause}
                 aria-label={letterWave?.paused ? 'Відновити таймер' : 'Пауза таймера'}
-                className={`flex h-6 shrink-0 items-center gap-1 rounded-lg border px-2 text-[9.5px] font-black ${
+                className={`font-score tabular-nums flex h-6 shrink-0 items-center gap-1 rounded-lg border px-2 text-[9.5px] ${
                   letterWave?.paused
-                    ? 'border-rose-400/70 bg-rose-950/80 text-rose-200'
-                    : 'border-white/15 bg-[#121933] text-slate-200'
+                    ? 'border-[#F43F5E]/65 bg-[#2A0B18] text-rose-200'
+                    : 'border-white/14 bg-[#0D132B] text-slate-200'
                 }`}
               >
                 {letterWave?.paused ? (
-                  <Play className="h-3 w-3 text-emerald-300" aria-hidden="true" />
+                  <Play className="h-3 w-3 text-[#10B981]" aria-hidden="true" />
                 ) : (
-                  <Pause className="h-3 w-3 text-amber-300" aria-hidden="true" />
+                  <Pause className="h-3 w-3 text-[#D4A64A]" aria-hidden="true" />
                 )}
                 <span>{letterWave?.secondsLeft ?? 15}с</span>
               </button>
             </div>
 
-            <div className="font-score mt-0.5 break-all text-[clamp(0.84rem,3.6vw,1.02rem)] leading-tight tracking-wider text-amber-300">
+            <div className="font-score gold-satin-text mt-0.5 break-all text-[clamp(0.84rem,3.6vw,1.02rem)] leading-tight tracking-wider">
               {round?.wordSecret || '—'}
             </div>
 
-            <p className="mt-0.5 line-clamp-2 text-[11px] font-bold leading-snug text-slate-100">
+            <p className="font-editorial mt-0.5 line-clamp-2 text-[11px] font-bold leading-snug text-[#F8FAFC]">
               {round?.clue}
             </p>
 
@@ -731,10 +737,10 @@ export default function AdminConsole() {
                 type="button"
                 onClick={() => actions.speakBotText(round.hostJoke)}
                 title="Натисни, щоб AI-бот озвучив жарт в ефір"
-                className="mt-0.5 flex w-full items-center gap-1 text-left text-[10px] font-bold italic text-amber-200/90 hover:text-amber-100"
+                className="font-body mt-0.5 flex w-full items-center gap-1 text-left text-[10px] font-semibold italic text-[#F5DCA0]/90 hover:text-[#F5DCA0]"
               >
                 <span className="truncate">💬 {round.hostJoke}</span>
-                <span className="shrink-0 rounded bg-amber-400/15 px-1 text-[8px] not-italic text-amber-300">
+                <span className="shrink-0 rounded border border-[#D4A64A]/30 bg-[#1B1408] px-1 text-[8px] not-italic text-[#F5DCA0]">
                   🔊
                 </span>
               </button>
@@ -744,44 +750,44 @@ export default function AdminConsole() {
               <button
                 type="button"
                 onClick={() => actions.revealHint(1)}
-                className={`col-span-3 flex h-8 items-center justify-between gap-0.5 rounded-xl border px-1.5 text-[9.5px] font-extrabold transition active:scale-95 ${
+                className={`font-editorial col-span-3 flex h-8 items-center justify-between gap-0.5 rounded-xl border px-2 text-[9.5px] font-extrabold transition active:scale-95 ${
                   round?.hint1Visible
-                    ? 'border-emerald-400/60 bg-emerald-950/60 text-emerald-200'
-                    : 'border-amber-400/30 bg-[#111936] text-slate-200'
+                    ? 'border-[#10B981]/60 bg-[#061D17] text-emerald-200'
+                    : 'border-[#D4A64A]/30 bg-[#0D132B] text-slate-200 hover:border-[#D4A64A]/60'
                 }`}
               >
                 <span className="truncate">П1</span>
                 {round?.hint1Visible ? (
-                  <Check className="h-3 w-3 shrink-0 text-emerald-400" aria-hidden="true" />
+                  <Check className="h-3 w-3 shrink-0 text-[#10B981]" aria-hidden="true" />
                 ) : (
-                  <ArrowUpRight className="h-3 w-3 shrink-0 text-amber-300" aria-hidden="true" />
+                  <ArrowUpRight className="h-3 w-3 shrink-0 text-[#D4A64A]" aria-hidden="true" />
                 )}
               </button>
 
               <button
                 type="button"
                 onClick={() => actions.revealHint(2)}
-                className={`col-span-3 flex h-8 items-center justify-between gap-0.5 rounded-xl border px-1.5 text-[9.5px] font-extrabold transition active:scale-95 ${
+                className={`font-editorial col-span-3 flex h-8 items-center justify-between gap-0.5 rounded-xl border px-2 text-[9.5px] font-extrabold transition active:scale-95 ${
                   round?.hint2Visible
-                    ? 'border-emerald-400/60 bg-emerald-950/60 text-emerald-200'
-                    : 'border-amber-400/30 bg-[#111936] text-slate-200'
+                    ? 'border-[#10B981]/60 bg-[#061D17] text-emerald-200'
+                    : 'border-[#D4A64A]/30 bg-[#0D132B] text-slate-200 hover:border-[#D4A64A]/60'
                 }`}
               >
                 <span className="truncate">П2</span>
                 {round?.hint2Visible ? (
-                  <Check className="h-3 w-3 shrink-0 text-emerald-400" aria-hidden="true" />
+                  <Check className="h-3 w-3 shrink-0 text-[#10B981]" aria-hidden="true" />
                 ) : (
-                  <ArrowUpRight className="h-3 w-3 shrink-0 text-amber-300" aria-hidden="true" />
+                  <ArrowUpRight className="h-3 w-3 shrink-0 text-[#D4A64A]" aria-hidden="true" />
                 )}
               </button>
 
               <button
                 type="button"
                 onClick={actions.triggerBlitz}
-                className={`col-span-3 flex h-8 items-center justify-center gap-0.5 rounded-xl border px-1 text-[9.5px] font-black transition active:scale-95 ${
+                className={`font-editorial col-span-3 flex h-8 items-center justify-center gap-0.5 rounded-xl border px-1 text-[9.5px] font-extrabold transition active:scale-95 ${
                   round?.blitzActive
-                    ? 'border-rose-400 bg-rose-600 text-white'
-                    : 'border-rose-500/45 bg-rose-950/55 text-rose-200'
+                    ? 'border-[#F43F5E] bg-[#F43F5E] text-white'
+                    : 'border-[#F43F5E]/45 bg-[#2A0B18] text-rose-200'
                 }`}
               >
                 <Zap className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -791,9 +797,9 @@ export default function AdminConsole() {
               <button
                 type="button"
                 onClick={openAiWordDialog}
-                className="col-span-3 flex h-8 items-center justify-center gap-0.5 rounded-xl border border-purple-400/55 bg-purple-950/70 px-1 text-[9.5px] font-black text-purple-200 transition hover:bg-purple-900/75 active:scale-95"
+                className="font-editorial col-span-3 flex h-8 items-center justify-center gap-0.5 rounded-xl border border-[#A855F7]/50 bg-[#180B2B] px-1 text-[9.5px] font-extrabold text-purple-200 transition hover:border-[#A855F7] active:scale-95"
               >
-                <Sparkles className="h-3 w-3 shrink-0 text-amber-300" aria-hidden="true" />
+                <AiSparkIcon className="h-3 w-3 shrink-0" />
                 <span>ШІ-Слово</span>
               </button>
             </div>
@@ -803,21 +809,21 @@ export default function AdminConsole() {
           {(vipInvites.length > 0 || pendingVipRequests.length > 0 || djQueue.length > 0 || activeDjTrack) && (
             <section
               aria-label="VIP заявки та DJ черга"
-              className="subtle-scroll max-h-[145px] shrink-0 space-y-1.5 overflow-y-auto border-b border-emerald-400/20 bg-[#070d1e] px-2.5 py-1.5"
+              className="subtle-scroll max-h-[145px] shrink-0 space-y-1.5 overflow-y-auto border-b border-[#D4A64A]/20 bg-[#060A17] px-2.5 py-1.5"
             >
               {vipInvites.slice(0, 2).map((inv) => (
                 <div
                   key={inv.pin}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-amber-400/40 bg-amber-950/40 px-2 py-1 text-[10px]"
+                  className="aaa-panel flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-[10px]"
                 >
-                  <div className="min-w-0 truncate font-bold text-amber-200">
-                    🔑 VIP PIN <span className="font-score text-white">{inv.pin}</span> для{' '}
-                    <span className="text-amber-300">{inv.nickname}</span>
+                  <div className="font-body min-w-0 truncate font-bold text-[#F5DCA0]">
+                    🔑 VIP PIN <span className="font-score text-[#F8FAFC]">{inv.pin}</span> для{' '}
+                    <span className="text-[#D4A64A]">{inv.nickname}</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleCopyVipLink(inv.pin)}
-                    className="shrink-0 rounded-lg border border-amber-400/45 bg-amber-500/20 px-2 py-0.5 text-[9.5px] font-black text-amber-200"
+                    className="font-score shrink-0 rounded-lg border border-[#D4A64A]/45 bg-[#1B1408] px-2 py-0.5 text-[9.5px] font-bold text-[#F5DCA0]"
                   >
                     {copiedVipPin === inv.pin ? '✓ Скопійовано' : 'Лінк /vip'}
                   </button>
@@ -827,22 +833,22 @@ export default function AdminConsole() {
               {pendingVipRequests.map((req) => (
                 <div
                   key={req.id}
-                  className="rounded-xl border border-amber-400/65 bg-gradient-to-r from-amber-950/75 to-[#151233] p-2 text-[10.5px]"
+                  className="luxury-gold-card rounded-xl p-2 text-[10.5px]"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1 font-black text-amber-300">
-                      <Crown className="h-3.5 w-3.5 shrink-0" />
+                    <span className="font-editorial flex items-center gap-1 font-extrabold text-[#F5DCA0]">
+                      <BrandCrownIcon className="h-3.5 w-3.5 shrink-0" />
                       <span>ЗАЯВКА ВІД КОРОЛЯ: {req.nickname}</span>
                     </span>
-                    <span className="rounded bg-white/10 px-1.5 py-0.5 text-[8.5px] font-black text-slate-200">
+                    <span className="font-score rounded border border-[#D4A64A]/35 bg-[#050712]/70 px-1.5 py-0.5 text-[8.5px] text-slate-200">
                       {req.mode === 'word' ? 'СЛОВО' : 'ТЕМА'}
                     </span>
                   </div>
-                  <div className="mt-0.5 font-extrabold text-white">
+                  <div className="font-body mt-0.5 font-bold text-[#F8FAFC]">
                     {req.mode === 'word' ? (
                       <>
                         Слово: <span className="font-score text-emerald-300">{req.wordSecret}</span>
-                        {req.clue && <span className="ml-1.5 font-semibold text-slate-300">— {req.clue}</span>}
+                        {req.clue && <span className="ml-1.5 font-medium text-slate-300">— {req.clue}</span>}
                       </>
                     ) : (
                       <>Тема: «{req.text}»</>
@@ -853,7 +859,7 @@ export default function AdminConsole() {
                       type="button"
                       disabled={vipBusyId === req.id}
                       onClick={() => handleApproveVip(req)}
-                      className="flex h-7 flex-1 items-center justify-center gap-1 rounded-lg bg-emerald-400 text-[10px] font-black text-slate-950 disabled:opacity-50"
+                      className="font-editorial flex h-7 flex-1 items-center justify-center gap-1 rounded-lg bg-[#10B981] text-[10px] font-extrabold text-[#050712] disabled:opacity-50"
                     >
                       <Check className="h-3 w-3" />
                       <span>{vipBusyId === req.id ? 'Генерація…' : 'Поставити в ефір'}</span>
@@ -861,7 +867,7 @@ export default function AdminConsole() {
                     <button
                       type="button"
                       onClick={() => actions.rejectVipRequest(req.id)}
-                      className="flex h-7 items-center justify-center gap-1 rounded-lg border border-rose-400/50 bg-rose-950/60 px-2.5 text-[10px] font-black text-rose-200"
+                      className="font-editorial flex h-7 items-center justify-center gap-1 rounded-lg border border-[#F43F5E]/50 bg-[#2A0B18] px-2.5 text-[10px] font-extrabold text-rose-200"
                     >
                       <X className="h-3 w-3" />
                       <span>Відхилити</span>
@@ -872,10 +878,10 @@ export default function AdminConsole() {
 
               {(djQueue.length > 0 || activeDjTrack) && (
                 <div className="space-y-1">
-                  <div className="flex items-center justify-between text-[9.5px] font-black text-emerald-300">
+                  <div className="font-score flex items-center justify-between text-[9.5px] text-[#38BDF8]">
                     <span>🎵 DJ-ЧЕРГА ПІСЕНЬ ({djQueue.length})</span>
                     {activeDjTrack && (
-                      <span className="animate-pulse text-amber-300">▶ Грає (фон на паузі)</span>
+                      <span className="animate-pulse text-[#F5DCA0]">▶ Грає (фон на паузі)</span>
                     )}
                   </div>
                   {djQueue.map((tr) => {
@@ -886,22 +892,22 @@ export default function AdminConsole() {
                         key={tr.id}
                         className={`rounded-xl border p-1.5 text-[10px] ${
                           isPlaying
-                            ? 'border-emerald-400/70 bg-emerald-950/55'
-                            : 'border-white/15 bg-[#0c1328]'
+                            ? 'border-[#38BDF8]/65 bg-[#071D26]'
+                            : 'border-white/12 bg-[#0B1024]'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-1.5">
-                          <div className="min-w-0 flex-1">
-                            <span className="font-black text-emerald-300">{tr.nickname}: </span>
+                          <div className="font-body min-w-0 flex-1">
+                            <span className="font-extrabold text-[#38BDF8]">{tr.nickname}: </span>
                             {isEditing ? (
                               <input
                                 type="text"
                                 value={editingDjTitle}
                                 onChange={(e) => setEditingDjTitle(e.target.value)}
-                                className="mt-0.5 w-full rounded border border-amber-400/60 bg-black/60 px-1.5 py-0.5 text-[10.5px] font-bold text-white"
+                                className="aaa-input mt-0.5 w-full rounded px-1.5 py-0.5 text-[10.5px] font-semibold"
                               />
                             ) : (
-                              <span className="font-bold text-white">{tr.trackTitle}</span>
+                              <span className="font-semibold text-[#F8FAFC]">{tr.trackTitle}</span>
                             )}
                           </div>
                           {isEditing ? (
@@ -911,7 +917,7 @@ export default function AdminConsole() {
                                 actions.editDjTrack(tr.id, editingDjTitle);
                                 setEditingDjId(null);
                               }}
-                              className="h-6 rounded bg-emerald-400 px-2 text-[9px] font-black text-black"
+                              className="h-6 rounded bg-[#10B981] px-2 text-[9px] font-black text-[#050712]"
                             >
                               OK
                             </button>
@@ -923,7 +929,7 @@ export default function AdminConsole() {
                                 setEditingDjTitle(tr.trackTitle);
                               }}
                               title="Редагувати назву"
-                              className="grid h-6 w-6 shrink-0 place-items-center rounded border border-white/15 bg-black/30 text-slate-300"
+                              className="grid h-6 w-6 shrink-0 place-items-center rounded border border-white/12 bg-[#050712]/60 text-slate-300"
                             >
                               <Pencil className="h-2.5 w-2.5" />
                             </button>
@@ -933,7 +939,7 @@ export default function AdminConsole() {
                           <button
                             type="button"
                             onClick={() => handleFindDjTrack(tr)}
-                            className="flex h-6 items-center gap-1 rounded-lg border border-sky-400/45 bg-sky-950/60 px-2 text-[9px] font-black text-sky-200"
+                            className="font-editorial flex h-6 items-center gap-1 rounded-lg border border-[#38BDF8]/45 bg-[#071D26] px-2 text-[9px] font-extrabold text-sky-200"
                           >
                             <Search className="h-2.5 w-2.5" />
                             <span>Знайти</span>
@@ -942,7 +948,7 @@ export default function AdminConsole() {
                             <button
                               type="button"
                               onClick={() => actions.playDjTrack(tr.id)}
-                              className="flex h-6 flex-1 items-center justify-center gap-1 rounded-lg bg-emerald-400 px-2 text-[9px] font-black text-slate-950"
+                              className="font-editorial flex h-6 flex-1 items-center justify-center gap-1 rounded-lg bg-[#10B981] px-2 text-[9px] font-extrabold text-[#050712]"
                             >
                               <Play className="h-2.5 w-2.5" />
                               <span>Грає в ефірі</span>
@@ -951,7 +957,7 @@ export default function AdminConsole() {
                             <button
                               type="button"
                               onClick={() => actions.stopDjTrack(tr.id)}
-                              className="flex h-6 flex-1 items-center justify-center gap-1 rounded-lg bg-amber-400 px-2 text-[9px] font-black text-slate-950"
+                              className="font-editorial flex h-6 flex-1 items-center justify-center gap-1 rounded-lg bg-gradient-to-r from-[#F5DCA0] to-[#D4A64A] px-2 text-[9px] font-extrabold text-[#050712]"
                             >
                               <Square className="h-2.5 w-2.5" />
                               <span>Завершити трек</span>
@@ -960,7 +966,7 @@ export default function AdminConsole() {
                           <button
                             type="button"
                             onClick={() => actions.rejectDjTrack(tr.id)}
-                            className="flex h-6 items-center gap-1 rounded-lg border border-rose-400/50 bg-rose-950/60 px-2 text-[9px] font-black text-rose-200"
+                            className="font-editorial flex h-6 items-center gap-1 rounded-lg border border-[#F43F5E]/45 bg-[#2A0B18] px-2 text-[9px] font-extrabold text-rose-200"
                           >
                             <X className="h-2.5 w-2.5" />
                             <span>Відхилити</span>
@@ -975,8 +981,8 @@ export default function AdminConsole() {
           )}
 
           {/* 4. Розумна стрічка чату + ТОП-3 кік + ШІ Копілот репліки + Фільтри */}
-          <section aria-label="Розумна стрічка чату" className="flex min-h-0 flex-1 flex-col bg-[#050711]">
-            <div className="shrink-0 space-y-1 border-b border-white/10 bg-[#080c1b] px-2.5 py-1.5">
+          <section aria-label="Розумна стрічка чату" className="flex min-h-0 flex-1 flex-col bg-[#050712]">
+            <div className="shrink-0 space-y-1 border-b border-white/10 bg-[#080D1E] px-2.5 py-1.5">
               {coPilotSuggestions.length > 0 ? (
                 <div className="grid grid-cols-2 gap-1">
                   {coPilotSuggestions.map((sg) => (
@@ -984,7 +990,7 @@ export default function AdminConsole() {
                       key={sg.id}
                       type="button"
                       onClick={() => actions.speakBotText(sg.sayText)}
-                      className="flex h-7 items-center gap-1 rounded-lg border border-purple-400/35 bg-purple-950/45 px-2 text-left text-[9.5px] font-bold text-purple-100 hover:border-purple-400/70"
+                      className="font-body flex h-7 items-center gap-1 rounded-lg border border-[#A855F7]/35 bg-[#150A26]/70 px-2 text-left text-[9.5px] font-semibold text-purple-100 hover:border-[#A855F7]/70"
                       title="Натисни, щоб озвучити AI-ботом або прочитай сам"
                     >
                       <span className="truncate">{sg.label}</span>
@@ -995,7 +1001,7 @@ export default function AdminConsole() {
                 <button
                   type="button"
                   onClick={() => setPhraseIdx((i) => (i + 1) % HOST_CHEATSHEET_PHRASES.length)}
-                  className="flex h-7 w-full items-center gap-1.5 rounded-lg border border-amber-400/25 bg-[#101730] px-2 text-left text-[10px] font-bold text-amber-100"
+                  className="font-body flex h-7 w-full items-center gap-1.5 rounded-lg border border-[#D4A64A]/25 bg-[#0D132B] px-2 text-left text-[10px] font-semibold text-[#F5DCA0]"
                 >
                   <span className="truncate">💡 {HOST_CHEATSHEET_PHRASES[phraseIdx]}</span>
                 </button>
@@ -1003,7 +1009,7 @@ export default function AdminConsole() {
 
               {/* Chat Filters (Всі | 🎁 | ✨ШІ | 🏆 ТОП) + Quick Bot Input */}
               <div className="flex items-center gap-1">
-                <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-white/10 bg-[#050711] p-0.5">
+                <div className="flex shrink-0 items-center gap-0.5 rounded-lg border border-white/10 bg-[#050712] p-0.5">
                   {[
                     { id: 'all', label: 'Всі' },
                     { id: 'gift', label: '🎁' },
@@ -1014,9 +1020,9 @@ export default function AdminConsole() {
                       key={f.id}
                       type="button"
                       onClick={() => setChatFilter(f.id)}
-                      className={`h-6 rounded-md px-1.5 text-[9.5px] font-black transition ${
+                      className={`font-editorial h-6 rounded-md px-1.5 text-[9.5px] font-extrabold transition ${
                         chatFilter === f.id
-                          ? 'bg-amber-400 text-slate-950'
+                          ? 'bg-gradient-to-r from-[#F5DCA0] to-[#D4A64A] text-[#050712]'
                           : 'text-slate-300 hover:bg-white/5'
                       }`}
                     >
@@ -1034,12 +1040,12 @@ export default function AdminConsole() {
                     onChange={(e) => setBotInput(e.target.value)}
                     placeholder="🤖 Бот скаже…"
                     aria-label="Текст для озвучення AI-ботом"
-                    className="h-7 min-w-0 flex-1 rounded-lg border border-white/15 bg-[#050711] px-2 text-[10.5px] font-semibold text-white placeholder:text-slate-500"
+                    className="aaa-input font-body h-7 min-w-0 flex-1 rounded-lg px-2 text-[10.5px] font-semibold placeholder:text-slate-500"
                   />
                   <button
                     type="submit"
                     aria-label="Озвучити ботом"
-                    className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-emerald-400/50 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30"
+                    className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-[#10B981]/50 bg-[#061D17] text-emerald-200 hover:border-[#10B981]"
                   >
                     <Send className="h-3 w-3" aria-hidden="true" />
                   </button>
@@ -1050,44 +1056,48 @@ export default function AdminConsole() {
             <div className="subtle-scroll min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain px-2.5 py-1.5">
               {chatFilter === 'top' ? (
                 leaderboard.length === 0 ? (
-                  <div className="py-5 text-center text-xs font-semibold text-slate-500">
+                  <div className="font-body py-5 text-center text-xs font-semibold text-slate-500">
                     Рейтинг поки порожній…
                   </div>
                 ) : (
                   leaderboard.map((p, idx) => (
                     <div
                       key={p.uniqueId}
-                      className="flex items-center gap-2 rounded-xl border border-amber-400/20 bg-[#0b1124] px-2 py-1.5 text-[11px]"
+                      className="aaa-panel flex items-center gap-2 rounded-xl px-2.5 py-1.5 text-[11px]"
                     >
-                      <span className="font-score w-5 shrink-0 text-center text-xs text-amber-300">
+                      <span className="font-score tabular-nums w-5 shrink-0 text-center text-xs text-[#F5DCA0]">
                         #{idx + 1}
                       </span>
                       <img
                         src={resolveAvatarUrl(p.avatar, conn.backendUrl)}
                         alt=""
-                        className="h-7 w-7 shrink-0 rounded-full object-cover ring-1 ring-amber-400/40"
+                        className="h-7 w-7 shrink-0 rounded-full object-cover ring-1 ring-[#D4A64A]/45"
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1">
-                          <span className="truncate font-extrabold text-white">{p.nickname}</span>
-                          {p.isKing && <span title="Король ефіру">👑</span>}
+                          <span className="font-editorial truncate font-extrabold text-[#F8FAFC]">
+                            {p.nickname}
+                          </span>
+                          {p.isKing && <BrandCrownIcon className="h-3.5 w-3.5 shrink-0" />}
                           {p.hasShield && (
-                            <span title="Щит Анти-Банкроту" className="inline-flex items-center text-sky-300">
-                              <Shield className="h-3 w-3" />
+                            <span title="Щит Анти-Банкроту" className="inline-flex items-center">
+                              <ShieldGemIcon className="h-3 w-3" />
                             </span>
                           )}
                           {p.afkWarning && (
                             <span
                               title="Попередження AFK (виліт за 30с)"
-                              className="afk-blink rounded bg-amber-500/25 px-1 text-[9px] font-black text-amber-300"
+                              className="afk-blink rounded bg-[#D4A64A]/20 px-1 text-[9px] font-black text-[#F5DCA0]"
                             >
                               ⏳ AFK
                             </span>
                           )}
                         </div>
-                        <div className="text-[9.5px] font-bold text-slate-400">{p.title}</div>
+                        <div className="font-body text-[9.5px] font-semibold text-slate-400">
+                          {p.title}
+                        </div>
                       </div>
-                      <span className="font-score shrink-0 text-xs text-emerald-300 tabular-nums">
+                      <span className="font-score tabular-nums shrink-0 text-xs text-emerald-300">
                         {p.score}
                       </span>
                       <button
@@ -1095,7 +1105,7 @@ export default function AdminConsole() {
                         onClick={() => actions.kickPlayer(p.uniqueId)}
                         title="Вилучити гравця з ТОПу"
                         aria-label={`Вилучити ${p.nickname}`}
-                        className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-rose-500/40 bg-rose-950/60 text-rose-300 hover:bg-rose-900/70"
+                        className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-[#F43F5E]/40 bg-[#2A0B18] text-rose-300 hover:border-[#F43F5E]"
                       >
                         <UserX className="h-3.5 w-3.5" />
                       </button>
@@ -1103,7 +1113,7 @@ export default function AdminConsole() {
                   ))
                 )
               ) : filteredEvents.length === 0 ? (
-                <div className="py-5 text-center text-xs font-semibold text-slate-500">
+                <div className="font-body py-5 text-center text-xs font-semibold text-slate-500">
                   {chatFilter === 'ai'
                     ? 'ШІ-Радар чекає смішні коментарі…'
                     : chatFilter === 'gift'
@@ -1123,16 +1133,16 @@ export default function AdminConsole() {
                       key={ev.id}
                       className={`rounded-xl border px-2 py-1 text-[11px] transition ${
                         isGift
-                          ? 'border-amber-400/55 bg-gradient-to-r from-amber-950/80 to-[#141a33]'
+                          ? 'border-[#D4A64A]/55 bg-gradient-to-r from-[#221808] to-[#0E1328]'
                           : isIgnoredGift
-                            ? 'border-white/5 bg-[#090c17] opacity-65'
+                            ? 'border-white/5 bg-[#070A16] opacity-60'
                             : isSystem
-                              ? 'border-emerald-400/35 bg-emerald-950/40'
+                              ? 'border-[#10B981]/35 bg-[#061A15]/70'
                               : ev.aiPick
-                                ? 'border-purple-400/65 bg-gradient-to-r from-purple-950/55 to-[#0c1124]'
+                                ? 'border-[#A855F7]/60 bg-gradient-to-r from-[#1A0D2E] to-[#0B1024]'
                                 : isExpanded
-                                  ? 'border-amber-400/60 bg-[#121936]'
-                                  : 'border-white/5 bg-[#0c1124]'
+                                  ? 'border-[#D4A64A]/55 bg-[#0E142D]'
+                                  : 'border-white/6 bg-[#0B1024]/85'
                       }`}
                     >
                       <div
@@ -1148,14 +1158,14 @@ export default function AdminConsole() {
                         />
                         <div className="min-w-0 flex-1 leading-tight">
                           <div className="flex items-center gap-1">
-                            {isGift && <Gift className="h-3 w-3 shrink-0 text-amber-300" aria-hidden="true" />}
+                            {isGift && <Gift className="h-3 w-3 shrink-0 text-[#F5DCA0]" aria-hidden="true" />}
                             {isChat && (
                               <MessageSquare className="h-3 w-3 shrink-0 text-slate-400" aria-hidden="true" />
                             )}
                             <span
-                              className={`truncate font-extrabold ${
+                              className={`font-editorial truncate font-extrabold ${
                                 isGift
-                                  ? 'text-amber-300'
+                                  ? 'text-[#F5DCA0]'
                                   : isIgnoredGift
                                     ? 'text-slate-400'
                                     : isSystem
@@ -1166,17 +1176,17 @@ export default function AdminConsole() {
                               {ev.nickname}
                             </span>
                             {ev.aiPick && (
-                              <span className="shrink-0 rounded-full bg-purple-500/30 px-1.5 py-0 text-[8px] font-black text-purple-200">
+                              <span className="font-score shrink-0 rounded-full bg-[#A855F7]/25 px-1.5 py-0 text-[8px] text-purple-200">
                                 {ev.aiBadge || '✨ ШІ-ПІДБІР'}
                               </span>
                             )}
                             {ev.chatBadge && (
-                              <span className="shrink-0 rounded-full bg-rose-500/25 px-1.5 py-0 text-[8px] font-black text-rose-200">
+                              <span className="font-score shrink-0 rounded-full bg-[#F43F5E]/25 px-1.5 py-0 text-[8px] text-rose-200">
                                 {ev.chatBadge}
                               </span>
                             )}
                           </div>
-                          <div className="truncate text-[11px] font-semibold text-slate-300">
+                          <div className="font-body truncate text-[11px] font-medium text-slate-300">
                             {ev.text}
                           </div>
                         </div>
@@ -1191,8 +1201,8 @@ export default function AdminConsole() {
                               onClick={() => setSelectedStampId(st.id)}
                               className={`h-7 rounded-lg border px-1.5 text-[11px] ${
                                 selectedStampId === st.id
-                                  ? 'border-amber-400 bg-amber-400/20'
-                                  : 'border-white/15 bg-[#090d1e]'
+                                  ? 'border-[#D4A64A] bg-[#D4A64A]/20'
+                                  : 'border-white/12 bg-[#080D1E]'
                               }`}
                               title={st.label}
                             >
@@ -1210,7 +1220,7 @@ export default function AdminConsole() {
                               });
                               setExpandedChatId(null);
                             }}
-                            className="h-7 rounded-lg border border-amber-400/55 bg-amber-500/20 px-2 text-[9.5px] font-black text-amber-200"
+                            className="font-editorial h-7 rounded-lg border border-[#D4A64A]/50 bg-[#1B1408] px-2 text-[9.5px] font-extrabold text-[#F5DCA0]"
                           >
                             📺 На екран
                           </button>
@@ -1225,7 +1235,7 @@ export default function AdminConsole() {
                               });
                               setExpandedChatId(null);
                             }}
-                            className="h-7 rounded-lg border border-rose-400/60 bg-rose-500/25 px-2 text-[9.5px] font-black text-rose-200"
+                            className="font-editorial h-7 rounded-lg border border-[#F43F5E]/55 bg-[#2A0B18] px-2 text-[9.5px] font-extrabold text-rose-200"
                           >
                             🤡 Крінж
                           </button>
@@ -1233,7 +1243,7 @@ export default function AdminConsole() {
                             type="button"
                             disabled={roastBusyId === ev.id}
                             onClick={() => handleAiRoast(ev)}
-                            className="h-7 rounded-lg border border-purple-400/70 bg-purple-600/35 px-2 text-[9.5px] font-black text-purple-100 disabled:opacity-50"
+                            className="font-editorial h-7 rounded-lg border border-[#A855F7]/65 bg-[#1B0B32] px-2 text-[9.5px] font-extrabold text-purple-100 disabled:opacity-50"
                           >
                             {roastBusyId === ev.id ? '⏳…' : '🤖 Прожарити'}
                           </button>
@@ -1241,7 +1251,7 @@ export default function AdminConsole() {
                             type="button"
                             disabled={topicBusyId === ev.id}
                             onClick={() => handleChatTopicWord(ev)}
-                            className="h-7 rounded-lg border border-amber-300/60 bg-amber-500/25 px-2 text-[9.5px] font-black text-amber-100 disabled:opacity-50"
+                            className="font-editorial h-7 rounded-lg border border-[#D4A64A]/55 bg-[#1D1508] px-2 text-[9.5px] font-extrabold text-[#F5DCA0] disabled:opacity-50"
                           >
                             {topicBusyId === ev.id ? '⏳…' : '👑 Слово по темі'}
                           </button>
@@ -1256,7 +1266,7 @@ export default function AdminConsole() {
                               });
                               setExpandedChatId(null);
                             }}
-                            className="h-7 rounded-lg border border-emerald-400/55 bg-emerald-500/20 px-2 text-[9.5px] font-black text-emerald-200"
+                            className="font-editorial h-7 rounded-lg border border-[#38BDF8]/50 bg-[#071D26] px-2 text-[9.5px] font-extrabold text-sky-200"
                           >
                             🎵 В трек
                           </button>
@@ -1271,7 +1281,7 @@ export default function AdminConsole() {
                               });
                               setExpandedChatId(null);
                             }}
-                            className="h-7 rounded-lg border border-sky-400/55 bg-sky-500/20 px-2 text-[9.5px] font-black text-sky-200"
+                            className="font-editorial h-7 rounded-lg border border-[#10B981]/50 bg-[#061D17] px-2 text-[9.5px] font-extrabold text-emerald-200"
                           >
                             ✅ Зарахувати як літеру/слово
                           </button>
@@ -1285,7 +1295,7 @@ export default function AdminConsole() {
           </section>
 
           {/* 5. Sticky Bottom Thumb Dock */}
-          <footer className="shrink-0 space-y-1.5 border-t border-amber-400/25 bg-[#080d1e] px-2.5 py-2">
+          <footer className="shrink-0 space-y-1.5 border-t border-[#D4A64A]/25 bg-[#080D1E] px-2.5 py-2 pb-[max(8px,env(safe-area-inset-bottom))]">
             <div className="grid grid-cols-5 gap-1">
               {QUICK_MEME_SLOTS.map((m) => (
                 <button
@@ -1293,7 +1303,7 @@ export default function AdminConsole() {
                   type="button"
                   onClick={() => actions.playMeme(m.slot)}
                   aria-label={m.title}
-                  className="flex h-9 items-center justify-center rounded-xl border border-amber-400/30 bg-[#101733] text-base transition hover:border-amber-400/70 active:scale-95"
+                  className="flex h-9 items-center justify-center rounded-xl border border-[#D4A64A]/25 bg-[#0D132B] text-base transition hover:border-[#D4A64A]/65 active:scale-95"
                 >
                   <span>{m.emoji}</span>
                 </button>
@@ -1301,7 +1311,7 @@ export default function AdminConsole() {
               <button
                 type="button"
                 onClick={openMemeSheet}
-                className="flex h-9 items-center justify-center gap-1 rounded-xl border border-purple-400/50 bg-purple-950/65 px-1 text-[9.5px] font-black text-purple-100 active:scale-95"
+                className="font-editorial flex h-9 items-center justify-center gap-1 rounded-xl border border-[#A855F7]/45 bg-[#150A26] px-1 text-[9.5px] font-extrabold text-purple-100 active:scale-95"
               >
                 <Volume2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>Меми/33</span>
@@ -1312,37 +1322,37 @@ export default function AdminConsole() {
               <button
                 type="button"
                 onClick={actions.nextRound}
-                className="flex h-11 flex-col items-center justify-center rounded-xl border border-emerald-400/50 bg-emerald-950/60 text-emerald-200 transition active:scale-95"
+                className="font-editorial flex h-11 flex-col items-center justify-center rounded-xl border border-[#10B981]/50 bg-[#061D17] text-emerald-200 transition active:scale-95"
               >
                 <SkipForward className="h-4 w-4" aria-hidden="true" />
-                <span className="mt-0.5 text-[10px] font-black leading-none">Далі</span>
+                <span className="mt-0.5 text-[10px] font-extrabold leading-none">Далі</span>
               </button>
 
               <button
                 type="button"
                 onClick={actions.revealLetter}
-                className="flex h-11 flex-col items-center justify-center rounded-xl border border-amber-400/40 bg-[#111936] text-amber-200 transition active:scale-95"
+                className="font-editorial flex h-11 flex-col items-center justify-center rounded-xl border border-[#D4A64A]/35 bg-[#0D132B] text-[#F5DCA0] transition active:scale-95"
               >
                 <Unlock className="h-4 w-4" aria-hidden="true" />
-                <span className="mt-0.5 text-[10px] font-black leading-none">Літера</span>
+                <span className="mt-0.5 text-[10px] font-extrabold leading-none">Літера</span>
               </button>
 
               <button
                 type="button"
                 onClick={actions.manualSpin}
-                className="flex h-11 flex-col items-center justify-center rounded-xl border border-amber-300 bg-gradient-to-b from-amber-400 to-amber-500 text-slate-950 shadow-md transition active:scale-95"
+                className="font-editorial flex h-11 flex-col items-center justify-center rounded-xl border border-[#F5DCA0]/60 bg-gradient-to-b from-[#F5DCA0] via-[#D4A64A] to-[#B68A3E] text-[#050712] shadow-md transition active:scale-95"
               >
-                <RotateCw className="h-4 w-4" aria-hidden="true" />
+                <TierWheelIcon className="h-4.5 w-4.5" />
                 <span className="mt-0.5 text-[10px] font-black leading-none">Спін</span>
               </button>
 
               <button
                 type="button"
                 onClick={actions.triggerBlackBox}
-                className="flex h-11 flex-col items-center justify-center rounded-xl border border-purple-400/55 bg-purple-950/65 text-purple-200 transition active:scale-95"
+                className="font-editorial flex h-11 flex-col items-center justify-center rounded-xl border border-[#A855F7]/50 bg-[#180B2B] text-purple-200 transition active:scale-95"
               >
                 <Package className="h-4 w-4" aria-hidden="true" />
-                <span className="mt-0.5 text-[10px] font-black leading-none">Скринька</span>
+                <span className="mt-0.5 text-[10px] font-extrabold leading-none">Скринька</span>
               </button>
             </div>
           </footer>
@@ -1371,7 +1381,7 @@ export default function AdminConsole() {
                   tiktok.state === 'connected'
                     ? 'border-emerald-400/60 bg-emerald-950/80 text-emerald-200'
                     : tiktok.state === 'reconnecting' || tiktok.state === 'connecting'
-                      ? 'border-amber-400/60 bg-amber-950/80 text-amber-200'
+                      ? 'border-[#D4A64A]/60 bg-amber-950/80 text-amber-200'
                       : tiktok.state === 'error'
                         ? 'border-rose-400/60 bg-rose-950/80 text-rose-200'
                         : 'border-white/15 bg-[#060916] text-slate-300'
@@ -1394,7 +1404,7 @@ export default function AdminConsole() {
             <div className="rounded-xl border border-white/10 bg-[#050812] px-2.5 py-2 text-[10.5px] font-bold text-slate-200">
               <div>
                 Коментів: <span className="text-emerald-300">{tiktok.commentsCount || 0}</span> • Подарунків:{' '}
-                <span className="text-amber-300">{tiktok.giftsCount || 0}</span> • Лайків:{' '}
+                <span className="text-[#F5DCA0]">{tiktok.giftsCount || 0}</span> • Лайків:{' '}
                 <span className="text-rose-300">{tiktok.likesCount || 0}</span> • Остання подія:{' '}
                 <span className="text-sky-300">{lastEventAgoLabel}</span>
               </div>
@@ -1404,7 +1414,7 @@ export default function AdminConsole() {
                   {round?.letterModeEffective === 'instant' ? '⚡ Миттєвий' : '🌊 Хвиля'}
                 </span>{' '}
                 • Спін:{' '}
-                <span className={gameState?.isSpinning ? 'text-amber-300' : 'text-slate-300'}>
+                <span className={gameState?.isSpinning ? 'text-[#F5DCA0]' : 'text-slate-300'}>
                   {gameState?.isSpinning ? '🎡 Крутиться' : '✅ Вільний'}
                 </span>
                 {tiktok.error ? ` • ${tiktok.error}` : ''}
@@ -1425,16 +1435,16 @@ export default function AdminConsole() {
                 type="button"
                 onClick={() => actions.reconnectTikTok(tiktokInput || tiktok.username)}
                 disabled={!isLiveSocket || !(tiktokInput || tiktok.username)}
-                className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-amber-400/45 bg-amber-950/60 px-1.5 py-2 text-center text-[10px] font-black text-amber-100 transition active:scale-95 disabled:opacity-45"
+                className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-[#D4A64A]/45 bg-amber-950/60 px-1.5 py-2 text-center text-[10px] font-black text-amber-100 transition active:scale-95 disabled:opacity-45"
               >
-                <RefreshCw className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
+                <RefreshCw className="h-3.5 w-3.5 text-[#F5DCA0]" aria-hidden="true" />
                 <span>Перепідключити TikTok</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => actions.triggerTestEvent('tier1')}
-                className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-amber-400/55 bg-amber-950/65 px-1.5 py-2 text-center text-[10px] font-black text-amber-100 transition active:scale-95"
+                className="flex flex-col items-center justify-center gap-0.5 rounded-xl border border-[#D4A64A]/55 bg-amber-950/65 px-1.5 py-2 text-center text-[10px] font-black text-amber-100 transition active:scale-95"
               >
                 <span className="text-sm leading-none" aria-hidden="true">🍩</span>
                 <span>Тест Пончик (30🪙)</span>
@@ -1445,7 +1455,7 @@ export default function AdminConsole() {
           {/* =======================================================
               🎮 ПРАВИЛА ГРИ + SAFE ZONE + AFK
              ======================================================= */}
-          <div className="space-y-2.5 rounded-2xl border border-sky-400/40 bg-[#0a1024] p-3">
+          <div className="space-y-2.5 rounded-2xl border border-sky-400/40 bg-[#0B1024]/92 p-3">
             <h2 className="font-score flex items-center gap-1.5 text-xs text-sky-300">
               <Gamepad2 className="h-4 w-4" aria-hidden="true" />
               <span>🎮 ПРАВИЛА ГРИ ТА ЕКРАН</span>
@@ -1560,7 +1570,7 @@ export default function AdminConsole() {
                     className={`rounded-xl border px-1.5 py-2 text-[10px] font-black transition ${
                       gameRules.letterScoringMode === opt.id
                         ? 'border-emerald-400 bg-emerald-500/20 text-emerald-100'
-                        : 'border-white/15 bg-[#050711] text-slate-300'
+                        : 'border-white/15 bg-[#050712] text-slate-300'
                     }`}
                   >
                     {opt.label}
@@ -1580,7 +1590,7 @@ export default function AdminConsole() {
                   onChange={(e) =>
                     actions.updateGameRules({ wordAttemptsLimit: Number(e.target.value) })
                   }
-                  className="w-full rounded-xl border border-white/15 bg-[#050711] px-2.5 py-2 text-xs font-bold text-white"
+                  className="w-full rounded-xl border border-white/15 bg-[#050712] px-2.5 py-2 text-xs font-bold text-white"
                 >
                   <option value="0">Безліміт</option>
                   <option value="1">1 спроба</option>
@@ -1600,7 +1610,7 @@ export default function AdminConsole() {
                   onChange={(e) =>
                     actions.updateGameRules({ letterAttemptsLimit: Number(e.target.value) })
                   }
-                  className="w-full rounded-xl border border-white/15 bg-[#050711] px-2.5 py-2 text-xs font-bold text-white"
+                  className="w-full rounded-xl border border-white/15 bg-[#050712] px-2.5 py-2 text-xs font-bold text-white"
                 >
                   <option value="0">Безліміт</option>
                   <option value="3">3 літери</option>
@@ -1623,7 +1633,7 @@ export default function AdminConsole() {
                     className={`rounded-xl border px-2 py-1.5 text-[10.5px] font-black transition ${
                       Number(gameRules.letterCooldownSec ?? 2) === sec
                         ? 'border-sky-400 bg-sky-500/20 text-sky-100'
-                        : 'border-white/15 bg-[#050711] text-slate-300'
+                        : 'border-white/15 bg-[#050712] text-slate-300'
                     }`}
                   >
                     {sec}с
@@ -1635,7 +1645,7 @@ export default function AdminConsole() {
             <div>
               <div className="flex justify-between text-[11px] font-bold text-slate-200">
                 <label htmlFor="wave-duration-range">Таймер хвилі літер (5с – 25с)</label>
-                <span className="tabular-nums text-amber-300">{gameRules.waveDurationSec ?? 12}с</span>
+                <span className="tabular-nums text-[#F5DCA0]">{gameRules.waveDurationSec ?? 12}с</span>
               </div>
               <input
                 id="wave-duration-range"
@@ -1678,7 +1688,7 @@ export default function AdminConsole() {
                     className={`rounded-lg border py-1 text-[9.5px] font-black ${
                       Number(gameRules.likeGoal ?? 10000) === v
                         ? 'border-rose-400 bg-rose-500/20 text-rose-200'
-                        : 'border-white/10 bg-[#050711] text-slate-400'
+                        : 'border-white/10 bg-[#050712] text-slate-400'
                     }`}
                   >
                     {v / 1000}k
@@ -1698,7 +1708,7 @@ export default function AdminConsole() {
                   onChange={(e) =>
                     actions.updateGameRules({ afkTimeoutMinutes: Number(e.target.value) })
                   }
-                  className="w-full rounded-xl border border-white/15 bg-[#050711] px-2.5 py-2 text-xs font-bold text-white"
+                  className="w-full rounded-xl border border-white/15 bg-[#050712] px-2.5 py-2 text-xs font-bold text-white"
                 >
                   <option value="2">Через 2 хв</option>
                   <option value="3">Через 3 хв</option>
@@ -1708,7 +1718,7 @@ export default function AdminConsole() {
                 </select>
               </div>
 
-              <label className="flex cursor-pointer items-center justify-between self-end rounded-xl border border-white/10 bg-[#050711]/75 px-2.5 py-2 font-bold text-slate-200">
+              <label className="flex cursor-pointer items-center justify-between self-end rounded-xl border border-white/10 bg-[#050712]/75 px-2.5 py-2 font-bold text-slate-200">
                 <span>Авто-меми</span>
                 <input
                   type="checkbox"
@@ -1732,7 +1742,7 @@ export default function AdminConsole() {
                   id="bomb-sec-select"
                   value={gameRules.bombSeconds ?? 75}
                   onChange={(e) => actions.updateGameRules({ bombSeconds: Number(e.target.value) })}
-                  className="w-full rounded-xl border border-white/15 bg-[#050711] px-2.5 py-2 text-xs font-bold text-white"
+                  className="w-full rounded-xl border border-white/15 bg-[#050712] px-2.5 py-2 text-xs font-bold text-white"
                 >
                   <option value="60">60 сек</option>
                   <option value="75">75 сек (стандарт)</option>
@@ -1750,7 +1760,7 @@ export default function AdminConsole() {
                   id="antisilence-select"
                   value={gameRules.antiSilenceSec ?? 18}
                   onChange={(e) => actions.updateGameRules({ antiSilenceSec: Number(e.target.value) })}
-                  className="w-full rounded-xl border border-white/15 bg-[#050711] px-2.5 py-2 text-xs font-bold text-white"
+                  className="w-full rounded-xl border border-white/15 bg-[#050712] px-2.5 py-2 text-xs font-bold text-white"
                 >
                   <option value="12">12 сек</option>
                   <option value="18">18 сек (стандарт)</option>
@@ -1761,7 +1771,7 @@ export default function AdminConsole() {
             </div>
 
             <div className="grid grid-cols-3 gap-1.5 text-[10px]">
-              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-[#050711]/75 px-2 py-2 font-bold text-slate-200">
+              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-[#050712]/75 px-2 py-2 font-bold text-slate-200">
                 <span>🔥 Лихоманка</span>
                 <input
                   type="checkbox"
@@ -1775,7 +1785,7 @@ export default function AdminConsole() {
                 />
               </label>
 
-              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-[#050711]/75 px-2 py-2 font-bold text-slate-200">
+              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-[#050712]/75 px-2 py-2 font-bold text-slate-200">
                 <span>🎬 6 Мемів</span>
                 <input
                   type="checkbox"
@@ -1789,7 +1799,7 @@ export default function AdminConsole() {
                 />
               </label>
 
-              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-[#050711]/75 px-2 py-2 font-bold text-slate-200">
+              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-[#050712]/75 px-2 py-2 font-bold text-slate-200">
                 <span>👋 Вхід</span>
                 <input
                   type="checkbox"
@@ -1805,7 +1815,7 @@ export default function AdminConsole() {
             </div>
 
             <div className="grid grid-cols-2 gap-2 text-[11px]">
-              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-[#050711]/75 px-2.5 py-2 font-bold text-slate-200">
+              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-[#050712]/75 px-2.5 py-2 font-bold text-slate-200">
                 <span>Авто-перехід раунду</span>
                 <input
                   type="checkbox"
@@ -1825,7 +1835,7 @@ export default function AdminConsole() {
                     actions.updateGameRules({ autoNextDelaySec: Number(e.target.value) })
                   }
                   disabled={gameRules.autoNextRound === false}
-                  className="h-full w-full rounded-xl border border-white/15 bg-[#050711] px-2.5 py-2 text-xs font-bold text-white disabled:opacity-45"
+                  className="h-full w-full rounded-xl border border-white/15 bg-[#050712] px-2.5 py-2 text-xs font-bold text-white disabled:opacity-45"
                 >
                   <option value="3">Через 3 сек</option>
                   <option value="5">Через 5 сек</option>
@@ -1838,9 +1848,9 @@ export default function AdminConsole() {
           {/* =======================================================
               🎁 4-TIER ПОДАРУНКИ, ОЧКИ ТА /vip КОД
              ======================================================= */}
-          <div className="space-y-2.5 rounded-2xl border border-amber-400/45 bg-[#0a1024] p-3">
+          <div className="space-y-2.5 rounded-2xl border border-[#D4A64A]/45 bg-[#0B1024]/92 p-3">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-score flex items-center gap-1.5 text-xs text-amber-300">
+              <h2 className="font-score flex items-center gap-1.5 text-xs text-[#F5DCA0]">
                 <Coins className="h-4 w-4" aria-hidden="true" />
                 <span>🎁 ОЧКИ, 4-TIER ТА /vip</span>
               </h2>
@@ -1853,7 +1863,7 @@ export default function AdminConsole() {
                   });
                   if (inv?.pin) handleCopyVipLink(inv.pin);
                 }}
-                className="flex items-center gap-1 rounded-xl border border-amber-400/60 bg-amber-500/20 px-2.5 py-1 text-[10px] font-black text-amber-200 hover:bg-amber-500/30"
+                className="flex items-center gap-1 rounded-xl border border-[#D4A64A]/60 bg-amber-500/20 px-2.5 py-1 text-[10px] font-black text-amber-200 hover:bg-amber-500/30"
               >
                 <KeyRound className="h-3 w-3" />
                 <span>Створити VIP-код</span>
@@ -1865,7 +1875,7 @@ export default function AdminConsole() {
                 {vipInvites.slice(0, 3).map((inv) => (
                   <div
                     key={inv.pin}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-amber-400/35 bg-amber-950/35 px-2.5 py-1.5 text-[10.5px]"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-[#D4A64A]/35 bg-amber-950/35 px-2.5 py-1.5 text-[10.5px]"
                   >
                     <span className="font-bold text-amber-200">
                       🔑 PIN: <strong className="font-score text-white">{inv.pin}</strong> ({inv.nickname})
@@ -1897,7 +1907,7 @@ export default function AdminConsole() {
                   onChange={(e) =>
                     actions.updateScoringSettings({ pointsPerLetter: Number(e.target.value) })
                   }
-                  className="w-full rounded-xl border border-white/15 bg-[#050711] px-2 py-1.5 text-xs font-extrabold text-white"
+                  className="w-full rounded-xl border border-white/15 bg-[#050712] px-2 py-1.5 text-xs font-extrabold text-white"
                 />
               </div>
               <div>
@@ -1914,7 +1924,7 @@ export default function AdminConsole() {
                   onChange={(e) =>
                     actions.updateScoringSettings({ pointsPerWord: Number(e.target.value) })
                   }
-                  className="w-full rounded-xl border border-white/15 bg-[#050711] px-2 py-1.5 text-xs font-extrabold text-white"
+                  className="w-full rounded-xl border border-white/15 bg-[#050712] px-2 py-1.5 text-xs font-extrabold text-white"
                 />
               </div>
               <div>
@@ -1931,7 +1941,7 @@ export default function AdminConsole() {
                   onChange={(e) =>
                     actions.updateScoringSettings({ pointsPerDiamond: Number(e.target.value) })
                   }
-                  className="w-full rounded-xl border border-white/15 bg-[#050711] px-2 py-1.5 text-xs font-extrabold text-white"
+                  className="w-full rounded-xl border border-white/15 bg-[#050712] px-2 py-1.5 text-xs font-extrabold text-white"
                 />
               </div>
             </div>
@@ -1942,8 +1952,8 @@ export default function AdminConsole() {
                   key={tier.tier}
                   className={`rounded-xl border p-2 space-y-1.5 ${
                     tier.enabled === false
-                      ? 'border-white/10 bg-[#050711]/55 opacity-60'
-                      : 'border-amber-400/25 bg-[#050711]/90'
+                      ? 'border-white/10 bg-[#050712]/55 opacity-60'
+                      : 'border-[#D4A64A]/25 bg-[#050712]/90'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1">
@@ -2032,7 +2042,7 @@ export default function AdminConsole() {
               ))}
             </div>
 
-            <p className="rounded-lg border border-amber-400/20 bg-amber-950/30 px-2.5 py-1.5 text-[10.5px] font-bold text-amber-200">
+            <p className="rounded-lg border border-[#D4A64A]/20 bg-amber-950/30 px-2.5 py-1.5 text-[10.5px] font-bold text-amber-200">
               🚫 Подарунки &lt; {firstTier.minCoins}🪙 ігноруються. {firstTier.giftEmoji}{' '}
               {firstTier.giftName} ({firstTier.minCoins}🪙) дає одразу +{tier1PreviewPoints} б. і
               крутить барабан!
@@ -2049,7 +2059,7 @@ export default function AdminConsole() {
                   className={`rounded-xl border px-2 py-2 text-[10px] font-black transition ${
                     (scoring.giftActionMode || 'points_banner_spin') === 'points_banner_spin'
                       ? 'border-amber-400 bg-amber-500/20 text-amber-100'
-                      : 'border-white/15 bg-[#050711] text-slate-300'
+                      : 'border-white/15 bg-[#050712] text-slate-300'
                   }`}
                 >
                   🎡 Очки + Сповіщення + Спін
@@ -2062,7 +2072,7 @@ export default function AdminConsole() {
                   className={`rounded-xl border px-2 py-2 text-[10px] font-black transition ${
                     scoring.giftActionMode === 'points_banner_only'
                       ? 'border-amber-400 bg-amber-500/20 text-amber-100'
-                      : 'border-white/15 bg-[#050711] text-slate-300'
+                      : 'border-white/15 bg-[#050712] text-slate-300'
                   }`}
                 >
                   🎁 Тільки Очки + Сповіщення
@@ -2070,7 +2080,7 @@ export default function AdminConsole() {
               </div>
             </div>
 
-            <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-[#050711]/75 px-3 py-2 text-[11px] font-bold text-slate-200">
+            <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-[#050712]/75 px-3 py-2 text-[11px] font-bold text-slate-200">
               <span>Сповіщення про подарунки на екрані (/)</span>
               <input
                 type="checkbox"
@@ -2086,7 +2096,7 @@ export default function AdminConsole() {
           </div>
 
           {/* Gemini API Key Card */}
-          <div className="space-y-2 rounded-2xl border border-purple-400/45 bg-[#0a1024] p-3">
+          <div className="space-y-2 rounded-2xl border border-purple-400/45 bg-[#0B1024]/92 p-3">
             <div className="flex items-center justify-between">
               <h2 className="font-score flex items-center gap-1.5 text-xs text-purple-300">
                 <KeyRound className="h-4 w-4" aria-hidden="true" />
@@ -2105,7 +2115,7 @@ export default function AdminConsole() {
                 onChange={(e) => setGeminiInput(e.target.value)}
                 placeholder="AIza..."
                 aria-label="Gemini API Key"
-                className="min-w-0 flex-1 rounded-xl border border-white/15 bg-[#050711] px-3 py-2 text-xs font-semibold text-white"
+                className="min-w-0 flex-1 rounded-xl border border-white/15 bg-[#050712] px-3 py-2 text-xs font-semibold text-white"
               />
               <button
                 type="button"
@@ -2122,7 +2132,7 @@ export default function AdminConsole() {
                     ? 'text-emerald-300'
                     : keyVerifyStatus.ok === false
                       ? 'text-rose-400'
-                      : 'text-amber-300'
+                      : 'text-[#F5DCA0]'
                 }`}
               >
                 {keyVerifyStatus.msg}
@@ -2131,7 +2141,7 @@ export default function AdminConsole() {
           </div>
 
           {/* AI Director & Autopilot Configuration */}
-          <div className="space-y-2.5 rounded-2xl border border-emerald-400/35 bg-[#0a1024] p-3">
+          <div className="space-y-2.5 rounded-2xl border border-emerald-400/35 bg-[#0B1024]/92 p-3">
             <div className="font-score flex items-center gap-1.5 text-xs text-emerald-300">
               <Bot className="h-4 w-4" aria-hidden="true" />
               <span>ШІ-РЕЖИСЕР ТА АВТОПІЛОТ</span>
@@ -2146,7 +2156,7 @@ export default function AdminConsole() {
                   className={`rounded-xl border px-2 py-2 text-[10px] font-black transition ${
                     aiMode === m.id
                       ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
-                      : 'border-white/15 bg-[#050711] text-slate-300'
+                      : 'border-white/15 bg-[#050712] text-slate-300'
                   }`}
                 >
                   {m.icon} {m.short}
@@ -2163,7 +2173,7 @@ export default function AdminConsole() {
                   id="ai-h1-sec"
                   value={aiConfig.hint1AfterSec || 35}
                   onChange={(e) => actions.setAiConfig({ hint1AfterSec: Number(e.target.value) })}
-                  className="w-full rounded-xl border border-white/15 bg-[#050711] px-2.5 py-2 text-xs font-bold text-white"
+                  className="w-full rounded-xl border border-white/15 bg-[#050712] px-2.5 py-2 text-xs font-bold text-white"
                 >
                   <option value="25">25 сек</option>
                   <option value="35">35 сек</option>
@@ -2178,7 +2188,7 @@ export default function AdminConsole() {
                   id="ai-h2-sec"
                   value={aiConfig.hint2AfterSec || 65}
                   onChange={(e) => actions.setAiConfig({ hint2AfterSec: Number(e.target.value) })}
-                  className="w-full rounded-xl border border-white/15 bg-[#050711] px-2.5 py-2 text-xs font-bold text-white"
+                  className="w-full rounded-xl border border-white/15 bg-[#050712] px-2.5 py-2 text-xs font-bold text-white"
                 >
                   <option value="50">50 сек</option>
                   <option value="65">65 сек</option>
@@ -2188,7 +2198,7 @@ export default function AdminConsole() {
             </div>
 
             <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-[#050711]/75 px-2.5 py-2 font-bold text-slate-200">
+              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-[#050712]/75 px-2.5 py-2 font-bold text-slate-200">
                 <span>Бліц кожен 5-й</span>
                 <input
                   type="checkbox"
@@ -2200,7 +2210,7 @@ export default function AdminConsole() {
                 />
               </label>
 
-              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-[#050711]/75 px-2.5 py-2 font-bold text-slate-200">
+              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-[#050712]/75 px-2.5 py-2 font-bold text-slate-200">
                 <span>Мем-літери (33)</span>
                 <input
                   type="checkbox"
@@ -2224,7 +2234,7 @@ export default function AdminConsole() {
                   className={`rounded-xl border px-1.5 py-2 text-[9.5px] font-black transition ${
                     (settings?.botVoicePreset || 'announcer') === vp.id
                       ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
-                      : 'border-white/15 bg-[#050711] text-slate-300'
+                      : 'border-white/15 bg-[#050712] text-slate-300'
                   }`}
                 >
                   {vp.label}
@@ -2247,9 +2257,9 @@ export default function AdminConsole() {
           </div>
 
           {/* 4-Channel Audio Mixer + Music Presets */}
-          <div className="space-y-2.5 rounded-2xl border border-amber-400/30 bg-[#0b1024] p-3">
+          <div className="space-y-2.5 rounded-2xl border border-[#D4A64A]/30 bg-[#0b1024] p-3">
             <div className="flex items-center justify-between">
-              <span className="font-score text-xs text-amber-300">🎚 МІКШЕР І МУЗИКА</span>
+              <span className="font-score text-xs text-[#F5DCA0]">🎚 МІКШЕР І МУЗИКА</span>
               <button
                 type="button"
                 onClick={async () => {
@@ -2276,7 +2286,7 @@ export default function AdminConsole() {
               <div key={idx}>
                 <div className="flex justify-between text-[11px] font-bold text-slate-200">
                   <span>{ch.label}</span>
-                  <span className="tabular-nums text-amber-300">{Math.round(ch.val * 100)}%</span>
+                  <span className="tabular-nums text-[#F5DCA0]">{Math.round(ch.val * 100)}%</span>
                 </div>
                 <input
                   type="range"
@@ -2300,7 +2310,7 @@ export default function AdminConsole() {
                   className={`rounded-xl border px-2 py-2 text-[10px] font-black transition ${
                     (settings?.musicPreset || 'auto') === p.id
                       ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                      : 'border-white/15 bg-[#050711] text-slate-300'
+                      : 'border-white/15 bg-[#050712] text-slate-300'
                   }`}
                 >
                   {p.label}
@@ -2308,7 +2318,7 @@ export default function AdminConsole() {
               ))}
             </div>
 
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#050711]/80 px-2.5 py-2 text-[11px]">
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#050712]/80 px-2.5 py-2 text-[11px]">
               <span className="truncate font-semibold text-slate-300">
                 {customMusic ? `Свій трек: ${customMusic.name}` : 'Процедурний синтезатор (без АП)'}
               </span>
@@ -2326,7 +2336,7 @@ export default function AdminConsole() {
                 />
                 <label
                   htmlFor="music-upload-input"
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 py-1 text-[10px] font-black text-amber-200"
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#D4A64A]/40 bg-amber-500/15 px-2.5 py-1 text-[10px] font-black text-amber-200"
                 >
                   <Upload className="h-3 w-3" aria-hidden="true" />
                   <span>{customMusic ? 'Замінити MP3' : 'Свій MP3'}</span>
@@ -2346,16 +2356,16 @@ export default function AdminConsole() {
           </div>
 
           {/* Connection Mode & TikTok LIVE */}
-          <div className="space-y-2.5 rounded-2xl border border-amber-400/30 bg-[#0a1024] p-3">
+          <div className="space-y-2.5 rounded-2xl border border-[#D4A64A]/30 bg-[#0B1024]/92 p-3">
             <div className="flex items-center justify-between">
-              <h2 className="font-score flex items-center gap-1.5 text-xs text-amber-300">
+              <h2 className="font-score flex items-center gap-1.5 text-xs text-[#F5DCA0]">
                 <Wifi className="h-4 w-4" aria-hidden="true" />
                 <span>RENDER І TIKTOK LIVE</span>
               </h2>
               <button
                 type="button"
                 onClick={handleCopyShareUrl}
-                className="flex items-center gap-1 rounded-lg border border-amber-400/40 bg-[#121936] px-2.5 py-1 text-[10px] font-extrabold text-amber-200"
+                className="flex items-center gap-1 rounded-lg border border-[#D4A64A]/40 bg-[#121936] px-2.5 py-1 text-[10px] font-extrabold text-amber-200"
               >
                 <Copy className="h-3 w-3" aria-hidden="true" />
                 <span>{copiedLink ? 'Скопійовано!' : 'Лінк на /'}</span>
@@ -2372,7 +2382,7 @@ export default function AdminConsole() {
                 className={`rounded-xl border px-3 py-2 text-xs font-black transition ${
                   modeInput === 'demo'
                     ? 'border-purple-400 bg-purple-500/25 text-purple-100'
-                    : 'border-white/15 bg-[#050711] text-slate-300'
+                    : 'border-white/15 bg-[#050712] text-slate-300'
                 }`}
               >
                 Demo-симулятор
@@ -2383,7 +2393,7 @@ export default function AdminConsole() {
                 className={`rounded-xl border px-3 py-2 text-xs font-black transition ${
                   modeInput === 'live'
                     ? 'border-emerald-400 bg-emerald-500/20 text-emerald-100'
-                    : 'border-white/15 bg-[#050711] text-slate-300'
+                    : 'border-white/15 bg-[#050712] text-slate-300'
                 }`}
               >
                 Реальний TikTok LIVE
@@ -2400,7 +2410,7 @@ export default function AdminConsole() {
                     value={backendInput}
                     onChange={(e) => setBackendInput(e.target.value)}
                     aria-label="Backend URL Render"
-                    className="min-w-0 flex-1 rounded-xl border border-white/15 bg-[#050711] px-3 py-2 text-xs font-semibold text-white"
+                    className="min-w-0 flex-1 rounded-xl border border-white/15 bg-[#050712] px-3 py-2 text-xs font-semibold text-white"
                   />
                   <button
                     type="button"
@@ -2420,7 +2430,7 @@ export default function AdminConsole() {
                     value={tiktokInput}
                     onChange={(e) => setTiktokInput(e.target.value)}
                     aria-label="TikTok username"
-                    className="min-w-0 flex-1 rounded-xl border border-white/15 bg-[#050711] px-3 py-2 text-xs font-semibold text-white"
+                    className="min-w-0 flex-1 rounded-xl border border-white/15 bg-[#050712] px-3 py-2 text-xs font-semibold text-white"
                   />
                   {isTikTokActive ? (
                     <button
@@ -2448,7 +2458,7 @@ export default function AdminConsole() {
           </div>
 
           {/* Demo Simulator Profiles & Test Buttons */}
-          <div className="space-y-2.5 rounded-2xl border border-white/15 bg-[#0a1024] p-3">
+          <div className="space-y-2.5 rounded-2xl border border-white/15 bg-[#0B1024]/92 p-3">
             <div className="flex items-center justify-between">
               <h2 className="font-score flex items-center gap-1.5 text-xs text-purple-300">
                 <Sliders className="h-4 w-4" aria-hidden="true" />
@@ -2486,7 +2496,7 @@ export default function AdminConsole() {
                   className={`rounded-xl border px-1.5 py-2 text-[10px] font-black transition ${
                     (gameState?.simStatus?.profile || 'normal') === prof.id
                       ? 'border-amber-400 bg-amber-500/20 text-amber-200'
-                      : 'border-white/15 bg-[#050711] text-slate-300'
+                      : 'border-white/15 bg-[#050712] text-slate-300'
                   }`}
                 >
                   {prof.label}
@@ -2509,7 +2519,7 @@ export default function AdminConsole() {
                   key={t.k}
                   type="button"
                   onClick={() => actions.triggerTestEvent(t.k)}
-                  className="rounded-xl border border-white/15 bg-[#121936] px-2 py-2 text-left text-[10.5px] font-extrabold text-slate-100 hover:border-amber-400/50 active:scale-95"
+                  className="rounded-xl border border-white/15 bg-[#121936] px-2 py-2 text-left text-[10.5px] font-extrabold text-slate-100 hover:border-[#D4A64A]/50 active:scale-95"
                 >
                   {t.label}
                 </button>
@@ -2533,7 +2543,7 @@ export default function AdminConsole() {
                     key={m.id}
                     type="button"
                     onClick={() => actions.triggerMemeOverlay({ memeId: m.id, force: true })}
-                    className="rounded-xl border border-white/15 bg-[#121936] px-1.5 py-1.5 text-center text-[9.5px] font-black text-slate-100 hover:border-amber-400/55 active:scale-95"
+                    className="rounded-xl border border-white/15 bg-[#121936] px-1.5 py-1.5 text-center text-[9.5px] font-black text-slate-100 hover:border-[#D4A64A]/55 active:scale-95"
                     title={m.subtitle}
                   >
                     {m.title}
@@ -2548,7 +2558,7 @@ export default function AdminConsole() {
                 aria-label="Сектор колеса для тесту"
                 value={testSectorId}
                 onChange={(e) => setTestSectorId(e.target.value)}
-                className="min-w-0 flex-1 rounded-xl border border-white/15 bg-[#050711] px-2.5 py-2 text-xs font-bold text-white"
+                className="min-w-0 flex-1 rounded-xl border border-white/15 bg-[#050712] px-2.5 py-2 text-xs font-bold text-white"
               >
                 {WHEEL_SECTORS.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -2569,9 +2579,9 @@ export default function AdminConsole() {
           {/* Custom Word from Donor & Studio Preferences */}
           <form
             onSubmit={handleCustomWordSubmit}
-            className="space-y-2 rounded-2xl border border-amber-400/25 bg-[#0a1024] p-3"
+            className="space-y-2 rounded-2xl border border-[#D4A64A]/25 bg-[#0B1024]/92 p-3"
           >
-            <h2 className="font-score flex items-center gap-1.5 text-xs text-amber-300">
+            <h2 className="font-score flex items-center gap-1.5 text-xs text-[#F5DCA0]">
               <PlusCircle className="h-4 w-4" aria-hidden="true" />
               <span>ЗАГАДАТИ СЛОВО ВІД ДОНАТЕРА</span>
             </h2>
@@ -2582,7 +2592,7 @@ export default function AdminConsole() {
                 value={customForm.word}
                 onChange={(e) => setCustomForm((f) => ({ ...f, word: e.target.value }))}
                 aria-label="Власне слово"
-                className="rounded-xl border border-white/15 bg-[#050711] px-3 py-2 text-xs font-black uppercase text-amber-200"
+                className="rounded-xl border border-white/15 bg-[#050712] px-3 py-2 text-xs font-black uppercase text-amber-200"
               />
               <input
                 type="text"
@@ -2590,7 +2600,7 @@ export default function AdminConsole() {
                 value={customForm.donorName}
                 onChange={(e) => setCustomForm((f) => ({ ...f, donorName: e.target.value }))}
                 aria-label="Нік донатера"
-                className="rounded-xl border border-white/15 bg-[#050711] px-3 py-2 text-xs font-semibold text-white"
+                className="rounded-xl border border-white/15 bg-[#050712] px-3 py-2 text-xs font-semibold text-white"
               />
             </div>
             <input
@@ -2599,7 +2609,7 @@ export default function AdminConsole() {
               value={customForm.clue}
               onChange={(e) => setCustomForm((f) => ({ ...f, clue: e.target.value }))}
               aria-label="Текст загадки"
-              className="w-full rounded-xl border border-white/15 bg-[#050711] px-3 py-2 text-xs font-semibold text-white"
+              className="w-full rounded-xl border border-white/15 bg-[#050712] px-3 py-2 text-xs font-semibold text-white"
             />
             <div className="grid grid-cols-2 gap-2">
               <input
@@ -2608,7 +2618,7 @@ export default function AdminConsole() {
                 value={customForm.hint1}
                 onChange={(e) => setCustomForm((f) => ({ ...f, hint1: e.target.value }))}
                 aria-label="Підказка 1"
-                className="rounded-xl border border-white/15 bg-[#050711] px-3 py-2 text-xs font-semibold text-white"
+                className="rounded-xl border border-white/15 bg-[#050712] px-3 py-2 text-xs font-semibold text-white"
               />
               <input
                 type="text"
@@ -2616,12 +2626,12 @@ export default function AdminConsole() {
                 value={customForm.hint2}
                 onChange={(e) => setCustomForm((f) => ({ ...f, hint2: e.target.value }))}
                 aria-label="Підказка 2"
-                className="rounded-xl border border-white/15 bg-[#050711] px-3 py-2 text-xs font-semibold text-white"
+                className="rounded-xl border border-white/15 bg-[#050712] px-3 py-2 text-xs font-semibold text-white"
               />
             </div>
             <button
               type="submit"
-              className="w-full rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-3 py-2 text-xs font-black text-slate-950"
+              className="w-full rounded-xl bg-gradient-to-r from-[#F5DCA0] via-[#D4A64A] to-[#B68A3E] text-[#050712] px-3 py-2 text-xs font-black text-slate-950"
             >
               Запустити слово в ефір
             </button>
@@ -2636,7 +2646,7 @@ export default function AdminConsole() {
             )}
           </form>
 
-          <div className="space-y-2.5 rounded-2xl border border-white/15 bg-[#0a1024] p-3">
+          <div className="space-y-2.5 rounded-2xl border border-white/15 bg-[#0B1024]/92 p-3">
             <div>
               <label htmlFor="cat-filter" className="mb-1 block text-xs font-bold text-slate-300">
                 Категорія наступних раундів (312 слів)
@@ -2645,7 +2655,7 @@ export default function AdminConsole() {
                 id="cat-filter"
                 value={round?.activeCategoryFilter || 'ALL'}
                 onChange={(e) => actions.setCategoryFilter(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-[#050711] px-3 py-2 text-xs font-bold text-white"
+                className="w-full rounded-xl border border-white/15 bg-[#050712] px-3 py-2 text-xs font-bold text-white"
               >
                 <option value="ALL">Усі 6 категорій (мікс 312 слів)</option>
                 {CATEGORIES.map((c) => (
@@ -2664,7 +2674,7 @@ export default function AdminConsole() {
                 id="like-target-select"
                 value={likeMeter?.target || 10000}
                 onChange={(e) => actions.updateGameRules({ likeGoal: Number(e.target.value) })}
-                className="w-full rounded-xl border border-white/15 bg-[#050711] px-3 py-2 text-xs font-bold text-white"
+                className="w-full rounded-xl border border-white/15 bg-[#050712] px-3 py-2 text-xs font-bold text-white"
               >
                 <option value="1000">1 000 лайків</option>
                 <option value="3000">3 000 лайків</option>
@@ -2675,7 +2685,7 @@ export default function AdminConsole() {
               </select>
             </div>
 
-            <div className="flex items-center justify-between rounded-xl border border-white/10 bg-[#050711]/75 px-3 py-2">
+            <div className="flex items-center justify-between rounded-xl border border-white/10 bg-[#050712]/75 px-3 py-2">
               <label htmlFor="camera-slot-switch" className="text-xs font-bold text-slate-100">
                 Місце під камеру ТТ (зсув верху)
               </label>
@@ -2713,7 +2723,7 @@ export default function AdminConsole() {
       >
         <div className="flex max-h-[82dvh] flex-col">
           <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-3.5 py-2.5">
-            <h2 id="meme-sheet-title" className="font-score text-xs tracking-wider text-amber-300">
+            <h2 id="meme-sheet-title" className="font-score text-xs tracking-wider text-[#F5DCA0]">
               🔊 МЕМ-СТУДІЯ ТА АЛФАВІТ 33
             </h2>
             <button
@@ -2772,7 +2782,7 @@ export default function AdminConsole() {
                   return (
                     <div
                       key={m.slot}
-                      className="flex flex-col justify-between rounded-2xl border border-amber-400/25 bg-[#0e152c] p-2"
+                      className="flex flex-col justify-between rounded-2xl border border-[#D4A64A]/25 bg-[#0e152c] p-2"
                     >
                       <button
                         type="button"
@@ -2802,7 +2812,7 @@ export default function AdminConsole() {
                           />
                           <label
                             htmlFor={inputId}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 font-extrabold text-amber-200"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#D4A64A]/40 bg-amber-500/15 px-1.5 py-0.5 font-extrabold text-amber-200"
                           >
                             <Upload className="h-2.5 w-2.5" aria-hidden="true" />
                             <span>{custom ? 'Зам.' : 'MP3'}</span>
@@ -2838,7 +2848,7 @@ export default function AdminConsole() {
                         onClick={() => actions.playLetterMeme(item.letter)}
                         className="flex items-center gap-1.5 rounded-lg bg-[#151e3e] px-2 py-1.5 text-left active:scale-95"
                       >
-                        <span className="font-show grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-amber-400/20 text-sm text-amber-300">
+                        <span className="font-show grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-amber-400/20 text-sm text-[#F5DCA0]">
                           {item.letter}
                         </span>
                         <span className="min-w-0 flex-1 truncate text-[10px] font-extrabold text-slate-100">
@@ -2863,7 +2873,7 @@ export default function AdminConsole() {
                           />
                           <label
                             htmlFor={inputId}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 font-extrabold text-amber-200"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded border border-[#D4A64A]/40 bg-amber-500/15 px-1.5 py-0.5 font-extrabold text-amber-200"
                           >
                             <Upload className="h-2.5 w-2.5" aria-hidden="true" />
                             <span>{custom ? 'Зам.' : 'MP3'}</span>
@@ -2901,7 +2911,7 @@ export default function AdminConsole() {
         <div className="space-y-3 p-4">
           <div className="flex items-center justify-between">
             <h2 id="ai-gen-title" className="font-score flex items-center gap-1.5 text-xs text-purple-300">
-              <Sparkles className="h-4 w-4 text-amber-300" aria-hidden="true" />
+              <Sparkles className="h-4 w-4 text-[#F5DCA0]" aria-hidden="true" />
               <span>ШІ-ГЕНЕРАТОР СЛОВА (GEMINI / ЛОКАЛЬНО)</span>
             </h2>
             <button
@@ -2925,7 +2935,7 @@ export default function AdminConsole() {
                 value={aiTopic}
                 onChange={(e) => setAiTopic(e.target.value)}
                 placeholder="Напр.: Львівські трамваї, Brawl Stars, Поїздка до тещі…"
-                className="w-full rounded-xl border border-white/15 bg-[#0a1024] px-3 py-2 text-xs font-semibold text-white"
+                className="w-full rounded-xl border border-white/15 bg-[#0B1024]/92 px-3 py-2 text-xs font-semibold text-white"
               />
             </div>
             <div>
@@ -2938,7 +2948,7 @@ export default function AdminConsole() {
                 value={aiDonor}
                 onChange={(e) => setAiDonor(e.target.value)}
                 placeholder="@Oleh_Top"
-                className="w-full rounded-xl border border-white/15 bg-[#0a1024] px-3 py-2 text-xs font-semibold text-white"
+                className="w-full rounded-xl border border-white/15 bg-[#0B1024]/92 px-3 py-2 text-xs font-semibold text-white"
               />
             </div>
 
@@ -2954,7 +2964,7 @@ export default function AdminConsole() {
                 type="button"
                 disabled={aiGenerating}
                 onClick={(e) => handleAiGenerateSubmit(e, true)}
-                className="rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 px-3 py-2 text-xs font-black text-slate-950 disabled:opacity-50"
+                className="rounded-xl bg-gradient-to-r from-[#F5DCA0] via-[#D4A64A] to-[#B68A3E] text-[#050712] px-3 py-2 text-xs font-black text-slate-950 disabled:opacity-50"
               >
                 ⚡ Одразу в ефір!
               </button>
@@ -2964,9 +2974,9 @@ export default function AdminConsole() {
           {aiGenError && <p className="text-xs font-bold text-rose-400">{aiGenError}</p>}
 
           {aiPreview && (
-            <div className="space-y-1.5 rounded-2xl border border-amber-400/45 bg-[#0b1228] p-3 text-xs">
+            <div className="space-y-1.5 rounded-2xl border border-[#D4A64A]/45 bg-[#0b1228] p-3 text-xs">
               <div className="flex items-center justify-between">
-                <span className="font-score text-base text-amber-300">{aiPreview.word}</span>
+                <span className="font-score text-base text-[#F5DCA0]">{aiPreview.word}</span>
                 <span className="rounded-full bg-purple-500/25 px-2 py-0.5 text-[9px] font-black text-purple-200">
                   {aiPreview.source === 'gemini' ? 'Gemini AI' : 'Smart DB'}
                 </span>
@@ -2999,11 +3009,11 @@ export default function AdminConsole() {
         onClose={() => setShowMirrorModal(false)}
         onClick={handleBackdropLightDismiss(mirrorDialogRef, closeMirrorDialog)}
       >
-        <div className="flex h-full flex-col bg-[#050711]">
-          <div className="flex h-11 shrink-0 items-center justify-between border-b border-amber-400/25 bg-[#080d1e] px-3">
+        <div className="flex h-full flex-col bg-[#050712]">
+          <div className="flex h-11 shrink-0 items-center justify-between border-b border-[#D4A64A]/25 bg-[#080d1e] px-3">
             <h2
               id="mirror-dialog-title"
-              className="font-score flex items-center gap-1.5 text-xs text-amber-300"
+              className="font-score flex items-center gap-1.5 text-xs text-[#F5DCA0]"
             >
               <Monitor className="h-4 w-4" aria-hidden="true" />
               <span>ЖИВЕ 3D-ДЗЕРКАЛО (БЕЗ ЗВУКУ)</span>
