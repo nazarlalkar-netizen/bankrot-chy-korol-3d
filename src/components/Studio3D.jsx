@@ -4,8 +4,11 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { WHEEL_SECTORS } from '../data/gameConstants.js';
 import { soundEngine } from '../audio/soundEngine.js';
+import { createHostAvatarController } from '../engine/HostAvatarController.js';
 import {
   buildMascotRig as buildSculptedMascotRig,
   createBokehParticleTexture,
@@ -1033,7 +1036,12 @@ export default function Studio3D({
   layoutKey = '',
   spinnerAvatarUrl = '',
   spinnerNickname = '',
-  mascotType = 'moai',
+  mascotType = 'custom_glb',
+  hostScale = 1.0,
+  hostYawDeg = 0,
+  hostOffsetY = 0,
+  hostMicEnabled = true,
+  activeHostAction = null,
   mascotSpeaking = false,
   mascotSpeechActive = false,
   lastMissTs = 0,
@@ -1055,6 +1063,10 @@ export default function Studio3D({
     activeEvent,
     activeMemeTrigger,
     mascotType,
+    hostScale,
+    hostYawDeg,
+    hostOffsetY,
+    hostMicEnabled,
     mascotSpeaking,
     mascotSpeechActive,
     lastMissTs,
@@ -1078,6 +1090,10 @@ export default function Studio3D({
       activeEvent,
       activeMemeTrigger,
       mascotType,
+      hostScale,
+      hostYawDeg,
+      hostOffsetY,
+      hostMicEnabled,
       mascotSpeaking,
       mascotSpeechActive,
       lastMissTs,
@@ -1099,6 +1115,10 @@ export default function Studio3D({
     activeEvent,
     activeMemeTrigger,
     mascotType,
+    hostScale,
+    hostYawDeg,
+    hostOffsetY,
+    hostMicEnabled,
     mascotSpeaking,
     mascotSpeechActive,
     lastMissTs,
@@ -1423,6 +1443,72 @@ export default function Studio3D({
     const mascotRimLight = new THREE.PointLight('#F2C879', 5.0, 7.5, 1.5);
     mascotRimLight.position.set(2.55, -1.8, -0.2);
     scene.add(mascotRimLight);
+
+    // Cinematic 3-Point Portrait Rig + Bounce Fill specifically tuned for human GLB host
+    const hostKeyLight = new THREE.SpotLight('#FFF3E2', 5.2, 14, Math.PI * 0.28, 0.78, 0.75);
+    hostKeyLight.position.set(-0.35, 0.85, 3.6);
+    hostKeyLight.visible = false;
+    scene.add(hostKeyLight);
+    scene.add(hostKeyLight.target);
+
+    const hostRimLight = new THREE.PointLight('#7DD3FC', 4.4, 8.0, 1.1);
+    hostRimLight.position.set(2.3, 0.4, -0.9);
+    hostRimLight.visible = false;
+    scene.add(hostRimLight);
+
+    const hostGoldRimLight = new THREE.PointLight('#F5DCA0', 3.8, 7.5, 1.1);
+    hostGoldRimLight.position.set(-0.1, 0.35, -0.8);
+    hostGoldRimLight.visible = false;
+    scene.add(hostGoldRimLight);
+
+    const hostFillBounceLight = new THREE.PointLight('#FFE8CC', 3.4, 7.5, 0.9);
+    hostFillBounceLight.position.set(1.15, -2.4, 2.25);
+    hostFillBounceLight.visible = false;
+    scene.add(hostFillBounceLight);
+
+    const hostKingSpotLight = new THREE.SpotLight('#FFE07D', 0, 9.5, Math.PI * 0.2, 0.68, 1.0);
+    hostKingSpotLight.position.set(1.4, 1.8, 0.65);
+    hostKingSpotLight.visible = false;
+    scene.add(hostKingSpotLight);
+    scene.add(hostKingSpotLight.target);
+
+    // Real Avaturn 3D Host GLB Loader (with Draco fallback + silent fallback to procedural mascot on error)
+    let disposed = false;
+    let hostController = null;
+    let hostGlbState = 'loading'; // 'loading' | 'ready' | 'error'
+    const dracoLoader = new DRACOLoader();
+    dracoLoader.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
+    const gltfLoader = new GLTFLoader();
+    gltfLoader.setDRACOLoader(dracoLoader);
+    gltfLoader.load(
+      '/models/host.glb',
+      (gltf) => {
+        if (disposed) {
+          gltf.scene?.traverse((o) => {
+            if (o.geometry) o.geometry.dispose();
+          });
+          return;
+        }
+        try {
+          hostController = createHostAvatarController(gltf);
+          hostController.setMicEnabled(stateRef.current.hostMicEnabled !== false);
+          hostController.root.visible = false;
+          scene.add(hostController.root);
+          hostGlbState = 'ready';
+          updateLayout();
+        } catch (err) {
+          console.warn('[Studio3D] HostAvatarController init fallback:', err);
+          hostGlbState = 'error';
+        }
+      },
+      undefined,
+      (err) => {
+        if (!disposed) {
+          console.warn('[Studio3D] host.glb load fallback:', err?.message || err);
+          hostGlbState = 'error';
+        }
+      }
+    );
 
     // 6 PBR Orbiting Gold Coins around outer flanks
     const coinGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.032, 20);
@@ -2199,7 +2285,7 @@ export default function Studio3D({
       boardGroup.position.set(0, boardWorldY, 0);
 
       // Full projected wheel height incl. top ruby bracket & tilted rim (~5.26 units)
-      const hasMascot = (stateRef.current.mascotType || 'moai') !== 'off';
+      const hasMascot = (stateRef.current.mascotType || 'custom_glb') !== 'off';
       const wheelShiftX = hasMascot ? -Math.min(0.42, viewWidth * 0.088) : 0;
       const wheelDiameterH = 5.26;
       const wheelDiameterW = wheelRadius * 2 + 0.56;
@@ -2213,20 +2299,27 @@ export default function Studio3D({
       wheelAnchor.position.set(wheelShiftX, wheelWorldY - 0.04 * wheelScale, 0);
       wheelAnchor.scale.setScalar(wheelScale);
 
-      // Stand full-body 3D mascot on shared obsidian podium beside the wheel (ZERO sector overlap!)
+      // Stand full-body 3D host/mascot on shared obsidian podium beside the wheel (ZERO sector overlap!)
       const wheelScreenR = wheelRadius * wheelScale;
       const mascotScale = Math.max(0.4, Math.min(0.55, wheelScale * 0.88));
-      const safeMinRight = wheelShiftX + wheelScreenR + 0.34 * mascotScale + 0.22;
-      const safeMaxRight = Math.max(safeMinRight + 0.14, viewWidth * 0.41 - 0.12 * mascotScale);
+      const hostUserScale = Math.max(0.6, Math.min(1.8, Number(stateRef.current.hostScale ?? 1.0)));
+      const hostVisualScale = Math.max(0.66, Math.min(1.56, wheelScale * 1.46)) * hostUserScale;
+      const hostUserOffsetY = Math.max(-0.5, Math.min(0.5, Number(stateRef.current.hostOffsetY ?? 0)));
+
+      const safeMinRight = wheelShiftX + wheelScreenR + 0.23 * Math.max(mascotScale, hostVisualScale * 0.55) + 0.14;
+      const safeMaxRight = Math.max(safeMinRight + 0.14, viewWidth * 0.42 - 0.1 * mascotScale);
       const wingCenter = Math.min(safeMaxRight, safeMinRight + 0.12);
 
       mascotWalk.scale = mascotScale;
+      mascotWalk.hostScale = hostVisualScale;
+      mascotWalk.hostOffsetY = hostUserOffsetY;
       mascotWalk.floorY = wheelAnchor.position.y - wheelScreenR * 1.05;
       mascotWalk.wingMinX = Math.max(safeMinRight, wingCenter - 0.12);
       mascotWalk.wingMaxX = safeMaxRight;
       mascotWalk.rightX = wingCenter;
       mascotWalk.leftX = safeMinRight;
       mascotWalk.frontZ = 0.92 * wheelScale;
+      mascotWalk.hostX = Math.max(safeMinRight + 0.02, Math.min(viewWidth * 0.36, wingCenter + 0.03));
 
       podiumGroup.position.set(0, mascotWalk.floorY, 0);
       wheelContactShadow.position.set(wheelShiftX, 0.014, 0.04);
@@ -2253,6 +2346,25 @@ export default function Studio3D({
         mascotWalk.z - 0.95
       );
 
+      if (hostController) {
+        const hx = mascotWalk.hostX;
+        const hy = mascotWalk.floorY + hostUserOffsetY;
+        const hz = mascotWalk.frontZ + 0.06;
+        hostController.root.position.set(hx, hy, hz);
+        hostController.root.scale.setScalar(hostVisualScale);
+
+        const faceH = 1.44 * hostVisualScale;
+        hostKeyLight.position.set(hx - 1.45, hy + faceH + 0.55, hz + 2.35);
+        hostKeyLight.target.position.set(hx, hy + faceH, hz);
+        hostKeyLight.target.updateMatrixWorld();
+        hostRimLight.position.set(hx + 1.05, hy + faceH + 0.25, hz - 1.15);
+        hostGoldRimLight.position.set(hx - 0.95, hy + faceH + 0.15, hz - 1.1);
+        hostFillBounceLight.position.set(hx - 0.1, hy + 0.28 * hostVisualScale, hz + 1.45);
+        hostKingSpotLight.position.set(hx, hy + 2.45 * hostVisualScale, hz + 0.45);
+        hostKingSpotLight.target.position.set(hx, hy + faceH * 0.78, hz);
+        hostKingSpotLight.target.updateMatrixWorld();
+      }
+
       rebuildBoardGeometry();
     }
 
@@ -2264,6 +2376,7 @@ export default function Studio3D({
         return;
       }
       const isGold = stateRef.current.godMode;
+      let newlyRevealedAfterBoot = false;
       letters.forEach((ch, idx) => {
         const tile = tileMeshes[idx];
         if (!tile) return;
@@ -2292,6 +2405,7 @@ export default function Studio3D({
           tile.backPlate.material.needsUpdate = true;
 
           if (performance.now() - engineBootAt > 1200) {
+            newlyRevealedAfterBoot = true;
             const worldPos = new THREE.Vector3();
             tile.group.getWorldPosition(worldPos);
             spawnSparks(worldPos, '#FFE07D', 8);
@@ -2301,6 +2415,9 @@ export default function Studio3D({
           tile.backPlate.material.needsUpdate = true;
         }
       });
+      if (newlyRevealedAfterBoot) {
+        hostController?.notifyLetterReveal();
+      }
     }
 
     // Explicitly wait for Montserrat + Unbounded + Manrope before re-rendering canvas textures!
@@ -2381,6 +2498,8 @@ export default function Studio3D({
     let mascotEyebrowTimer = 0;
     let mascotGiftTimer = 0;
     let mascotBankruptTimer = 0;
+    let mascotKingTimer = 0;
+    let mascotSpeakTestTimer = 0;
     let handledEventId = null;
     let handledOutcomeSig = '';
     let handledMemeTs = 0;
@@ -2422,14 +2541,15 @@ export default function Studio3D({
         handledOutcomeSig = outcomeSig;
         if (event.payload.outcomeVisual === 'bankrupt') {
           bankruptTimer = 2.0;
-          mascotBankruptTimer = 2.6;
+          mascotBankruptTimer = 2.8;
           cameraShake = 0.34;
           camPunchZ = 0.55;
           spawnShockwave(new THREE.Vector3(0, wheelWorldY, 0.7), '#FF2A54', 7.0);
           spawnSparks(new THREE.Vector3(0, wheelWorldY, 0.7), '#FF2A54', 34);
         } else if (event.payload.outcomeVisual === 'jackpot') {
           goldFlashTimer = 2.4;
-          mascotGiftTimer = Math.max(mascotGiftTimer, 3.0);
+          mascotKingTimer = Math.max(mascotKingTimer, 3.8);
+          mascotGiftTimer = Math.max(mascotGiftTimer, 3.2);
           cameraShake = 0.25;
           camPunchZ = 0.45;
           spawnShockwave(new THREE.Vector3(0, wheelWorldY, 0.7), '#FFE07D', 7.4);
@@ -2457,7 +2577,7 @@ export default function Studio3D({
       } else if (event.type === 'SNIPER' || event.type === 'BOSS_RAID') {
         cameraShake = 0.28;
         camPunchZ = 0.45;
-        mascotGiftTimer = Math.max(mascotGiftTimer, 2.8);
+        mascotBankruptTimer = Math.max(mascotBankruptTimer, 2.0);
         spawnShockwave(new THREE.Vector3(0, boardWorldY, 0.6), '#C084FC', 6.8);
         spawnSparks(new THREE.Vector3(0, boardWorldY, 0.4), '#C084FC', 36);
         soundEngine.playAirhorn();
@@ -2465,6 +2585,7 @@ export default function Studio3D({
         cameraShake = 0.34;
         camPunchZ = 0.55;
         goldFlashTimer = 3.2;
+        mascotKingTimer = Math.max(mascotKingTimer, 4.2);
         mascotGiftTimer = Math.max(mascotGiftTimer, 3.5);
         spawnShockwave(new THREE.Vector3(0, wheelWorldY, 0.7), '#FFE07D', 8.0);
         spawnSparks(new THREE.Vector3(0, wheelWorldY, 0.6), '#FFE07D', 44);
@@ -2515,13 +2636,28 @@ export default function Studio3D({
     }
 
     function triggerMascotReaction(kind) {
-      if (kind === 'miss') {
-        mascotEyebrowTimer = 2.3;
-      } else if (kind === 'gift') {
-        mascotGiftTimer = Math.max(mascotGiftTimer, 3.2);
-      } else if (kind === 'bankrupt') {
-        mascotBankruptTimer = 2.6;
+      if (kind === 'miss' || kind === 'sceptic') {
+        mascotEyebrowTimer = 2.6;
+        hostController?.triggerOneShot('sceptic', 2.8);
+      } else if (kind === 'gift' || kind === 'dance') {
+        mascotGiftTimer = Math.max(mascotGiftTimer, 3.4);
+        hostController?.triggerOneShot('dance', 3.4);
+      } else if (kind === 'king') {
+        mascotKingTimer = 3.8;
+        hostController?.triggerOneShot('king', 3.8);
+      } else if (kind === 'bankrupt' || kind === 'shock') {
+        mascotBankruptTimer = 2.8;
+        hostController?.triggerOneShot('shock', 3.0);
+      } else if (kind === 'talk') {
+        mascotSpeakTestTimer = 3.8;
+        hostController?.triggerOneShot('talk', 3.8);
+      } else if (kind === 'walk') {
+        hostController?.triggerOneShot('walk', 3.6);
       }
+    }
+
+    function setHostMicEnabled(enabled) {
+      hostController?.setMicEnabled(enabled !== false);
     }
 
     apiRef.current = {
@@ -2532,6 +2668,7 @@ export default function Studio3D({
       triggerMemeVisuals,
       triggerLikeExplosion,
       triggerMascotReaction,
+      setHostMicEnabled,
     };
 
     updateLayout();
@@ -2910,16 +3047,30 @@ export default function Studio3D({
         }
       }
 
-      // 7b. Orbiting PBR Gold Coins & Full-Body Living 3D Mascot Choreography
+      // 7b. Orbiting PBR Gold Coins & Full-Body Living 3D Host / Mascot Choreography
       if (mascotEyebrowTimer > 0) mascotEyebrowTimer = Math.max(0, mascotEyebrowTimer - dt);
       if (mascotGiftTimer > 0) mascotGiftTimer = Math.max(0, mascotGiftTimer - dt);
       if (mascotBankruptTimer > 0) mascotBankruptTimer = Math.max(0, mascotBankruptTimer - dt);
+      if (mascotKingTimer > 0) mascotKingTimer = Math.max(0, mascotKingTimer - dt);
+      if (mascotSpeakTestTimer > 0) mascotSpeakTestTimer = Math.max(0, mascotSpeakTestTimer - dt);
 
-      const activeMascotType = stateRef.current.mascotType || 'moai';
+      const activeMascotType = stateRef.current.mascotType || 'custom_glb';
       const mascotOn = activeMascotType !== 'off';
-      mascotRig.root.visible = mascotOn;
-      mascotRimLight.visible = mascotOn;
-      mascotFillLight.visible = mascotOn;
+      const wantGlbHost = activeMascotType === 'custom_glb';
+      const glbHostReady = Boolean(hostController && hostGlbState === 'ready');
+      const useGlbHost = mascotOn && wantGlbHost && glbHostReady;
+      const useProceduralMascot = mascotOn && (!wantGlbHost || hostGlbState === 'error');
+
+      mascotRig.root.visible = useProceduralMascot;
+      mascotRimLight.visible = useProceduralMascot;
+      mascotFillLight.visible = useProceduralMascot;
+
+      if (hostController) hostController.root.visible = useGlbHost;
+      hostKeyLight.visible = useGlbHost;
+      hostRimLight.visible = useGlbHost;
+      hostGoldRimLight.visible = useGlbHost;
+      hostFillBounceLight.visible = useGlbHost;
+      hostKingSpotLight.visible = useGlbHost;
 
       if (!isReduced) {
         const coinSpin = spinAnim.active || mascotGiftTimer > 0 || isFever || isBlitz ? 3.8 : 1.35;
@@ -2941,8 +3092,62 @@ export default function Studio3D({
         for (let i = 0; i < coinMeshes.length; i++) coinMeshes[i].group.visible = false;
       }
 
-      if (mascotOn) {
-        mascotRig.variants.moai.visible = activeMascotType === 'moai';
+      if (useGlbHost) {
+        const isAngry = mascotBankruptTimer > 0;
+        const isKingState = isGold || mascotKingTimer > 0;
+        const isHypedGift = mascotGiftTimer > 0;
+        const isEyebrow = mascotEyebrowTimer > 0;
+        const rawHostVoice = Math.max(0, Math.min(1, Number(hostVoiceLevelRef?.current ?? 0)));
+        const rawLip =
+          stateRef.current.mascotSpeaking || mascotSpeakTestTimer > 0
+            ? Math.max(0, Math.min(1, Number(mascotLipLevelRef?.current ?? 0)))
+            : 0;
+        mascotWalk.smoothedLip += (rawLip - mascotWalk.smoothedLip) * Math.min(1, dt * 26);
+        const isSpeaking =
+          Boolean(stateRef.current.mascotSpeaking) ||
+          Boolean(stateRef.current.mascotSpeechActive) ||
+          mascotSpeakTestTimer > 0 ||
+          mascotWalk.smoothedLip > 0.03;
+
+        hostController.setMicEnabled(stateRef.current.hostMicEnabled !== false);
+        hostController.update(dt, {
+          tSec,
+          isSpeaking,
+          isSpinning: spinAnim.active,
+          isKing: isKingState,
+          isGift: isHypedGift,
+          isShock: isAngry,
+          isSceptic: isEyebrow,
+          musicPlaying: Boolean(stateRef.current.musicPlaying),
+          lipLevel: mascotWalk.smoothedLip,
+          voiceLevel: rawHostVoice,
+          reducedMotion: isReduced,
+          userYawRad: THREE.MathUtils.degToRad(Number(stateRef.current.hostYawDeg || 0)),
+          maxPatrolSpan: 0.22,
+        });
+
+        // Cinematic rim/spotlight mood adaptation without overexposing skin
+        hostKingSpotLight.intensity = THREE.MathUtils.damp(
+          hostKingSpotLight.intensity,
+          isKingState ? 5.6 : 0,
+          7.5,
+          dt
+        );
+        hostRimLight.color.set(isAngry ? '#FF2A54' : isKingState ? '#FFE07D' : '#7DD3FC');
+        hostRimLight.intensity = isAngry ? 6.4 : isHypedGift || isKingState ? 5.4 : 4.2;
+
+        container.dataset.hostGlb = hostGlbState;
+        container.dataset.hostState = hostController.getState();
+        container.dataset.hostJaw = (
+          hostController.model?.getObjectByName('avaturn_body')?.morphTargetInfluences?.[0] ?? 0
+        ).toFixed(3);
+      } else {
+        container.dataset.hostGlb = hostGlbState;
+        container.dataset.hostState = activeMascotType;
+      }
+
+      if (useProceduralMascot) {
+        mascotRig.variants.moai.visible = activeMascotType === 'moai' || (wantGlbHost && hostGlbState === 'error');
         mascotRig.variants.skull.visible = activeMascotType === 'skull';
         mascotRig.variants.cat.visible = activeMascotType === 'cat';
 
@@ -3220,6 +3425,7 @@ export default function Studio3D({
     rafId = requestAnimationFrame(animate);
 
     return () => {
+      disposed = true;
       cancelAnimationFrame(rafId);
       cancelAnimationFrame(rafLayout);
       ro.disconnect();
@@ -3243,6 +3449,8 @@ export default function Studio3D({
       avatarFallbackTex.dispose();
       mascotRig.shadowTex?.dispose();
       mascotRig.stoneBumpTex?.dispose();
+      hostController?.dispose();
+      dracoLoader.dispose();
       crownGeo.dispose();
       envRT.dispose();
       composer.dispose();
@@ -3261,7 +3469,17 @@ export default function Studio3D({
       cancelAnimationFrame(raf);
       clearTimeout(tid);
     };
-  }, [layoutKey, mascotType]);
+  }, [layoutKey, mascotType, hostScale, hostYawDeg, hostOffsetY]);
+
+  useEffect(() => {
+    apiRef.current?.setHostMicEnabled(hostMicEnabled);
+  }, [hostMicEnabled]);
+
+  useEffect(() => {
+    if (activeHostAction?.action) {
+      apiRef.current?.triggerMascotReaction(activeHostAction.action);
+    }
+  }, [activeHostAction]);
 
   useEffect(() => {
     apiRef.current?.syncBoardState();

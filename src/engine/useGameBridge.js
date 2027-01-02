@@ -103,13 +103,16 @@ function loadHostPrefs() {
       const parsed = JSON.parse(raw);
       const storedRules = parsed?.gameRules || {};
       const needsV7LayoutMigration = Number(storedRules.layoutVersion || 0) < 2;
+      const needsV10HostMigration = Number(storedRules.layoutVersion || 0) < 3;
+      const validMascot = ['custom_glb', 'moai', 'skull', 'cat', 'off'].includes(storedRules.bgMascotType)
+        ? storedRules.bgMascotType
+        : 'custom_glb';
       const migratedRules = {
         ...DEFAULT_GAME_RULES,
         ...storedRules,
-        ...(needsV7LayoutMigration ? { topSafeZonePx: 38, layoutVersion: 2 } : { layoutVersion: 2 }),
-        bgMascotType: ['moai', 'skull', 'cat', 'off'].includes(storedRules.bgMascotType)
-          ? storedRules.bgMascotType
-          : 'moai',
+        ...(needsV7LayoutMigration ? { topSafeZonePx: 38 } : {}),
+        layoutVersion: 3,
+        bgMascotType: needsV10HostMigration ? 'custom_glb' : validMascot,
       };
       const result = {
         gameRules: migratedRules,
@@ -121,7 +124,7 @@ function loadHostPrefs() {
         botSoundEnabled:
           typeof parsed?.botSoundEnabled === 'boolean' ? parsed.botSoundEnabled : true,
       };
-      if (needsV7LayoutMigration) {
+      if (needsV7LayoutMigration || needsV10HostMigration) {
         localStorage.setItem(HOST_PREFS_KEY, JSON.stringify(result));
       }
       return result;
@@ -163,6 +166,7 @@ export function useGameBridge(role = 'viewer', options = {}) {
   const [activeGiftAlert, setActiveGiftAlert] = useState(null);
   const [likeExplosionTs, setLikeExplosionTs] = useState(0);
   const [activeMascotSpeech, setActiveMascotSpeech] = useState(null);
+  const [activeHostAction, setActiveHostAction] = useState(null);
 
   const hostVoiceLevelRef = useRef(0);
   const mascotLipLevelRef = useRef(0);
@@ -586,6 +590,9 @@ export function useGameBridge(role = 'viewer', options = {}) {
         onRoast: handleRoastTrigger,
         onGiftAlert: handleGiftAlert,
         onLikeExplosion: handleLikeExplosion,
+        onHostAction: (payload) => {
+          if (payload?.action) setActiveHostAction(payload);
+        },
         onMemeSync: (syncMsg) => {
           if (syncMsg?.requestAll && role === 'admin') {
             engine.broadcastAllMemes(customMemesRef.current);
@@ -749,6 +756,9 @@ export function useGameBridge(role = 'viewer', options = {}) {
     socket.on('roast:trigger', handleRoastTrigger);
     socket.on('gift:alert', handleGiftAlert);
     socket.on('like:explosion', handleLikeExplosion);
+    socket.on('host:action', (payload) => {
+      if (payload?.action) setActiveHostAction(payload);
+    });
 
     socket.on('meme:sync-slot', ({ slot, item }) => {
       applySyncedMemeSlot(slot, item);
@@ -1108,7 +1118,7 @@ export function useGameBridge(role = 'viewer', options = {}) {
       const merged = {
         ...hostPrefsRef.current.gameRules,
         ...(patch && typeof patch === 'object' ? patch : {}),
-        layoutVersion: 2,
+        layoutVersion: 3,
       };
       hostPrefsRef.current = { ...hostPrefsRef.current, gameRules: merged };
       saveHostPrefs(hostPrefsRef.current);
@@ -1393,6 +1403,16 @@ export function useGameBridge(role = 'viewer', options = {}) {
         demoRef.current?.triggerTestSector(sectorId);
       }
     },
+    triggerHostAction: (action) => {
+      if (!action) return;
+      const payload = { action, ts: Date.now() };
+      setActiveHostAction(payload);
+      if (conn.mode === 'live' && socketRef.current?.connected) {
+        socketRef.current.emit('admin:host-action', { action });
+      } else {
+        demoRef.current?.triggerHostAction(action);
+      }
+    },
   };
 
   return {
@@ -1410,6 +1430,7 @@ export function useGameBridge(role = 'viewer', options = {}) {
     hostVoiceLevelRef,
     mascotLipLevelRef,
     activeMascotSpeech,
+    activeHostAction,
     audioPrefs,
     updateAudioPref,
     localMusicPreview,

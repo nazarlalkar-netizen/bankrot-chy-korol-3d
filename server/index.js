@@ -1032,6 +1032,11 @@ io.on('connection', (socket) => {
     }
     engine.triggerTestEvent(kind);
   });
+  socket.on('admin:host-action', ({ action } = {}) => {
+    if (typeof action === 'string' && ['talk', 'dance', 'king', 'shock', 'sceptic', 'walk'].includes(action)) {
+      io.to('viewers').emit('host:action', { action, ts: Date.now() });
+    }
+  });
 
   socket.on('wheel:landed', ({ eventId }) => engine.resolveSpinEvent(eventId));
 

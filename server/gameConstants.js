@@ -634,6 +634,7 @@ export const HOST_CHEATSHEET_PHRASES = [
 ];
 
 export const BG_MASCOT_OPTIONS = [
+  { id: 'custom_glb', label: '🎬 3D-Ведучий (GLB)' },
   { id: 'moai', label: '🗿 Сігма-Моаї' },
   { id: 'skull', label: '💀 Мем-Череп' },
   { id: 'cat', label: '👾 Неон-Кіт DJ' },
@@ -641,7 +642,7 @@ export const BG_MASCOT_OPTIONS = [
 ];
 
 export const DEFAULT_GAME_RULES = {
-  layoutVersion: 2,
+  layoutVersion: 3,
   letterScoringMode: 'auto', // 'instant' | 'wave' | 'auto' (instant when CPM < 15, wave when CPM >= 15)
   wordAttemptsLimit: 0, // 0 = Unlimited, 1 | 2 | 3 | 5
   letterAttemptsLimit: 0, // 0 = Unlimited, 3 | 5 | 10
@@ -650,7 +651,11 @@ export const DEFAULT_GAME_RULES = {
   autoNextRound: true,
   autoNextDelaySec: 5, // 3 | 5 | 8
   topSafeZonePx: 38, // 12..140 px top TikTok Safe Zone offset (v7 default)
-  bgMascotType: 'moai', // 'moai' | 'skull' | 'cat' | 'off'
+  bgMascotType: 'custom_glb', // 'custom_glb' | 'moai' | 'skull' | 'cat' | 'off'
+  hostScale: 1.0, // 0.6 .. 1.8
+  hostYawDeg: 0, // -60 .. +60 deg
+  hostOffsetY: 0, // -0.5 .. +0.5 world units
+  hostMicEnabled: true,
   screenBrightnessPct: 88, // 70..110 % screen brightness
   likeGoal: 10000, // 500..50000 likes for free People's Spin
   afkTimeoutMinutes: 5, // 0 (off) | 2 | 3 | 5 | 10

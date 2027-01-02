@@ -1501,21 +1501,40 @@ export default function AdminConsole() {
               />
             </div>
 
-            <div>
-              <div className="mb-1 text-[11px] font-bold text-slate-300">
-                🗿 3D-Мем на фоні (Замість плоских стікерів)
+            <div className="space-y-2 rounded-xl border border-[#D4A64A]/35 bg-[#070B1A] p-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[11px] font-extrabold text-[#F5DCA0]">
+                  🎬 3D-Ведучий (Avaturn GLB + Резерв)
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    actions.updateGameRules({
+                      bgMascotType: 'custom_glb',
+                      hostScale: 1.0,
+                      hostYawDeg: 0,
+                      hostOffsetY: 0,
+                      hostMicEnabled: true,
+                      layoutVersion: 3,
+                    })
+                  }
+                  className="rounded-lg border border-white/15 bg-[#0B1024] px-2 py-0.5 text-[9.5px] font-bold text-slate-300 transition hover:border-[#D4A64A]/60 hover:text-[#F5DCA0]"
+                >
+                  ↺ Скинути
+                </button>
               </div>
-              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                 {BG_MASCOT_OPTIONS.map((opt) => {
-                  const active = (gameRules.bgMascotType || 'moai') === opt.id;
+                  const active = (gameRules.bgMascotType || 'custom_glb') === opt.id;
                   return (
                     <button
                       key={opt.id}
                       type="button"
                       onClick={() =>
-                        actions.updateGameRules({ bgMascotType: opt.id, layoutVersion: 2 })
+                        actions.updateGameRules({ bgMascotType: opt.id, layoutVersion: 3 })
                       }
-                      className={`rounded-xl border px-2 py-2 text-[10px] font-black transition ${
+                      className={`rounded-xl border px-2 py-1.5 text-[10px] font-black transition ${
                         active
                           ? 'border-[#d8b46a] bg-[#d8b46a]/20 text-[#f6e2b3]'
                           : 'border-white/10 bg-[#0d152c] text-slate-300 hover:border-white/25'
@@ -1526,31 +1545,150 @@ export default function AdminConsole() {
                   );
                 })}
               </div>
-              <button
-                type="button"
-                onClick={() =>
-                  actions.updateGameRules({
-                    mascotBubbleEnabled: !(gameRules.mascotBubbleEnabled !== false),
-                    layoutVersion: 2,
-                  })
-                }
-                className={`mt-1.5 flex w-full items-center justify-between rounded-xl border px-3 py-2 text-[11px] font-extrabold transition ${
-                  gameRules.mascotBubbleEnabled !== false
-                    ? 'border-[#d8b46a]/70 bg-[#d8b46a]/15 text-[#f6e2b3]'
-                    : 'border-white/10 bg-[#0a0f1f] text-slate-400'
-                }`}
-              >
-                <span>💬 Хмаринка маскота</span>
-                <span
-                  className={`rounded-md px-2 py-0.5 text-[10px] font-black ${
+
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    actions.updateGameRules({
+                      mascotBubbleEnabled: !(gameRules.mascotBubbleEnabled !== false),
+                      layoutVersion: 3,
+                    })
+                  }
+                  className={`flex items-center justify-between rounded-xl border px-2.5 py-1.5 text-[10.5px] font-extrabold transition ${
                     gameRules.mascotBubbleEnabled !== false
-                      ? 'bg-emerald-500/25 text-emerald-200'
-                      : 'bg-slate-700/50 text-slate-300'
+                      ? 'border-[#d8b46a]/70 bg-[#d8b46a]/15 text-[#f6e2b3]'
+                      : 'border-white/10 bg-[#0a0f1f] text-slate-400'
                   }`}
                 >
-                  {gameRules.mascotBubbleEnabled !== false ? 'ON' : 'OFF'}
-                </span>
-              </button>
+                  <span>💬 Хмаринка</span>
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[9px] font-black ${
+                      gameRules.mascotBubbleEnabled !== false
+                        ? 'bg-emerald-500/25 text-emerald-200'
+                        : 'bg-slate-700/50 text-slate-300'
+                    }`}
+                  >
+                    {gameRules.mascotBubbleEnabled !== false ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    actions.updateGameRules({
+                      hostMicEnabled: !(gameRules.hostMicEnabled !== false),
+                      layoutVersion: 3,
+                    })
+                  }
+                  className={`flex items-center justify-between rounded-xl border px-2.5 py-1.5 text-[10.5px] font-extrabold transition ${
+                    gameRules.hostMicEnabled !== false
+                      ? 'border-[#d8b46a]/70 bg-[#d8b46a]/15 text-[#f6e2b3]'
+                      : 'border-white/10 bg-[#0a0f1f] text-slate-400'
+                  }`}
+                >
+                  <span>🎤 3D-мікрофон</span>
+                  <span
+                    className={`rounded px-1.5 py-0.5 text-[9px] font-black ${
+                      gameRules.hostMicEnabled !== false
+                        ? 'bg-emerald-500/25 text-emerald-200'
+                        : 'bg-slate-700/50 text-slate-300'
+                    }`}
+                  >
+                    {gameRules.hostMicEnabled !== false ? 'ON' : 'OFF'}
+                  </span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2 pt-0.5 sm:grid-cols-3">
+                <div>
+                  <div className="flex justify-between text-[10px] font-bold text-slate-200">
+                    <label htmlFor="host-scale-range">Масштаб</label>
+                    <span className="tabular-nums text-[#d8b46a]">
+                      {Number(gameRules.hostScale ?? 1.0).toFixed(2)}x
+                    </span>
+                  </div>
+                  <input
+                    id="host-scale-range"
+                    type="range"
+                    min="0.6"
+                    max="1.8"
+                    step="0.05"
+                    value={gameRules.hostScale ?? 1.0}
+                    onChange={(e) =>
+                      actions.updateGameRules({ hostScale: Number(e.target.value) })
+                    }
+                    className="w-full accent-[#d8b46a]"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex justify-between text-[10px] font-bold text-slate-200">
+                    <label htmlFor="host-yaw-range">Поворот</label>
+                    <span className="tabular-nums text-[#d8b46a]">
+                      {gameRules.hostYawDeg ?? 0}°
+                    </span>
+                  </div>
+                  <input
+                    id="host-yaw-range"
+                    type="range"
+                    min="-60"
+                    max="60"
+                    step="2"
+                    value={gameRules.hostYawDeg ?? 0}
+                    onChange={(e) =>
+                      actions.updateGameRules({ hostYawDeg: Number(e.target.value) })
+                    }
+                    className="w-full accent-[#d8b46a]"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex justify-between text-[10px] font-bold text-slate-200">
+                    <label htmlFor="host-offsety-range">Зсув Y</label>
+                    <span className="tabular-nums text-[#d8b46a]">
+                      {Number(gameRules.hostOffsetY ?? 0).toFixed(2)}
+                    </span>
+                  </div>
+                  <input
+                    id="host-offsety-range"
+                    type="range"
+                    min="-0.5"
+                    max="0.5"
+                    step="0.02"
+                    value={gameRules.hostOffsetY ?? 0}
+                    onChange={(e) =>
+                      actions.updateGameRules({ hostOffsetY: Number(e.target.value) })
+                    }
+                    className="w-full accent-[#d8b46a]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-1 text-[10px] font-bold text-slate-400">
+                  Швидкий тест анімацій ведучого на ефірі:
+                </div>
+                <div className="grid grid-cols-3 gap-1 sm:grid-cols-6">
+                  {[
+                    { id: 'talk', label: '🎤 Говорити' },
+                    { id: 'dance', label: '🕺 Танець' },
+                    { id: 'king', label: '👑 Король' },
+                    { id: 'shock', label: '😱 Шок' },
+                    { id: 'sceptic', label: '🤨 Брова' },
+                    { id: 'walk', label: '🚶 Пройтись' },
+                  ].map((btn) => (
+                    <button
+                      key={btn.id}
+                      type="button"
+                      onClick={() => actions.triggerHostAction(btn.id)}
+                      className="rounded-lg border border-[#D4A64A]/40 bg-[#0D1429] px-1.5 py-1.5 text-[10px] font-black text-[#F5DCA0] transition hover:border-[#F5DCA0] active:scale-95"
+                    >
+                      {btn.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
 
             <div>

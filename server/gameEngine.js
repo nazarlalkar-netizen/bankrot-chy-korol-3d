@@ -1164,12 +1164,23 @@ export class GameEngineCore {
         typeof patch.mascotBubbleEnabled === 'boolean'
           ? patch.mascotBubbleEnabled
           : prev.mascotBubbleEnabled !== false,
-      layoutVersion: 2,
-      bgMascotType: ['moai', 'skull', 'cat', 'off'].includes(patch.bgMascotType)
+      layoutVersion: 3,
+      bgMascotType: ['custom_glb', 'moai', 'skull', 'cat', 'off'].includes(patch.bgMascotType)
         ? patch.bgMascotType
-        : ['moai', 'skull', 'cat', 'off'].includes(prev.bgMascotType)
+        : ['custom_glb', 'moai', 'skull', 'cat', 'off'].includes(prev.bgMascotType)
         ? prev.bgMascotType
-        : 'moai',
+        : 'custom_glb',
+      hostScale: Number.isFinite(Number(patch.hostScale ?? prev.hostScale))
+        ? Math.round(Math.max(0.6, Math.min(1.8, Number(patch.hostScale ?? prev.hostScale))) * 100) / 100
+        : 1.0,
+      hostYawDeg: clampInt(patch.hostYawDeg ?? prev.hostYawDeg, -60, 60, prev.hostYawDeg ?? 0),
+      hostOffsetY: Number.isFinite(Number(patch.hostOffsetY ?? prev.hostOffsetY))
+        ? Math.round(Math.max(-0.5, Math.min(0.5, Number(patch.hostOffsetY ?? prev.hostOffsetY))) * 100) / 100
+        : 0,
+      hostMicEnabled:
+        typeof patch.hostMicEnabled === 'boolean'
+          ? patch.hostMicEnabled
+          : prev.hostMicEnabled !== false,
     };
     this.settings.gameRules = next;
     this.settings.autoNextRound = next.autoNextRound;

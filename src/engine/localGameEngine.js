@@ -37,6 +37,7 @@ export class LocalDemoEngine {
     onRoast,
     onGiftAlert,
     onLikeExplosion,
+    onHostAction,
   }) {
     this.role = role; // 'viewer' | 'admin'
     this.onState = onState || (() => {});
@@ -52,6 +53,7 @@ export class LocalDemoEngine {
     this.onRoast = onRoast || (() => {});
     this.onGiftAlert = onGiftAlert || (() => {});
     this.onLikeExplosion = onLikeExplosion || (() => {});
+    this.onHostAction = onHostAction || (() => {});
 
     this.channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(CHANNEL_NAME) : null;
     this.isLeader = role === 'admin';
@@ -248,6 +250,8 @@ export class LocalDemoEngine {
         this.onLetterMemeSync({ all: msg.items });
       } else if (msg.type === 'music:sync') {
         this.onMusicSync({ track: msg.track });
+      } else if (msg.type === 'host:action') {
+        this.onHostAction(msg.payload);
       }
     }
   }
@@ -407,6 +411,13 @@ export class LocalDemoEngine {
 
   triggerTestSector(sectorIdOrIndex) {
     return this.core?.triggerTestSector(sectorIdOrIndex);
+  }
+
+  triggerHostAction(action) {
+    if (!action) return;
+    const payload = { action, ts: Date.now() };
+    this.onHostAction(payload);
+    this.channel?.postMessage({ type: 'host:action', payload });
   }
 
   playSfx(sfxId) {

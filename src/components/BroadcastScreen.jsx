@@ -62,6 +62,7 @@ export default function BroadcastScreen() {
     activeRoastTrigger,
     activeGiftAlert,
     likeExplosionTs,
+    activeHostAction,
     actions,
   } = useGameBridge('viewer', { silentMirror });
 
@@ -163,8 +164,12 @@ export default function BroadcastScreen() {
       ? 'calc(clamp(28px, 4.4dvh, 42px) + env(safe-area-inset-top))'
       : `calc(${topSafeZonePx}px + env(safe-area-inset-top))`;
 
-  const mascotType = gameRules.bgMascotType || 'moai';
+  const mascotType = gameRules.bgMascotType || 'custom_glb';
   const mascotBubbleEnabled = gameRules.mascotBubbleEnabled !== false;
+  const hostScale = Number(gameRules.hostScale ?? 1.0);
+  const hostYawDeg = Number(gameRules.hostYawDeg ?? 0);
+  const hostOffsetY = Number(gameRules.hostOffsetY ?? 0);
+  const hostMicEnabled = gameRules.hostMicEnabled !== false;
   const mascotVoiceMuted = settings?.botSoundEnabled === false;
   const lastGiftReactionTs = Math.max(
     Number(round?.lastMascotGiftTs || 0),
@@ -238,6 +243,11 @@ export default function BroadcastScreen() {
           spinnerAvatarUrl={spinnerAvatar}
           spinnerNickname={spinnerNick}
           mascotType={mascotType}
+          hostScale={hostScale}
+          hostYawDeg={hostYawDeg}
+          hostOffsetY={hostOffsetY}
+          hostMicEnabled={hostMicEnabled}
+          activeHostAction={activeHostAction}
           mascotSpeaking={mascotSpeaking}
           mascotSpeechActive={showMascotBubble}
           lastMissTs={round?.lastMissTs || 0}
@@ -673,11 +683,13 @@ export default function BroadcastScreen() {
                 <div className="flex shrink-0 items-center gap-1 rounded-full border border-[#D4A64A]/35 bg-[#050712]/80 px-1.5 py-0.5">
                   <AiSparkIcon className="h-2.5 w-2.5 shrink-0" />
                   <span className="font-score text-[8px] tracking-wide text-[#F5DCA0]">
-                    {mascotType === 'skull'
-                      ? 'ЧЕРЕП'
-                      : mascotType === 'cat'
-                        ? 'КІТ DJ'
-                        : 'СІГМА'}
+                    {mascotType === 'custom_glb'
+                      ? 'ВЕДУЧИЙ'
+                      : mascotType === 'skull'
+                        ? 'ЧЕРЕП'
+                        : mascotType === 'cat'
+                          ? 'КІТ DJ'
+                          : 'СІГМА'}
                   </span>
                   {mascotSpeaking ? (
                     <span className="flex h-2.5 items-end gap-[2px]" aria-hidden="true">
